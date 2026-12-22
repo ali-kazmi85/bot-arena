@@ -1,20 +1,6 @@
 // Runs before Playwright, which clears the output folder before it looks at the ports. Without
 // this, starting a second run on a busy port would delete the first run's files.
-import { connect } from 'node:net';
-import { e2ePorts } from './ports.ts';
-
-function accepts(port: number, host: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = connect({ port, host });
-    socket.once('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once('error', () => {
-      resolve(false);
-    });
-  });
-}
+import { e2ePorts, isTaken } from './ports.ts';
 
 async function problems(): Promise<string[]> {
   const ports = e2ePorts();
@@ -23,7 +9,7 @@ async function problems(): Promise<string[]> {
   }
   const found: string[] = [];
   for (const [name, port] of Object.entries(ports)) {
-    if ((await accepts(port, '127.0.0.1')) || (await accepts(port, '::1'))) {
+    if (await isTaken(port)) {
       found.push(`Port ${port} is already in use. Set ${name} to a free port and try again.`);
     }
   }

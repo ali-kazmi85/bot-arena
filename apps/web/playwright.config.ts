@@ -9,6 +9,14 @@ const env = { WEB_PORT: String(WEB_PORT), API_PORT: String(API_PORT) };
 const site = `node_modules/.cache/e2e/${WEB_PORT}`;
 const harness = 'harness.spec.ts';
 
+// Playwright stops its servers on SIGINT only. Other signals would end it and leave them running
+// with the ports held. Workers load this file too, but the main process owns the servers.
+if (process.env['TEST_WORKER_INDEX'] === undefined) {
+  for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
+    process.once(signal, () => process.kill(process.pid, 'SIGINT'));
+  }
+}
+
 export default defineConfig({
   testDir: 'e2e',
   outputDir: `test-results/${WEB_PORT}`,

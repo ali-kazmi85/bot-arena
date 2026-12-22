@@ -5,7 +5,9 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { expect, test as base } from '@playwright/test';
+import { isTaken } from './ports.ts';
 
 const root = resolve(import.meta.dirname, '../../..');
 const hasIPv6 = Object.values(networkInterfaces()).some((addresses) =>
@@ -17,11 +19,18 @@ interface Result {
   code: number | null;
   output: string;
 }
+interface Run {
+  /** Signals the run's whole process group, as a terminal or a supervisor does. */
+  signal: (name: NodeJS.Signals) => void;
+  result: Promise<Result>;
+}
 interface Harness {
   /** Listens on a port that was free, until the test ends. */
   listen: (host?: string) => Promise<number>;
   /** Two ports that were free a moment ago. */
   freePorts: () => Promise<Ports>;
+  /** Starts `pnpm test:e2e <args>` in a process group of its own. */
+  start: (args: string[], env: Record<keyof Ports, string | number>) => Run;
   /** Runs `pnpm test:e2e <args>` to its end. */
   run: (args: string[], env: Record<keyof Ports, string | number>) => Promise<Result>;
 }
@@ -42,6 +51,37 @@ const test = base.extend<{ harness: Harness }>({
     const runs: ChildProcess[] = [];
     const usedPorts: (string | number)[] = [];
 
+    const start: Harness['start'] = (args, env) => {
+      usedPorts.push(env.WEB_PORT);
+      const inherited = Object.entries(process.env).filter(
+        ([name]) => !/^(TEST_|PLAYWRIGHT_|PW_|CI$|GITHUB_|FORCE_COLOR$)/.test(name),
+      );
+      const child = spawn('pnpm', ['test:e2e', ...args], {
+        cwd: root,
+        detached: true,
+        env: {
+          ...Object.fromEntries(inherited),
+          E2E_NESTED: '1',
+          ...Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value)])),
+        },
+      });
+      runs.push(child);
+      let output = '';
+      child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
+      child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
+      const result = once(child, 'close').then(([code]) => ({
+        code: code as number | null,
+        output,
+      }));
+      return {
+        result,
+        signal: (name) => {
+          if (child.pid === undefined) throw new Error('the run did not start');
+          process.kill(-child.pid, name);
+        },
+      };
+    };
+
     await use({
       listen: async (host = '127.0.0.1') => {
         const { server, port } = await open(host);
@@ -54,35 +94,13 @@ const test = base.extend<{ harness: Harness }>({
         await Promise.all([web, api].map(({ server }) => once(server.close(), 'close')));
         return { WEB_PORT: web.port, API_PORT: api.port };
       },
-      run: async (args, env) => {
-        usedPorts.push(env.WEB_PORT);
-        const inherited = Object.entries(process.env).filter(
-          ([name]) => !/^(TEST_|PLAYWRIGHT_|PW_|CI$|GITHUB_|FORCE_COLOR$)/.test(name),
-        );
-        const child = spawn('pnpm', ['test:e2e', ...args], {
-          cwd: root,
-          detached: true,
-          env: {
-            ...Object.fromEntries(inherited),
-            E2E_NESTED: '1',
-            ...Object.fromEntries(
-              Object.entries(env).map(([name, value]) => [name, String(value)]),
-            ),
-          },
-        });
-        runs.push(child);
-        let output = '';
-        child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-        child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
-        const [code] = (await once(child, 'close')) as [number | null];
-        return { code, output };
-      },
+      start,
+      run: (args, env) => start(args, env).result,
     });
 
     for (const server of servers) server.close();
     for (const child of runs) {
       if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
-      // Like Ctrl-C. Playwright stops its servers on SIGINT, but leaves them running on SIGTERM.
       const closed = once(child, 'close');
       process.kill(-child.pid, 'SIGINT');
       await closed;
@@ -161,3 +179,30 @@ test('a run stops if its ports are the same or not numbers', async ({ harness })
   expect(invalid.code).toBe(1);
   expect(invalid.output).toContain('WEB_PORT must be a whole number from 1 to 65535');
 });
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  // The API is ready first, while the web app is still being built.
+  for (const [moment, awaited] of [
+    ['while its servers start', ['API_PORT']],
+    ['once its servers are up', ['API_PORT', 'WEB_PORT']],
+  ] as const) {
+    test(`${signal} to a run ${moment} frees its ports`, async ({ harness }) => {
+      const ports = await harness.freePorts();
+      const run = harness.start(['home.spec.ts'], ports);
+      for (const name of awaited) {
+        await expect
+          .poll(() => isTaken(ports[name]), { intervals: [50], timeout: 60_000 })
+          .toBe(true);
+      }
+
+      run.signal(signal);
+      const { code, output } = await run.result;
+
+      expect(code, output).not.toBe(0);
+      // Long enough for a server that was still starting to begin listening.
+      await setTimeout(2_000);
+      expect(await isTaken(ports.WEB_PORT), 'the web server is still running').toBe(false);
+      expect(await isTaken(ports.API_PORT), 'the API is still running').toBe(false);
+    });
+  }
+}
