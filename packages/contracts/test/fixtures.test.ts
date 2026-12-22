@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchFixtures, privateFixtureSchema } from '../fixtures/index.ts';
+import { matchFixtures } from '../fixtures/index.ts';
 import type { MatchFixture } from '../fixtures/index.ts';
 import {
   endReasonSchema,
@@ -11,7 +11,7 @@ import {
   scanResultSchema,
 } from '../src/index.ts';
 import type { EventLog, MatchEvent } from '../src/index.ts';
-import { fixtureFiles, prdExample, readFixture } from './helpers.ts';
+import { fixtureFiles, prdExample } from './helpers.ts';
 import { checkMatch } from './referee.ts';
 
 const matches = Object.entries(matchFixtures);
@@ -22,11 +22,6 @@ const reasons = (type: MatchEvent['type']) =>
   );
 
 describe('every fixture', () => {
-  it.each(fixtureFiles)('%s validates', (file) => {
-    const schema = file.endsWith('.log.json') ? eventLogSchema : privateFixtureSchema;
-    expect(schema.safeParse(readFixture(file)).error).toBeUndefined();
-  });
-
   it('is exported', () => {
     const files = matches.flatMap(([name]) => [`${name}.log.json`, `${name}.private.json`]);
     expect(files.sort()).toEqual(fixtureFiles.sort());

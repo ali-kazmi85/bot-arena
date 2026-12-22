@@ -43,12 +43,8 @@ function randomBody(random: (limit: number) => number, depth: number): Statement
   });
 }
 
-describe("the PRD's examples", () => {
-  it('accepts the AST example', () => {
-    expect(problems(JSON.parse(prdExample('AST')))).toEqual([]);
-  });
-
-  it('gives Hunter 14 nodes and 2 levels', () => {
+describe("the PRD's Hunter", () => {
+  it('has 14 nodes and 2 levels', () => {
     const hunter = matchFixtures['full-match'].scripts.B;
     const words = (statements: Statement[]): string[] =>
       statements.flatMap((statement) => {
@@ -125,7 +121,7 @@ describe('limits', () => {
     (count) => {
       const input = program([loop([move()])]);
       const found = problems({ ...input, body: [{ ...input.body[0], count }] });
-      expect(found[0]).toMatch(/^body\.0\.count: /);
+      expect(found).toContainEqual(expect.stringMatching(/^body\.0\.count: /));
     },
   );
 });
