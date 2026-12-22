@@ -1,0 +1,42 @@
+.main,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* One per screen, and the only control with the cut corner. */
+.main {
+  position: relative;
+  isolation: isolate;
+  min-height: 56px;
+  padding: 0 32px 0 28px;
+  color: var(--color-text-on-main);
+  font: 700 var(--text-large) / 1.3 var(--font-display);
+}
+
+/* The shape is behind the label, so that it can't clip the focus ring. */
+.main::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-you);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+}
+
+.secondary {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--color-line-control);
+  background: var(--color-control);
+  font-weight: 600;
+}
+
+.text {
+  padding-block: 8px;
+  color: var(--color-you);
+  font-size: 18px;
+  font-weight: 600;
+}

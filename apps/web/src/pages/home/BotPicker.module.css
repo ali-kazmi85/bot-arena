@@ -1,0 +1,60 @@
+.picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.picker legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.bot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  padding: 0 16px;
+  border: 2px solid var(--color-line);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.bot:has(:checked) {
+  border-color: var(--color-you);
+  background: var(--color-surface-selected);
+}
+
+/* The ring goes around the whole card, which is what the player selects. */
+.bot:has(:focus-visible),
+.picker[data-keyboard='true'] .bot:has(:focus) {
+  outline: 3px solid var(--color-sensor);
+  outline-offset: 3px;
+}
+
+.bot input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  outline: none;
+  accent-color: var(--color-you);
+}
+
+.name,
+.description {
+  display: block;
+}
+
+.name {
+  font: 600 var(--text-large) / 1.3 var(--font-display);
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: 1.3;
+}

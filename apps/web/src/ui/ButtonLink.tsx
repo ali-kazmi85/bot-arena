@@ -1,0 +1,19 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import styles from './ButtonLink.module.css';
+
+interface Props {
+  /** Use `main` once per screen. */
+  variant: 'main' | 'secondary' | 'text';
+  to: string;
+  children: ReactNode;
+}
+
+/** A link to another screen, drawn as one of the design's buttons. */
+export function ButtonLink({ variant, to, children }: Props) {
+  return (
+    <Link className={styles[variant]} to={to}>
+      {children}
+    </Link>
+  );
+}
