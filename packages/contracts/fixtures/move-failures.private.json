@@ -1,0 +1,72 @@
+{
+  "scripts": {
+    "A": {
+      "astVersion": 1,
+      "body": [
+        { "id": 1, "type": "shoot" },
+        { "id": 2, "type": "move" },
+        { "id": 3, "type": "move" },
+        { "id": 4, "type": "turn", "direction": "left" },
+        { "id": 5, "type": "move" },
+        { "id": 6, "type": "move" },
+        { "id": 7, "type": "shoot" },
+        { "id": 8, "type": "turn", "direction": "right" },
+        { "id": 9, "type": "turn", "direction": "left" },
+        { "id": 10, "type": "shoot" },
+        { "id": 11, "type": "shoot" }
+      ]
+    },
+    "B": {
+      "astVersion": 1,
+      "body": [
+        { "id": 1, "type": "turn", "direction": "left" },
+        { "id": 2, "type": "move" },
+        { "id": 3, "type": "shoot" },
+        { "id": 4, "type": "shoot" },
+        { "id": 5, "type": "move" },
+        { "id": 6, "type": "shoot" },
+        { "id": 7, "type": "turn", "direction": "left" },
+        { "id": 8, "type": "turn", "direction": "left" },
+        { "id": 9, "type": "move" },
+        { "id": 10, "type": "move" },
+        { "id": 11, "type": "move" }
+      ]
+    }
+  },
+  "traces": {
+    "A": {
+      "traceVersion": 1,
+      "bot": "A",
+      "turns": [
+        { "turn": 1, "steps": [{ "node": 1 }] },
+        { "turn": 2, "steps": [{ "node": 2 }] },
+        { "turn": 3, "steps": [{ "node": 3 }] },
+        { "turn": 4, "steps": [{ "node": 4 }] },
+        { "turn": 5, "steps": [{ "node": 5 }] },
+        { "turn": 6, "steps": [{ "node": 6 }] },
+        { "turn": 7, "steps": [{ "node": 7 }] },
+        { "turn": 8, "steps": [{ "node": 8 }] },
+        { "turn": 9, "steps": [{ "node": 9 }] },
+        { "turn": 10, "steps": [{ "node": 10 }] },
+        { "turn": 11, "steps": [{ "node": 11 }] }
+      ]
+    },
+    "B": {
+      "traceVersion": 1,
+      "bot": "B",
+      "turns": [
+        { "turn": 1, "steps": [{ "node": 1 }] },
+        { "turn": 2, "steps": [{ "node": 2 }] },
+        { "turn": 3, "steps": [{ "node": 3 }] },
+        { "turn": 4, "steps": [{ "node": 4 }] },
+        { "turn": 5, "steps": [{ "node": 5 }] },
+        { "turn": 6, "steps": [{ "node": 6 }] },
+        { "turn": 7, "steps": [{ "node": 7 }] },
+        { "turn": 8, "steps": [{ "node": 8 }] },
+        { "turn": 9, "steps": [{ "node": 9 }] },
+        { "turn": 10, "steps": [{ "node": 10 }] },
+        { "turn": 11, "steps": [{ "node": 11 }] }
+      ]
+    }
+  }
+}

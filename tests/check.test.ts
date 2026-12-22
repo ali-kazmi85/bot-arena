@@ -44,7 +44,7 @@ beforeAll(() => {
 
 afterEach(() => {
   for (const path of packages) {
-    for (const name of ['broken.ts', 'broken.test.ts']) {
+    for (const name of ['broken.ts', 'broken.test.ts', 'imports.ts']) {
       rmSync(join(copy, path, 'src', name), { force: true });
     }
   }
@@ -91,3 +91,19 @@ it.each([
   },
   120_000,
 );
+
+it('lets the engine import the contracts', () => {
+  const code = `import { arena1, programSchema } from '@bot-arena/contracts';
+import type { EventLog, Program } from '@bot-arena/contracts';
+
+export const wallCount: number = arena1.walls.length;
+export const empty: Program = programSchema.parse({ astVersion: 1, body: [] });
+export const turnsIn = (log: EventLog): number => log.result.turns;
+`;
+  writeFileSync(join(copy, 'packages/engine/src/imports.ts'), code);
+
+  const lint = pnpm('exec', 'eslint', '--max-warnings', '0', 'packages/engine');
+  expect(lint.status, lint.output).toBe(0);
+  const types = pnpm('--filter', '@bot-arena/engine', 'typecheck');
+  expect(types.status, types.output).toBe(0);
+}, 60_000);

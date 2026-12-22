@@ -1,0 +1,999 @@
+{
+  "scripts": {
+    "A": {
+      "astVersion": 1,
+      "body": [
+        { "id": 1, "type": "turn", "direction": "right" },
+        { "id": 2, "type": "move" },
+        { "id": 3, "type": "loop", "count": 99, "body": [] },
+        { "id": 4, "type": "move" },
+        { "id": 5, "type": "turn", "direction": "right" },
+        { "id": 6, "type": "move" },
+        { "id": 7, "type": "turn", "direction": "right" },
+        { "id": 8, "type": "move" },
+        { "id": 9, "type": "turn", "direction": "right" },
+        { "id": 10, "type": "turn", "direction": "right" },
+        { "id": 11, "type": "turn", "direction": "left" },
+        { "id": 12, "type": "turn", "direction": "left" },
+        { "id": 13, "type": "turn", "direction": "left" },
+        { "id": 14, "type": "turn", "direction": "left" },
+        {
+          "id": 15,
+          "type": "loop",
+          "count": null,
+          "body": [
+            {
+              "id": 16,
+              "type": "if",
+              "branches": [
+                {
+                  "condition": { "id": 17, "sensor": "scan", "value": "enemy" },
+                  "body": [{ "id": 18, "type": "shoot" }]
+                },
+                {
+                  "condition": { "id": 19, "sensor": "scan", "value": "energy" },
+                  "body": [{ "id": 20, "type": "move" }]
+                },
+                {
+                  "condition": { "id": 21, "sensor": "scan", "value": "wall" },
+                  "body": [
+                    { "id": 22, "type": "turn", "direction": "right" },
+                    { "id": 23, "type": "move" }
+                  ]
+                },
+                {
+                  "condition": { "id": 24, "sensor": "radar", "value": "behind" },
+                  "body": [
+                    { "id": 25, "type": "move" },
+                    { "id": 26, "type": "turn", "direction": "left" }
+                  ]
+                },
+                {
+                  "condition": { "id": 27, "sensor": "radar", "value": "right" },
+                  "body": [{ "id": 28, "type": "turn", "direction": "right" }]
+                }
+              ],
+              "else": [{ "id": 29, "type": "move" }]
+            }
+          ]
+        }
+      ]
+    },
+    "B": {
+      "astVersion": 1,
+      "body": [
+        {
+          "id": 1,
+          "type": "loop",
+          "count": null,
+          "body": [
+            {
+              "id": 2,
+              "type": "if",
+              "branches": [
+                {
+                  "condition": { "id": 3, "sensor": "scan", "value": "enemy" },
+                  "body": [{ "id": 4, "type": "shoot" }]
+                },
+                {
+                  "condition": { "id": 5, "sensor": "scan", "value": "wall" },
+                  "body": [
+                    { "id": 6, "type": "turn", "direction": "right" },
+                    { "id": 7, "type": "move" }
+                  ]
+                },
+                {
+                  "condition": { "id": 8, "sensor": "radar", "value": "left" },
+                  "body": [{ "id": 9, "type": "turn", "direction": "left" }]
+                },
+                {
+                  "condition": { "id": 10, "sensor": "radar", "value": "right" },
+                  "body": [{ "id": 11, "type": "turn", "direction": "right" }]
+                },
+                {
+                  "condition": { "id": 12, "sensor": "radar", "value": "behind" },
+                  "body": [{ "id": 13, "type": "turn", "direction": "right" }]
+                }
+              ],
+              "else": [{ "id": 14, "type": "move" }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "traces": {
+    "A": {
+      "traceVersion": 1,
+      "bot": "A",
+      "turns": [
+        { "turn": 1, "steps": [{ "node": 1 }] },
+        { "turn": 2, "steps": [{ "node": 2 }] },
+        {
+          "turn": 3,
+          "steps": [
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 }
+          ]
+        },
+        { "turn": 4, "steps": [{ "node": 4 }] },
+        { "turn": 5, "steps": [{ "node": 5 }] },
+        { "turn": 6, "steps": [{ "node": 6 }] },
+        { "turn": 7, "steps": [{ "node": 7 }] },
+        { "turn": 8, "steps": [{ "node": 8 }] },
+        { "turn": 9, "steps": [{ "node": 9 }] },
+        { "turn": 10, "steps": [{ "node": 10 }] },
+        { "turn": 11, "steps": [{ "node": 11 }] },
+        { "turn": 12, "steps": [{ "node": 12 }] },
+        { "turn": 13, "steps": [{ "node": 13 }] },
+        { "turn": 14, "steps": [{ "node": 14 }] },
+        {
+          "turn": 15,
+          "steps": [
+            { "node": 15 },
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 24, "sensor": "radar", "result": "left" },
+            { "node": 27, "sensor": "radar", "result": "left" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 16,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 24, "sensor": "radar", "result": "left" },
+            { "node": 27, "sensor": "radar", "result": "left" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 17,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 24, "sensor": "radar", "result": "left" },
+            { "node": 27, "sensor": "radar", "result": "left" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 18,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 24, "sensor": "radar", "result": "behind" },
+            { "node": 25 }
+          ]
+        },
+        { "turn": 19, "steps": [{ "node": 26 }] },
+        {
+          "turn": 20,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 4, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 4, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 4, "y": 8 },
+            { "node": 24, "sensor": "radar", "result": "left" },
+            { "node": 27, "sensor": "radar", "result": "left" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 21,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 4, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 4, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 4, "y": 8 },
+            { "node": 24, "sensor": "radar", "result": "left" },
+            { "node": 27, "sensor": "radar", "result": "left" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 22,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 4, "y": 8 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 4, "y": 8 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 4, "y": 8 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 23, "steps": [{ "node": 23 }] },
+        {
+          "turn": 24,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 4, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 4, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 4, "y": 11 },
+            { "node": 24, "sensor": "radar", "result": "behind" },
+            { "node": 25 }
+          ]
+        },
+        { "turn": 25, "steps": [{ "node": 26 }] },
+        {
+          "turn": 26,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 4, "y": 10 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 4, "y": 10 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 4, "y": 10 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 27, "steps": [{ "node": 23 }] },
+        {
+          "turn": 28,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 4, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 4, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 4, "y": 11 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 29, "steps": [{ "node": 23 }] },
+        {
+          "turn": 30,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 24, "sensor": "radar", "result": "right" },
+            { "node": 27, "sensor": "radar", "result": "right" },
+            { "node": 28 }
+          ]
+        },
+        {
+          "turn": 31,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 3, "y": 10 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 3, "y": 10 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 3, "y": 10 },
+            { "node": 24, "sensor": "radar", "result": "ahead" },
+            { "node": 27, "sensor": "radar", "result": "ahead" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 32,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 3, "y": 10 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 3, "y": 10 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 3, "y": 10 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 33, "steps": [{ "node": 23 }] },
+        {
+          "turn": 34,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 4, "y": 10 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 4, "y": 10 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 4, "y": 10 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 35, "steps": [{ "node": 23 }] },
+        {
+          "turn": 36,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 4, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 4, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 4, "y": 11 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 37, "steps": [{ "node": 23 }] },
+        {
+          "turn": 38,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 24, "sensor": "radar", "result": "ahead" },
+            { "node": 27, "sensor": "radar", "result": "ahead" },
+            { "node": 29 }
+          ]
+        },
+        {
+          "turn": 39,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "empty", "x": 0, "y": 11 },
+            { "node": 24, "sensor": "radar", "result": "behind" },
+            { "node": 25 }
+          ]
+        },
+        { "turn": 40, "steps": [{ "node": 26 }] },
+        {
+          "turn": 41,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 1, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 1, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 1, "y": 11 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 42, "steps": [{ "node": 23 }] },
+        {
+          "turn": 43,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "wall", "x": 0, "y": 11 },
+            { "node": 19, "sensor": "scan", "result": "wall", "x": 0, "y": 11 },
+            { "node": 21, "sensor": "scan", "result": "wall", "x": 0, "y": 11 },
+            { "node": 22 }
+          ]
+        },
+        { "turn": 44, "steps": [{ "node": 23 }] },
+        {
+          "turn": 45,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "enemy", "x": 0, "y": 10 },
+            { "node": 18 }
+          ]
+        },
+        {
+          "turn": 46,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "enemy", "x": 0, "y": 9 },
+            { "node": 18 }
+          ]
+        },
+        {
+          "turn": 47,
+          "steps": [
+            { "node": 15 },
+            { "node": 16 },
+            { "node": 17, "sensor": "scan", "result": "enemy", "x": 0, "y": 9 },
+            { "node": 18 }
+          ]
+        }
+      ]
+    },
+    "B": {
+      "traceVersion": 1,
+      "bot": "B",
+      "turns": [
+        {
+          "turn": 1,
+          "steps": [
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 2,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 3,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 4,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 6, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 6, "y": 8 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 5, "steps": [{ "node": 7 }] },
+        {
+          "turn": 6,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 4 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 4 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 7,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 1, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 1, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 8,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 9,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        },
+        {
+          "turn": 10,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 4, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 4, "y": 6 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 11,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 4, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 4, "y": 6 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 12, "steps": [{ "node": 7 }] },
+        {
+          "turn": 13,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 6 },
+            { "node": 8, "sensor": "radar", "result": "behind" },
+            { "node": 10, "sensor": "radar", "result": "behind" },
+            { "node": 12, "sensor": "radar", "result": "behind" },
+            { "node": 13 }
+          ]
+        },
+        {
+          "turn": 14,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        },
+        {
+          "turn": 15,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 16,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 17,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 2, "y": 6 },
+            { "node": 4 }
+          ]
+        },
+        {
+          "turn": 18,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 19,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 6 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 20,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 2, "y": 8 },
+            { "node": 4 }
+          ]
+        },
+        {
+          "turn": 21,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 22,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 2, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 23,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 24,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 6, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 6, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        },
+        {
+          "turn": 25,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 3, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 3, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 26,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 3, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 3, "y": 8 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 27, "steps": [{ "node": 7 }] },
+        {
+          "turn": 28,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "energy", "x": 1, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "energy", "x": 1, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 29,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 2, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 2, "y": 8 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 30, "steps": [{ "node": 7 }] },
+        {
+          "turn": 31,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 8 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 8 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 32,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 1, "y": 11 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 1, "y": 11 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 33,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 1, "y": 11 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 1, "y": 11 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 34,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 1, "y": 9 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 1, "y": 9 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 35, "steps": [{ "node": 7 }] },
+        {
+          "turn": 36,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 1, "y": 11 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 1, "y": 11 },
+            { "node": 8, "sensor": "radar", "result": "left" },
+            { "node": 9 }
+          ]
+        },
+        {
+          "turn": 37,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 4, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 4, "y": 10 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 38,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 4, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 4, "y": 10 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 39,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 4, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 4, "y": 10 },
+            { "node": 8, "sensor": "radar", "result": "behind" },
+            { "node": 10, "sensor": "radar", "result": "behind" },
+            { "node": 12, "sensor": "radar", "result": "behind" },
+            { "node": 13 }
+          ]
+        },
+        {
+          "turn": 40,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 3, "y": 11 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 3, "y": 11 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        },
+        {
+          "turn": 41,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 10 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 42,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 10 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 43,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 10 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 44,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 0, "y": 10 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 0, "y": 10 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 45, "steps": [{ "node": 7 }] },
+        {
+          "turn": 46,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 0, "y": 4 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 0, "y": 4 },
+            { "node": 8, "sensor": "radar", "result": "behind" },
+            { "node": 10, "sensor": "radar", "result": "behind" },
+            { "node": 12, "sensor": "radar", "result": "behind" },
+            { "node": 13 }
+          ]
+        },
+        {
+          "turn": 47,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 1, "y": 9 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 1, "y": 9 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        }
+      ]
+    }
+  }
+}

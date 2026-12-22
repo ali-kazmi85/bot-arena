@@ -73,7 +73,17 @@ importers:
         specifier: ^8.4.5
         version: 8.4.5(@types/node@24.19.5)
 
-  packages/engine: {}
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/engine:
+    dependencies:
+      '@bot-arena/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/match-cli: {}
 

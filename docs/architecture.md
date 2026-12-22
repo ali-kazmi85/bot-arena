@@ -78,7 +78,7 @@ Block designer and 3D arena work merges after QA and review. The owner signs off
 
 ## Rule clarifications
 
-These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the owner approves them by merging it.
+These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the owner approves them by merging it. `packages/contracts/RULES.md` has the full execution rules, including details these points leave open.
 
 - **Coordinates.** `x` grows east and `y` grows south, both from 0 to 11. A 180° rotation maps `(x, y)` to `(11 - x, 11 - y)`.
 - **Map `arena-1`.** Read from the design (`01-home.png`). Walls: (6,1), (8,2), (9,2), (6,3), (4,4), (1,5), (4,5), (7,6), (10,6), (7,7), (5,8), (2,9), (3,9), (5,10). The layout is symmetric, and every open cell can be reached.

@@ -1,0 +1,445 @@
+{
+  "scripts": {
+    "A": {
+      "astVersion": 1,
+      "body": [
+        { "id": 1, "type": "loop", "count": 98, "body": [] },
+        { "id": 2, "type": "move" },
+        { "id": 3, "type": "loop", "count": 99, "body": [] },
+        { "id": 4, "type": "move" }
+      ]
+    },
+    "B": {
+      "astVersion": 1,
+      "body": [
+        {
+          "id": 1,
+          "type": "loop",
+          "count": null,
+          "body": [
+            {
+              "id": 2,
+              "type": "if",
+              "branches": [
+                {
+                  "condition": { "id": 3, "sensor": "scan", "value": "enemy" },
+                  "body": [{ "id": 4, "type": "shoot" }]
+                },
+                {
+                  "condition": { "id": 5, "sensor": "scan", "value": "wall" },
+                  "body": [
+                    { "id": 6, "type": "turn", "direction": "right" },
+                    { "id": 7, "type": "move" }
+                  ]
+                },
+                {
+                  "condition": { "id": 8, "sensor": "radar", "value": "left" },
+                  "body": [{ "id": 9, "type": "turn", "direction": "left" }]
+                },
+                {
+                  "condition": { "id": 10, "sensor": "radar", "value": "right" },
+                  "body": [{ "id": 11, "type": "turn", "direction": "right" }]
+                },
+                {
+                  "condition": { "id": 12, "sensor": "radar", "value": "behind" },
+                  "body": [{ "id": 13, "type": "turn", "direction": "right" }]
+                }
+              ],
+              "else": [{ "id": 14, "type": "move" }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "traces": {
+    "A": {
+      "traceVersion": 1,
+      "bot": "A",
+      "turns": [
+        {
+          "turn": 1,
+          "steps": [
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 2 }
+          ]
+        },
+        {
+          "turn": 2,
+          "steps": [
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 },
+            { "node": 3 }
+          ]
+        },
+        { "turn": 3, "steps": [{ "node": 4 }] },
+        { "turn": 4, "steps": [] },
+        { "turn": 5, "steps": [] },
+        { "turn": 6, "steps": [] },
+        { "turn": 7, "steps": [] },
+        { "turn": 8, "steps": [] },
+        { "turn": 9, "steps": [] },
+        { "turn": 10, "steps": [] },
+        { "turn": 11, "steps": [] },
+        { "turn": 12, "steps": [] },
+        { "turn": 13, "steps": [] },
+        { "turn": 14, "steps": [] }
+      ]
+    },
+    "B": {
+      "traceVersion": 1,
+      "bot": "B",
+      "turns": [
+        {
+          "turn": 1,
+          "steps": [
+            { "node": 1 },
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "energy", "x": 8, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "energy", "x": 8, "y": 5 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 2,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 3,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 4,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 5,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 5, "y": 5 },
+            { "node": 6 }
+          ]
+        },
+        { "turn": 6, "steps": [{ "node": 7 }] },
+        {
+          "turn": 7,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 0 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 0 },
+            { "node": 8, "sensor": "radar", "result": "behind" },
+            { "node": 10, "sensor": "radar", "result": "behind" },
+            { "node": 12, "sensor": "radar", "result": "behind" },
+            { "node": 13 }
+          ]
+        },
+        {
+          "turn": 8,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 10, "y": 4 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 10, "y": 4 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        },
+        {
+          "turn": 9,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 10,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "ahead" },
+            { "node": 10, "sensor": "radar", "result": "ahead" },
+            { "node": 12, "sensor": "radar", "result": "ahead" },
+            { "node": 14 }
+          ]
+        },
+        {
+          "turn": 11,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 8, "sensor": "radar", "result": "right" },
+            { "node": 10, "sensor": "radar", "result": "right" },
+            { "node": 11 }
+          ]
+        },
+        {
+          "turn": 12,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 4, "y": 6 },
+            { "node": 4 }
+          ]
+        },
+        {
+          "turn": 13,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 4, "y": 6 },
+            { "node": 4 }
+          ]
+        },
+        {
+          "turn": 14,
+          "steps": [
+            { "node": 1 },
+            { "node": 2 },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 4, "y": 6 },
+            { "node": 4 }
+          ]
+        }
+      ]
+    }
+  }
+}
