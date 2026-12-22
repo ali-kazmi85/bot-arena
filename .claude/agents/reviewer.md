@@ -17,7 +17,7 @@ A **must-fix** is one of:
 - **A security problem.**
 - **A rule violation:** it breaks `CLAUDE.md`, an accepted architecture decision, or a data-safety, tests or MUST-FIX check in `.claude/agents/reviewer.md`.
 
-A **rare edge case** is none of these: it's outside the criteria and takes unusual timing, forced repetition or contrived input to trigger. It becomes a follow-up issue labelled `factory,factory:triage` and doesn't hold up the PR. If you can't tell which it is, it's a must-fix.
+A **rare edge case** is none of these: it's outside the criteria and takes unusual timing, forced repetition or contrived input to trigger. It becomes a follow-up (see **Follow-ups** in `/next-task`) and doesn't hold up the PR. If you can't tell which it is, it's a must-fix.
 
 **Exception, the protected areas:** `packages/engine/` and the lint rules that keep it pure, `packages/contracts/`, and script privacy (any code that controls who can see a script or trace), each including its tests. A rare edge case there is a must-fix too.
 

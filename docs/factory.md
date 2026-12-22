@@ -16,16 +16,24 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 | QA | `.claude/agents/qa.md` | Drives the real app in its own worktree; runs only the affected end-to-end tests |
 | CI | `.github/workflows/` | `pnpm check` and the full end-to-end suite on the branch merged with `main`: the gate before merging |
 | Proposals tracker | The pinned issue labelled `factory:proposals` | Improvements runs propose after friction, waiting for you |
-| Helpers | `factory/decision-issue.mjs`, `scripts/gh-read.mjs`, `scripts/run-lock.mjs` | File Decision issues without shell quoting; read-only GitHub reads; one coordinator per checkout |
+| Helpers | `factory/decision-issue.mjs`, `scripts/gh-read.mjs`, `scripts/run-lock.mjs` | File a PR's decision issue without shell quoting; read-only GitHub reads; one coordinator per checkout |
 
 ## How much checking a change gets
 
-- **Must-fix findings** hold up a PR: a broken acceptance criterion, a realistic failure, a security problem or a rule violation. A rare edge case outside the criteria becomes a `factory:triage` issue instead, whether QA or the reviewer finds it.
+- **Must-fix findings** hold up a PR: a broken acceptance criterion, a realistic failure, a security problem or a rule violation. A rare edge case outside the criteria is a follow-up instead, whether QA or the reviewer finds it.
 - **A normal fix** gets a delta QA (15 minutes and 20 repeats of any one check by default) and a review, then a full QA. A delta QA lists what it didn't reach, and the full QA picks that up.
 - **A small fix to test tooling only** (at most 100 changed lines, no failed criterion) gets the affected tests and a quick review of its diff, with no QA of its own. If an earlier normal fix still needs its full QA, that runs before the PR ships.
 - **Exception:** in the engine, script privacy and contracts, a rare edge case is still a must-fix, and every fix gets the full round with no delta limit.
 
 CI runs the full suite before every merge. The exact rules are in step 3 of `/next-task`, `reviewer.md` and `qa.md`.
+
+## Decisions and follow-ups
+
+Every PR lists all its decisions (defaults the run chose) and follow-ups. Only some also become `factory:triage` issues:
+
+- **Decisions, when you merge the PR:** none. You read them in the PR.
+- **Decisions, when the PR merges on its own:** at most one issue, listing together the choices a player or you would notice.
+- **Follow-ups:** only those we'd realistically do, plus every security problem and anything in the engine, script privacy or contracts.
 
 ## Running it
 
@@ -39,8 +47,8 @@ claude                      # auto mode (or acceptEdits), so a loop isn't stalle
 
 - `factory`: part of the backlog. `factory:in-progress`: claimed by a run (a dead run's issue is resumed next time).
 - `factory:blocked`: needs you; the latest comment says what. Fix it, then remove the label.
-- `factory:triage`: a follow-up or `Decision:` issue a run filed. Remove the label (optionally adding a priority) to queue it, or close it.
-- `factory:needs-human-merge`: the PR changes the factory itself or `packages/contracts/`. CI and review passed; you review and merge. Merging a contracts PR is the human approval the PRD requires.
+- `factory:triage`: a follow-up or decision issue a run filed (see **Decisions and follow-ups**). Remove the label (optionally adding a priority) to queue it, or close it.
+- `factory:needs-human-merge`: the PR changes the factory itself or `packages/contracts/`. CI and review passed; you review and merge, including the decisions it lists. Merging a contracts PR is the human approval the PRD requires.
 - `factory:p1` / `p2` / `p3`: priority (unlabelled is p2). A prerequisite inherits the priority of the work depending on it.
 - `area:<name>`: the product area; `area:factory` and `area:infra` mark factory and CI changes.
 

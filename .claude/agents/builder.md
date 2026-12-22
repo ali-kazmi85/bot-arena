@@ -32,7 +32,7 @@ A product decision the docs and the issue leave open doesn't stop the work by it
 - **Reversible, with a safe default** (a config value or constant, or a default from an accepted decision or the current code; changing it later is a small PR with no data migration and no broken links): build with it and report it under `DECISIONS`.
 - **No safe default, or irreversible** (changes the data model or stored data, a public URL, API or protocol others depend on, deletes user data, contradicts an accepted decision, spends money or needs an account action): report `BLOCKED` with the options.
 
-If you can't tell which kind it is, it's the second. Each `DECISIONS` entry gives a title for `Decision: <title>`, the options, the trade-off, the default shipped and why it's safe, and the cost to change it.
+If you can't tell which kind it is, it's the second. Each `DECISIONS` entry gives a short title, the options, the trade-off, the default shipped and why it's safe, the cost to change it, and whether a player or the owner would notice the choice.
 
 ## Integration assumptions
 When the task relies on something outside the repo (a GitHub event or field, what the host or a service posts or returns), each fact the code takes for granted is an **integration assumption**. Confirm each with read-only calls **before** writing code that depends on it, and quote the evidence under `INTEGRATIONS`. Reading docs isn't enough: real payloads often differ.
@@ -61,7 +61,7 @@ Also check, where it applies: every listener, timer, subscription or process you
 When the diff parses, validates or rewrites outside input (request bodies, messages, files, hand-edited text, user-supplied paths), or starts, stops or waits on processes, add tests over the whole input space before the first report: a seeded generator or an explicit case table. Cover missing fields, wrong types, values at and past limits, extra fields, non-ASCII and blank strings; for text formats, other markers, CRLF and unexpected structure; for paths and shell values, traversal, absolute paths and shell metacharacters; for processes, every ordering and early exit. Summarize them under `INPUT_SPACE`. When QA or the reviewer finds a bug with a probe, add its cases as tests.
 
 ## Follow-up messages: fix
-Fix each finding or CI failure the coordinator sends. It files rare edge cases as follow-up issues instead of sending them. If a finding shows your criteria missed something, post a `## Proposed acceptance criteria (amended)` comment with the full list (new items marked `(added)`). Re-run `pnpm check` and the affected tests. Commit and report again. If you disagree with a finding, explain why under NOTES instead of changing the code.
+Fix each finding or CI failure the coordinator sends. It handles rare edge cases as follow-ups instead of sending them. If a finding shows your criteria missed something, post a `## Proposed acceptance criteria (amended)` comment with the full list (new items marked `(added)`). Re-run `pnpm check` and the affected tests. Commit and report again. If you disagree with a finding, explain why under NOTES instead of changing the code.
 
 ## Report format (every time)
 ```
@@ -80,8 +80,8 @@ GATES:
 - end-to-end: pass|fail|not run (<why>) · full (first report) | affected: <tests> (fix rounds)
 NEEDS_QA: yes|no (yes if anything can be seen or driven from outside: a screen, the API, the match runner or a build; no for pure library code, contracts and docs)
 FOLLOW-UPS:
-- <unrelated issue found, if any>
-DECISIONS: none | - <title> · options: <…> · trade-off: <…> · default shipped: <…> · cost to change: <…>
+- <unrelated issue found, if any; say if it's a security problem or in the engine, script privacy or contracts>
+DECISIONS: none | - <title> · options: <…> · trade-off: <…> · default shipped: <…> · cost to change: <…> · noticed by: player | owner | neither
 BLOCKED_REASON: <only if BLOCKED>
 NOTES:
 - <anything the coordinator or reviewer should know>

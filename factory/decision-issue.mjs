@@ -1,89 +1,60 @@
-// Files one "Decision:" triage issue for a run's DECISIONS item, unless an issue
-// with that title already exists, open or closed. The coordinator writes the title and
-// body to a file with its Write tool, so no shell ever reads them: quotes, backslashes,
-// backticks, `$(...)` and unicode reach GitHub unchanged, and nothing in them runs.
+// Files one triage issue listing the decisions of a run whose PR merges on its own, unless
+// that run already has one, open or closed. The script writes the title from the body's
+// `From #<n>.` line, so a second run for the same task finds the first one's issue. The
+// coordinator writes the body to a file with its Write tool, so no shell ever reads it:
+// quotes, backslashes, backticks, `$(...)` and unicode reach GitHub unchanged, and nothing
+// in them runs.
 //
-//   node factory/decision-issue.mjs [--area <area>] --file <absolute path>
+//   node factory/decision-issue.mjs [--area <name>] --file <absolute path>
 //
-// The file: `Decision: <title>` on the first line, then the body (options, trade-off,
-// default shipped, cost to change), ending with a `From #<n>.` line.
-// Prints one JSON object: `{"action":"existing"|"filed","number":<k>,"title":...}`, plus
-// `"matched"` (the existing issue's title) when it differs from ours only in case,
-// whitespace, quote or dash style, width, invisible format characters or unicode form.
-// It errs toward never filing a duplicate: an exact or near title match is used, never
-// filed again, and anything it can't be sure of (gh failing, output it can't read, a list
-// that may be truncated) exits 2 without filing, with the reason on stderr.
+// The file: each decision (title, options, trade-off, default shipped, cost to change), then
+// a last line `From #<n>.`, where <n> is the task's issue. `--area` takes the bare name:
+// `contracts` for the label `area:contracts`.
+// Prints one JSON object: `{"action":"existing"|"filed","number":<k>,"title":...}`. An
+// existing issue isn't changed, so the coordinator checks that it lists every decision.
+// Anything it can't be sure of (gh failing, output it can't read, a list that may be
+// truncated) exits 2 without filing, with the reason on stderr.
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const USAGE = 'usage: decision-issue.mjs [--area <area>] --file <absolute path>';
-export const PREFIX = 'Decision: ';
-/** GitHub's limits on an issue title and body, in characters. */
-export const TITLE_MAX = 256;
+const USAGE = 'usage: decision-issue.mjs [--area <name>] --file <absolute path>';
+/** GitHub's limit on an issue body, in characters. */
 export const BODY_MAX = 65536;
-/** The largest file read, in bytes: a full title and body at 4 UTF-8 bytes a character. */
-export const FILE_MAX = 4 * (TITLE_MAX + BODY_MAX + 2);
+/** The largest file read, in bytes: a full body at 4 UTF-8 bytes a character. */
+export const FILE_MAX = 4 * BODY_MAX;
 /** Issues listed when checking for the title; a list this long may be truncated. */
 export const LIST_LIMIT = 5000;
 const AREA = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const FROM = /^From #[1-9][0-9]*\.$/;
+const FROM = /^From #([1-9][0-9]*)\.$/;
 // A plain absolute path: nothing a shell would expand or split, and no `..` segment.
 const PATH = /^\/[A-Za-z0-9._/-]{1,1023}$/;
-/** A control character other than tab, or a line or paragraph separator. @param {string} c */
-const isControl = (c) => /\p{Cc}/u.test(c) ? c !== '\t' : c === ' ' || c === ' ';
 
 /**
  * @typedef {{ status: number | null, stdout: string, stderr: string }} GhResult
  * @typedef {(args: string[], input?: string) => GhResult} Gh
- * @typedef {{ action: 'existing' | 'filed', number: number, title: string, matched?: string }} Outcome
+ * @typedef {{ action: 'existing' | 'filed', number: number, title: string }} Outcome
  */
 
 /**
- * Splits the file's text into the title (first line) and the body (the rest), and checks both.
+ * Checks the file's text, and titles it after the task it names.
  * @param {string} text
  * @returns {{ title: string, body: string }}
  */
 export function parseInput(text) {
-  const lines = text.split(/\r?\n/);
-  const title = (lines[0] ?? '').trim();
-  // Trimmed, a title blank after the prefix is "Decision:", so this refuses it too.
-  if (!title.startsWith(PREFIX)) {
-    throw new Error(`the first line must start with "${PREFIX}" and name the decision`);
-  }
-  if ([...title].some(isControl)) throw new Error('the title holds a control character');
-  if ([...title].length > TITLE_MAX) throw new Error(`the title is over ${TITLE_MAX} characters`);
-  const body = lines.slice(1).join('\n').trim();
+  const body = text.replace(/\r\n/g, '\n').trim();
   const last = body.split('\n').at(-1) ?? '';
   // The line that shows the body is whole, not cut short or left unfinished.
-  if (!FROM.test(last)) throw new Error('the body must end with a "From #<n>." line');
+  const task = FROM.exec(last)?.[1];
+  if (task === undefined) throw new Error('the file must end with a "From #<n>." line');
+  if (body === last) throw new Error('the file lists no decisions');
   if (body.length > BODY_MAX) throw new Error(`the body is over ${BODY_MAX} characters`);
-  return { title, body };
+  return { title: `Decision: Defaults shipped for #${task}`, body };
 }
 
 /**
- * A title folded so that spellings of the same title compare equal: composed or decomposed
- * accents (NFC, not NFKC, which would make `10\u00b2` equal `102`), fullwidth ASCII,
- * invisible format characters (zero-width spaces and joiners), curly or straight quotes and
- * dashes, runs of whitespace, and case. Backticks stay distinct from quotes.
- * @param {string} title
- */
-export function fold(title) {
-  return title
-    .normalize('NFC')
-    .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .replace(/\p{Cf}/gu, '')
-    .replace(/[\u2018\u2019\u201a\u201b]/g, "'")
-    .replace(/[\u201c\u201d\u201e\u201f]/g, '"')
-    .replace(/[\u2010-\u2015\u2212]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-/**
- * The issue to use instead of filing: the lowest-numbered exact title match, else the
- * lowest-numbered near match. Throws on a list it can't trust.
+ * The issue to use instead of filing: the lowest-numbered with this title. Throws on a list
+ * it can't trust.
  * @param {unknown} list parsed `gh issue list --json number,title`
  * @param {string} title
  * @returns {{ number: number, title: string } | undefined}
@@ -101,19 +72,18 @@ export function findExisting(list, title) {
     return { number: /** @type {number} */ (number), title: t };
   });
   issues.sort((a, b) => a.number - b.number);
-  const folded = fold(title);
-  return (
-    issues.find((i) => i.title.trim() === title) ?? issues.find((i) => fold(i.title) === folded)
-  );
+  return issues.find((i) => i.title === title);
 }
 
 /**
- * Finds the decision's issue, or files it.
+ * Finds the task's decision issue, or files it.
  * @param {{ input: string, area?: string | undefined, gh: Gh }} options
  * @returns {Outcome}
  */
 export function decisionIssue({ input, area, gh }) {
-  if (area !== undefined && !AREA.test(area)) throw new Error(`bad --area: ${JSON.stringify(area)}`);
+  if (area !== undefined && !AREA.test(area)) {
+    throw new Error(`--area takes the bare name, such as contracts for area:contracts: ${JSON.stringify(area)}`);
+  }
   const { title, body } = parseInput(input);
   const listed = gh(['issue', 'list', '--state', 'all', '--limit', String(LIST_LIMIT), '--json', 'number,title']);
   if (listed.status !== 0) throw new Error(`gh issue list failed: ${listed.stderr.trim()}`);
@@ -125,14 +95,7 @@ export function decisionIssue({ input, area, gh }) {
     throw new Error('gh issue list printed output that is not JSON');
   }
   const existing = findExisting(list, title);
-  if (existing) {
-    return {
-      action: 'existing',
-      number: existing.number,
-      title,
-      ...(existing.title.trim() === title ? {} : { matched: existing.title }),
-    };
-  }
+  if (existing) return { action: 'existing', number: existing.number, title };
   const labels = ['factory', 'factory:triage', ...(area ? [`area:${area}`] : [])].join(',');
   const made = gh(['issue', 'create', '--label', labels, '--title', title, '--body-file', '-'], body);
   if (made.status !== 0) throw new Error(`gh issue create failed: ${made.stderr.trim()}`);
@@ -192,7 +155,7 @@ function runGh(args, input) {
 }
 
 /**
- * `--file <path>`, and `--area <area>` if given, each once, in either order.
+ * `--file <path>`, and `--area <name>` if given, each once, in either order.
  * @param {string[]} argv
  * @returns {{ file: string, area?: string }}
  */
