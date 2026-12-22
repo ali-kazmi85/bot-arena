@@ -54,18 +54,42 @@ export type Series = z.infer<typeof seriesSchema>;
 const count = (matches: { outcome: string }[], outcome: string) =>
   matches.filter((match) => match.outcome === outcome).length;
 
-const series = z.array(seriesSchema).max(MAX_OPPONENTS);
+/** A series that was counted twice would repeat its opponent and its matches. */
+const seriesList = (min: number) =>
+  z
+    .array(seriesSchema)
+    .min(min)
+    .max(MAX_OPPONENTS)
+    .superRefine((all, context) => {
+      const opponents = new Set(all.map(({ opponent }) => opponent.id));
+      if (opponents.size < all.length) {
+        context.addIssue({ code: 'custom', message: 'Each series must have its own opponent.' });
+      }
+      const ids = all.flatMap(({ matches }) => matches.map(({ id }) => id));
+      if (new Set(ids).size < ids.length) {
+        context.addIssue({ code: 'custom', message: 'Each match can be listed only once.' });
+      }
+    });
 
 /** Each series counts as soon as it finishes, so a failed run keeps the ones it finished. */
 export const rankingSchema = z.discriminatedUnion('status', [
-  z.strictObject({
-    status: z.literal('ranking'),
-    matchesPlayed: z.int().min(0).max(MAX_MATCHES),
-    /** `null` until the opponents are chosen. */
-    matchesTotal: z.int().min(1).max(MAX_MATCHES).multipleOf(MATCHES_PER_SERIES).nullable(),
-    /** Those finished so far. */
-    series,
-  }),
+  z
+    .strictObject({
+      status: z.literal('ranking'),
+      /** Includes the matches of series that haven't finished. */
+      matchesPlayed: z.int().min(0).max(MAX_MATCHES),
+      /** `null` until the opponents are chosen, and so before any match. */
+      matchesTotal: z.int().min(1).max(MAX_MATCHES).multipleOf(MATCHES_PER_SERIES).nullable(),
+      /** Those finished so far. */
+      series: seriesList(0),
+    })
+    .superRefine(({ matchesPlayed, matchesTotal, series }, context) => {
+      const least = series.length * MATCHES_PER_SERIES;
+      const most = matchesTotal ?? 0;
+      if (matchesPlayed >= least && matchesPlayed <= most) return;
+      const message = `Between ${least} and ${most} matches can have been played, not ${matchesPlayed}.`;
+      context.addIssue({ code: 'custom', path: ['matchesPlayed'], message });
+    }),
   z
     .strictObject({
       status: z.literal('ranked'),
@@ -79,7 +103,7 @@ export const rankingSchema = z.discriminatedUnion('status', [
       ratingAfter: ratingSchema,
       /** The player's place when the run finished. */
       rank: rankSchema,
-      series: z.array(seriesSchema).min(1).max(MAX_OPPONENTS),
+      series: seriesList(1),
     })
     .superRefine(({ matchesPlayed, matchesWon, series }, context) => {
       const matches = series.flatMap((one) => one.matches);
@@ -93,7 +117,7 @@ export const rankingSchema = z.discriminatedUnion('status', [
         context.addIssue({ code: 'custom', path: ['matchesWon'], message });
       }
     }),
-  z.strictObject({ status: z.literal('failed'), series }),
+  z.strictObject({ status: z.literal('failed'), series: seriesList(0) }),
 ]);
 export type Ranking = z.infer<typeof rankingSchema>;
 

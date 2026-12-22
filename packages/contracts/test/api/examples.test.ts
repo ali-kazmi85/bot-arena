@@ -41,13 +41,15 @@ describe.each(names)('%s', (name) => {
   });
 
   it('has the errors that its access, method and request call for', () => {
-    if (name === 'signInCallback') return; // It answers every failure with a redirect.
-    const { access, method, params, query, body } = endpoint;
+    const { access, method, params, query, body, response } = endpoint;
+    // A page load answers a failure with a redirect, because nobody would read an error body.
+    const redirects = response.status === 302;
     const expected = {
-      internal: true,
+      internal: !redirects,
+      'rate-limited': !redirects,
       'signed-out': access !== 'public',
       'cross-site': method !== 'GET',
-      'invalid-request': Boolean(params ?? query ?? body),
+      'invalid-request': name !== 'signInCallback' && Boolean(params ?? query ?? body),
       'invalid-json': Boolean(body),
       'body-too-large': Boolean(body),
       'not-found': Boolean(params),

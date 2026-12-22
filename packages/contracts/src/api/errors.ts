@@ -86,6 +86,8 @@ export const apiErrors = {
   'body-too-large': error(413, 'body-too-large', {}),
   /** `MAX_VERSIONS_PER_DAY` were accepted today. `resetsAt` is the next midnight, UTC. */
   'daily-limit': error(429, 'daily-limit', { resetsAt: timestampSchema }),
+  /** Too many requests in a short time. A `Retry-After` header says how long to wait. */
+  'rate-limited': error(429, 'rate-limited', {}),
   internal: error(500, 'internal', {}),
   /** Rerunning the match didn't give the log that was stored (ADR-006). */
   'replay-mismatch': error(500, 'replay-mismatch', {}),

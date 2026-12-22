@@ -114,8 +114,19 @@ describe('text fields', () => {
     [
       'a display name',
       displayNameSchema,
-      ['abc', 'a'.repeat(20), '123', '___', '-_-', 'oni_circuit', ...builtInNameSchema.options],
       [
+        'abc',
+        'a'.repeat(20),
+        'a12',
+        '12a',
+        '_a_',
+        '-_x',
+        '1234567890123456789z',
+        'oni_circuit',
+        ...builtInNameSchema.options,
+      ],
+      [
+        ...['123', '1076915035', '10769150350006150715', '1-2', '___', '-_-', '1'.repeat(300_000)],
         ...['', 'ab', 'a'.repeat(21), ' abc', 'abc ', 'a b c', 'abc\n', 'a.b.c', 'a@b.c', 'ünï'],
         ...['аbс', 'ａｂｃ', 'ab\u200bc', 'abc\0', '🤖🤖🤖', 123, null, undefined, ['abc'], {}],
       ],

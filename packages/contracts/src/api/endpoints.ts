@@ -37,17 +37,22 @@ export interface Endpoint {
 
 const params = z.strictObject({ id: idSchema });
 const noBody = z.null();
+/** What any endpoint can answer, apart from the two that redirect. */
+const anyErrors = ['rate-limited', 'internal'] as const;
 const bodyErrors = ['invalid-json', 'body-too-large', 'invalid-request'] as const;
 
 export const endpoints = {
-  /** Sends the browser to Google. */
+  /**
+   * Sends the browser to Google. This is a page load too, so if it can't, it sends the browser to
+   * `returnTo` with `SIGN_IN_ERROR_PARAM` set. Only a refused `returnTo` gets an error body.
+   */
   signIn: {
     method: 'GET',
     path: '/api/auth/sign-in/google',
     access: 'public',
     query: signInQuerySchema,
     response: { status: 302, body: noBody },
-    errors: ['invalid-request', 'internal'],
+    errors: ['invalid-request'],
   },
   /**
    * Google sends the browser here, and it goes on to `returnTo`. Nobody reads an error body here,
@@ -67,14 +72,14 @@ export const endpoints = {
     path: '/api/auth/sign-out',
     access: 'public',
     response: { status: 204, body: noBody },
-    errors: ['cross-site', 'internal'],
+    errors: ['cross-site', ...anyErrors],
   },
   getMe: {
     method: 'GET',
     path: '/api/me',
     access: 'signed-in',
     response: { status: 200, body: meSchema },
-    errors: ['signed-out', 'internal'],
+    errors: ['signed-out', ...anyErrors],
   },
   setName: {
     method: 'PUT',
@@ -82,7 +87,14 @@ export const endpoints = {
     access: 'signed-in',
     body: setNameRequestSchema,
     response: { status: 200, body: meSchema },
-    errors: [...bodyErrors, 'signed-out', 'cross-site', 'name-taken', 'name-reserved', 'internal'],
+    errors: [
+      ...bodyErrors,
+      'signed-out',
+      'cross-site',
+      'name-taken',
+      'name-reserved',
+      ...anyErrors,
+    ],
   },
   /** Locks the version and starts ranking it. */
   submitVersion: {
@@ -99,7 +111,7 @@ export const endpoints = {
       'name-required',
       'ranking-in-progress',
       'daily-limit',
-      'internal',
+      ...anyErrors,
     ],
   },
   getVersion: {
@@ -108,7 +120,7 @@ export const endpoints = {
     access: 'owner',
     params,
     response: { status: 200, body: versionSchema },
-    errors: ['invalid-request', 'signed-out', 'not-found', 'internal'],
+    errors: ['invalid-request', 'signed-out', 'not-found', ...anyErrors],
   },
   /** Picks a failed run up where it stopped. It doesn't count towards the daily limit. */
   retryRanking: {
@@ -123,7 +135,7 @@ export const endpoints = {
       'cross-site',
       'not-found',
       'not-retryable',
-      'internal',
+      ...anyErrors,
     ],
   },
   listMatches: {
@@ -132,7 +144,7 @@ export const endpoints = {
     access: 'public',
     query: matchesQuerySchema,
     response: { status: 200, body: matchListSchema },
-    errors: ['invalid-request', 'internal'],
+    errors: ['invalid-request', ...anyErrors],
   },
   getMatch: {
     method: 'GET',
@@ -140,7 +152,7 @@ export const endpoints = {
     access: 'public',
     params,
     response: { status: 200, body: matchSchema },
-    errors: ['invalid-request', 'not-found', 'replay-mismatch', 'internal'],
+    errors: ['invalid-request', 'not-found', 'replay-mismatch', ...anyErrors],
   },
   getTrace: {
     method: 'GET',
@@ -155,7 +167,7 @@ export const endpoints = {
       'not-your-bot',
       'not-found',
       'replay-mismatch',
-      'internal',
+      ...anyErrors,
     ],
   },
   getLeaderboard: {
@@ -164,7 +176,7 @@ export const endpoints = {
     access: 'public',
     query: leaderboardQuerySchema,
     response: { status: 200, body: leaderboardSchema },
-    errors: ['invalid-request', 'internal'],
+    errors: ['invalid-request', ...anyErrors],
   },
 } as const satisfies Record<string, Endpoint>;
 export type EndpointName = keyof typeof endpoints;

@@ -146,7 +146,10 @@ const invalid = (part: RequestPart, ...path: (string | number)[]) =>
 const signedOut = { error: 'signed-out' } as const;
 const crossSite = { error: 'cross-site' } as const;
 const notFound = { error: 'not-found' } as const;
-const internal = { error: 'internal' } as const;
+const anyErrors = {
+  'rate-limited': { error: 'rate-limited' },
+  internal: { error: 'internal' },
+} as const;
 const mismatch = { error: 'replay-mismatch' } as const;
 const badBody = {
   'invalid-json': { error: 'invalid-json' },
@@ -158,7 +161,7 @@ export const apiExamples: Examples = {
   signIn: {
     request: { query: { returnTo: '/workshop/submit' } },
     success: [null],
-    errors: { 'invalid-request': invalid('query', 'returnTo'), internal },
+    errors: { 'invalid-request': invalid('query', 'returnTo') },
   },
   signInCallback: {
     request: { query: { state: 'c3RhdGU', code: '4/0AbCdEf', scope: 'openid', authuser: '0' } },
@@ -168,12 +171,12 @@ export const apiExamples: Examples = {
   signOut: {
     request: {},
     success: [null],
-    errors: { 'cross-site': crossSite, internal },
+    errors: { 'cross-site': crossSite, ...anyErrors },
   },
   getMe: {
     request: {},
     success: [me, newPlayer],
-    errors: { 'signed-out': signedOut, internal },
+    errors: { 'signed-out': signedOut, ...anyErrors },
   },
   setName: {
     request: { body: { name: 'nightshift' } },
@@ -185,7 +188,7 @@ export const apiExamples: Examples = {
       'cross-site': crossSite,
       'name-taken': { error: 'name-taken' },
       'name-reserved': { error: 'name-reserved' },
-      internal,
+      ...anyErrors,
     },
   },
   submitVersion: {
@@ -206,7 +209,7 @@ export const apiExamples: Examples = {
       'name-required': { error: 'name-required' },
       'ranking-in-progress': { error: 'ranking-in-progress', versionId: version.id },
       'daily-limit': { error: 'daily-limit', resetsAt: '2026-12-23T00:00:00.000Z' },
-      internal,
+      ...anyErrors,
     },
   },
   getVersion: {
@@ -216,7 +219,7 @@ export const apiExamples: Examples = {
       'invalid-request': invalid('params', 'id'),
       'signed-out': signedOut,
       'not-found': notFound,
-      internal,
+      ...anyErrors,
     },
   },
   retryRanking: {
@@ -228,7 +231,7 @@ export const apiExamples: Examples = {
       'cross-site': crossSite,
       'not-found': notFound,
       'not-retryable': { error: 'not-retryable' },
-      internal,
+      ...anyErrors,
     },
   },
   listMatches: {
@@ -259,7 +262,7 @@ export const apiExamples: Examples = {
       },
       { matches: [], more: false },
     ],
-    errors: { 'invalid-request': invalid('query', 'player'), internal },
+    errors: { 'invalid-request': invalid('query', 'player'), ...anyErrors },
   },
   getMatch: {
     request: { params: { id: id(5, 1) } },
@@ -275,7 +278,7 @@ export const apiExamples: Examples = {
       'invalid-request': invalid('params', 'id'),
       'not-found': notFound,
       'replay-mismatch': mismatch,
-      internal,
+      ...anyErrors,
     },
   },
   getTrace: {
@@ -297,7 +300,7 @@ export const apiExamples: Examples = {
       'not-your-bot': { error: 'not-your-bot' },
       'not-found': notFound,
       'replay-mismatch': mismatch,
-      internal,
+      ...anyErrors,
     },
   },
   getLeaderboard: {
@@ -312,6 +315,6 @@ export const apiExamples: Examples = {
       },
       { page: 3, pageSize: 10, total: 12, entries: [] },
     ],
-    errors: { 'invalid-request': invalid('query', 'pageSize'), internal },
+    errors: { 'invalid-request': invalid('query', 'pageSize'), ...anyErrors },
   },
 };

@@ -31,7 +31,7 @@ const publicFields = [
   ...['error', 'issues', 'part', 'path', 'problem', 'nodes', 'levels', 'versionId', 'resetsAt'],
 ];
 const id = '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
-const displayName = '^[A-Za-z0-9_-]{3,20}$';
+const displayName = '^(?=[0-9_-]*[A-Za-z])[A-Za-z0-9_-]{3,20}$';
 
 interface Found {
   fields: Set<string>;
@@ -91,7 +91,11 @@ const { scripts, traces } = matchFixtures['full-match'];
 const secrets: [string, unknown][] = [
   ['an email address', 'player@example.com'],
   ['an encoded email address', 'player%40example.com'],
+  // Google sets a maximum of 255 characters and no minimum.
   ['a Google ID', '110169484474386276334'],
+  ['a 20-digit Google ID', '10769150350006150715'],
+  ['a 10-digit Google ID', '1076915035'],
+  ['a 3-digit Google ID', '107'],
   ['a script as text', 'loop { move }'],
   ['a script as JSON', JSON.stringify(scripts.A)],
   ['a script', scripts.A],

@@ -99,5 +99,5 @@ Each is reversible. Change one by editing this list.
 - **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. Ratings update one series at a time, in that order, which matches the figures in `06-ranked-result.png`.
 - **Win rate.** Matches won divided by matches played. Draws count as played.
 - **Daily limit.** Ten accepted submissions per UTC day. A second submission is refused while one is still being ranked.
-- **Display names.** 3 to 20 letters, digits, underscores or hyphens, unique without regard to case.
+- **Display names.** 3 to 20 letters (A to Z), digits, underscores or hyphens, with at least one letter. Unique without regard to case.
 - **Text into blocks.** Players can't convert text to blocks. Built-in bots can still open as blocks, because the app ships them as ASTs.

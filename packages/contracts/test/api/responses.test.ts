@@ -123,11 +123,16 @@ describe('parts that must agree', () => {
 
   const versionWith = (change: object) => ({ ...version, ranking: change });
   const rankedWith = (change: object) => versionWith({ ...ranking, ...change });
-  const [, ...others] = ranking.series;
+  const [, second, ...rest] = ranking.series;
+  const others = second ? [second, ...rest] : [];
   const { matches } = series;
   const boardWith = (change: object) => ({ ...board, ...change });
   const firstWith = (change: object) =>
     boardWith({ entries: [{ ...first, ...change }, ...board.entries.slice(1)] });
+
+  /** The same matches, with another ID for the first. */
+  const withFirst = (all: { id: string }[] = [], id = '') =>
+    all.map((match, index) => (index === 0 ? { ...match, id } : match));
 
   // Each case breaks one thing, so it gives exactly one issue, at this path.
   it.each<[string, EndpointName, string, unknown]>([
@@ -174,6 +179,52 @@ describe('parts that must agree', () => {
       'ranking.matchesTotal',
       versionWith({ status: 'ranking', matchesPlayed: 0, matchesTotal: 45, series: [] }),
     ],
+    ...(
+      [
+        ['more matches than the total', 23, 10, 0],
+        ['matches before the opponents are chosen', 23, null, 0],
+        ['fewer matches than 2 finished series have', 0, 50, 2],
+        ['one match fewer than 2 finished series have', 19, 50, 2],
+        ['more finished series than the total', 10, 10, 5],
+        ['a finished series before the opponents are chosen', 0, null, 1],
+      ] as const
+    ).map(([what, matchesPlayed, matchesTotal, count]): [string, EndpointName, string, unknown] => [
+      what,
+      'getVersion',
+      'ranking.matchesPlayed',
+      versionWith({
+        status: 'ranking',
+        matchesPlayed,
+        matchesTotal,
+        series: ranking.series.slice(0, count),
+      }),
+    ]),
+    [
+      'an opponent twice',
+      'getVersion',
+      'ranking.series',
+      rankedWith({ series: [series, { ...second, opponent: series.opponent }, ...rest] }),
+    ],
+    [
+      'a match in two series',
+      'getVersion',
+      'ranking.series',
+      versionWith({
+        status: 'failed',
+        series: [series, { ...second, matches: withFirst(second?.matches, matches[0]?.id) }],
+      }),
+    ],
+    [
+      'a match twice in a series',
+      'getVersion',
+      'ranking.series',
+      versionWith({
+        status: 'ranking',
+        matchesPlayed: 10,
+        matchesTotal: 50,
+        series: [{ ...series, matches: withFirst(matches, matches[1]?.id) }],
+      }),
+    ],
     ['a rank out of order', 'getLeaderboard', 'entries.0.rank', firstWith({ rank: 2 })],
     ["another page's ranks", 'getLeaderboard', 'entries.0.rank', boardWith({ page: 2, total: 20 })],
     [
@@ -214,6 +265,34 @@ describe('parts that must agree', () => {
     const schema: Endpoint['response']['body'] = endpoints[name].response.body;
     const issues = schema.safeParse(body).error?.issues ?? [];
     expect(issues.map((issue) => issue.path.join('.'))).toEqual([path]);
+  });
+
+  it.each([
+    [0, null, 0],
+    [0, 10, 0],
+    [9, 10, 0],
+    [10, 10, 1],
+    [20, 50, 2],
+    [50, 50, 5],
+  ])('takes %s matches of %s with %s finished series', (matchesPlayed, matchesTotal, count) => {
+    const done = ranking.series.slice(0, count);
+    const body = versionWith({ status: 'ranking', matchesPlayed, matchesTotal, series: done });
+    expect(endpoints.getVersion.response.body.safeParse(body).error).toBeUndefined();
+  });
+
+  it('refuses a series counted twice, in every status', () => {
+    const twice = { series: [series, series] };
+    for (const body of [
+      versionWith({ status: 'ranking', matchesPlayed: 20, matchesTotal: 50, ...twice }),
+      versionWith({ status: 'failed', ...twice }),
+      rankedWith({ matchesPlayed: 20, matchesWon: 12, ...twice }),
+    ]) {
+      const issues = endpoints.getVersion.response.body.safeParse(body).error?.issues ?? [];
+      expect(issues.map((issue) => issue.path.join('.'))).toEqual([
+        'ranking.series',
+        'ranking.series',
+      ]);
+    }
   });
 
   it('refuses a ranked version without series', () => {
