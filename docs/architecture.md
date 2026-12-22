@@ -90,6 +90,42 @@ These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the ow
 - **Seeds.** Six lowercase hexadecimal digits, as in `8f3a2c`.
 - **Sample data in designs.** The replay in `04-replay.png` is an illustration. The real engine doesn't have to reproduce that match from its seed.
 
+## Match setup
+
+How a seed becomes a match's starting state, in enough detail to build it again. Changing any step, even the order of the draws, changes the match a seed gives, so ADR-004 applies to all of it. The code is `setup.ts` and `random.ts` in `packages/engine/src`.
+
+**Generator.** [PCG32](https://www.pcg-random.org) (XSH-RR, 64-bit state, 32-bit output). `state` is an unsigned 64-bit integer, and all its arithmetic wraps at 2^64.
+
+1. `increment = 2 × 54 + 1 = 109`. 54 is the stream, the same for every match.
+2. `advance(s) = s × 6364136223846793005 + increment`.
+3. Start with `state = advance(increment + seed)`, reading the seed as a hexadecimal number.
+4. For each number, take `bits`, the low 32 bits of `((state >> 18) XOR state) >> 27`, and `rotation = state >> 59`. The result is `bits` rotated right by `rotation`, as an unsigned 32-bit integer. Then set `state = advance(state)`.
+
+The [published test vectors](https://raw.githubusercontent.com/imneme/pcg-c/master/test-high/expected/check-pcg32.out) use state 42 and stream 54, so they are also the numbers for seed `00002a`.
+
+**Picking from a list of `n`.** Take the next number. If it is less than `2^32 mod n`, discard it and take another, so that every item is equally likely. Then pick the item at index `number mod n`, counting from 0. After 100 discarded numbers in a row, setup fails with an error.
+
+**Steps.**
+
+1. List the open cells row by row: `y` from 0 to 11 and, within a row, `x` from 0 to 11. Leave out walls and any cell whose 180° rotation is a wall. `arena-1` has 130 open cells.
+2. Pick bot A's cell from the list. Bot B gets its rotation. Remove both from the list, keeping the order of the rest.
+3. Pick bot A's facing from north, east, south, west. Bot B faces the opposite way.
+4. Pick a pickup's cell from the list. Its partner gets the rotation. Remove both.
+5. Do step 4 again for the second pair.
+
+`pickups` lists each picked cell followed by its partner. Both bots start with 3 health.
+
+No step checks the line of fire. The grid has an even number of rows and columns, so a cell never shares a row or column with its rotation, and neither bot can start in front of the other.
+
+**Example.** Seed `00002a` gives these numbers, with nothing discarded:
+
+| Number | Picks | Result |
+|---|---|---|
+| `a15c02b7` | index 53 of 130 | A at (10, 4), B at (1, 7) |
+| `7b47f409` | index 1 of 4 | A faces east, B faces west |
+| `ba1d3330` | index 48 of 128 | Pickups at (5, 4) and (6, 7) |
+| `83d2f293` | index 7 of 126 | Pickups at (7, 0) and (4, 11) |
+
 ## Defaults for screens and states the PRD and designs leave open
 
 Each is reversible. Change one by editing this list.
