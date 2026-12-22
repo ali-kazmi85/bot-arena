@@ -1,4 +1,4 @@
-import { builtInBots, type BuiltInBot, type BuiltInBotId } from '../../bots/builtInBots.ts';
+import { findBuiltInBot, type BuiltInBot, type BuiltInBotId } from '../../bots/builtInBots.ts';
 
 const editors = ['blocks', 'text'] as const;
 export type Editor = (typeof editors)[number];
@@ -18,7 +18,7 @@ export function workshopLink(bot: BuiltInBotId, editor: Editor): string {
 
 export function readWorkshopLink(search: URLSearchParams): WorkshopRequest {
   const botId = search.get('bot');
-  const bot = builtInBots.find(({ id }) => id === botId);
+  const bot = findBuiltInBot(botId);
   if (!bot) return { kind: 'choose-bot', unknown: Boolean(botId) };
   const editor = editors.find((name) => name === search.get('editor'));
   return editor ? { kind: 'open', bot, editor } : { kind: 'choose-editor', bot };

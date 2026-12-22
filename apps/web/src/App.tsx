@@ -13,7 +13,8 @@ const chooseBot = (
 
 export function App() {
   return (
-    <BrowserRouter>
+    // Without transitions, a bot choice shows at once instead of flicking back to the old one first.
+    <BrowserRouter useTransitions={false}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<HomePage />} />

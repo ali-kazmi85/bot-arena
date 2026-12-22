@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import type { BuiltInBotId } from '../../bots/builtInBots.ts';
+import { useLocation, useNavigate } from 'react-router';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { workshopLink } from '../workshop/workshopLink.ts';
 import { ArenaPicture } from './ArenaPicture.tsx';
 import { BotPicker } from './BotPicker.tsx';
 import styles from './HomePage.module.css';
+import { readHomeState, type HomeState } from './homeState.ts';
 
 const key = [
   { label: 'Your bot', color: 'var(--color-you)', shape: 'M8 1l7 14H1z' },
@@ -15,7 +15,8 @@ const key = [
 
 export function HomePage() {
   usePageTitle();
-  const [bot, setBot] = useState<BuiltInBotId>('hunter');
+  const { bot } = readHomeState(useLocation().state);
+  const navigate = useNavigate();
 
   return (
     <div className={styles.page}>
@@ -28,7 +29,12 @@ export function HomePage() {
           Pick a bot that already works, change one thing, and run a match. You don’t need an
           account or any code.
         </p>
-        <BotPicker chosen={bot} onChoose={setBot} />
+        <BotPicker
+          chosen={bot}
+          onChoose={(chosen) => {
+            void navigate('.', { replace: true, state: { bot: chosen } satisfies HomeState });
+          }}
+        />
         <div className={styles.actions}>
           <ButtonLink variant="main" to={workshopLink(bot, 'blocks')}>
             Build with blocks

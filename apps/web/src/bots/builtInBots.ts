@@ -11,3 +11,8 @@ export const builtInBots = [
 
 export type BuiltInBot = (typeof builtInBots)[number];
 export type BuiltInBotId = BuiltInBot['id'];
+
+/** The bot with this `id`, which may be anything a link or the browser's history held. */
+export function findBuiltInBot(id: unknown): BuiltInBot | undefined {
+  return builtInBots.find((bot) => bot.id === id);
+}

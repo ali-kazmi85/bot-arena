@@ -275,3 +275,79 @@ buttons.forEach(({ button, editor, script }, index) => {
     });
   }
 });
+
+test('the chosen bot is still chosen after Back, Forward and a refresh', async ({ page }) => {
+  const charger = page.getByRole('radio', { name: 'Charger' });
+  await page.goto('/leaderboard');
+  await page.getByRole('link', { name: 'Choose a bot' }).click();
+  await expect(page.getByRole('radio', { name: 'Hunter' })).toBeChecked();
+  const entries = await page.evaluate(() => history.length);
+  await page.getByText('Sentry', { exact: true }).click();
+  await page.getByText('Charger', { exact: true }).click();
+  await expect(charger).toBeChecked();
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+
+  await page.getByRole('link', { name: 'Build with blocks' }).click();
+  await expect(page).toHaveURL('/workshop?bot=charger&editor=blocks');
+  await page.goBack();
+  await expect(charger).toBeChecked();
+  await page.getByRole('link', { name: 'Write it as text' }).click();
+  await expect(page).toHaveURL('/workshop?bot=charger&editor=text');
+
+  await page.goBack();
+  await expect(charger).toBeChecked();
+  await page.reload();
+  await expect(charger).toBeChecked();
+
+  // One Back leaves the home page, and Forward returns to the same choice.
+  await page.goBack();
+  await expect(page).toHaveURL('/leaderboard');
+  await page.goForward();
+  await expect(charger).toBeChecked();
+});
+
+test('choosing a bot keeps the focus and the scroll position', async ({ page }) => {
+  await page.setViewportSize({ width: 1350, height: 500 });
+  await open(page, '/');
+  await page.evaluate(() => {
+    window.scrollTo(0, 200);
+  });
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  expect(await scrolled()).toBe(200);
+
+  await page.getByText('Sentry', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Sentry' })).toBeChecked();
+  await expect(page.getByRole('main')).not.toBeFocused();
+  expect(await scrolled()).toBe(200);
+
+  // Safari doesn't focus a radio button that is clicked, so the focus is set here.
+  await page.getByRole('radio', { name: 'Sentry' }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('radio', { name: 'Charger' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Charger' })).toBeFocused();
+  expect(await scrolled()).toBe(200);
+});
+
+test('a choice takes effect at once', async ({ page }) => {
+  await open(page, '/');
+  const link = await page.getByRole('radio', { name: 'Charger' }).evaluate((radio) => {
+    (radio as HTMLInputElement).click();
+    const chosen = document.querySelector<HTMLInputElement>('input:checked')?.labels?.[0];
+    return [chosen?.innerText, document.querySelector('main a')?.getAttribute('href')];
+  });
+  expect(link).toEqual([expect.stringContaining('Charger'), '/workshop?bot=charger&editor=blocks']);
+});
+
+test('a history entry with an unknown bot starts with Hunter', async ({ page }) => {
+  await open(page, '/');
+  await page.getByText('Sentry', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Sentry' })).toBeChecked();
+  const found = await page.evaluate(() => {
+    const entry = JSON.stringify(history.state);
+    history.replaceState(JSON.parse(entry.replace('sentry', 'nobody')), '');
+    return entry.includes('sentry');
+  });
+  expect(found).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Hunter' })).toBeChecked();
+});
