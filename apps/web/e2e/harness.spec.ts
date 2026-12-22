@@ -143,15 +143,15 @@ const test = base.extend<{ harness: Harness }>({
 });
 
 test('a file argument runs only that file, in all three browsers', async ({ harness }) => {
-  for (const file of ['home.spec.ts', 'e2e/home.spec.ts', 'apps/web/e2e/home.spec.ts']) {
+  for (const file of ['health.spec.ts', 'e2e/health.spec.ts', 'apps/web/e2e/health.spec.ts']) {
     const { code, output } = await harness.run([file, '--list'], await harness.freePorts());
 
     expect(code, output).toBe(0);
     const tests = output.match(/^ +\[\w+\] › [\w.]+/gm)?.map((line) => line.trim());
     expect(tests).toEqual([
-      '[chromium] › home.spec.ts',
-      '[firefox] › home.spec.ts',
-      '[webkit] › home.spec.ts',
+      '[chromium] › health.spec.ts',
+      '[firefox] › health.spec.ts',
+      '[webkit] › health.spec.ts',
     ]);
   }
 });
@@ -159,7 +159,7 @@ test('a file argument runs only that file, in all three browsers', async ({ harn
 test('two runs on different ports work at the same time', async ({ harness }) => {
   const ports = [await harness.freePorts(), await harness.freePorts()];
 
-  const results = await Promise.all(ports.map((env) => harness.run(['home.spec.ts'], env)));
+  const results = await Promise.all(ports.map((env) => harness.run(['health.spec.ts'], env)));
 
   for (const [index, { code, output }] of results.entries()) {
     expect(code, output).toBe(0);
@@ -181,7 +181,7 @@ for (const name of ['WEB_PORT', 'API_PORT'] as const) {
       mkdirSync(results, { recursive: true });
       writeFileSync(resolve(results, 'trace.zip'), '');
 
-      const { code, output } = await harness.run(['home.spec.ts'], env);
+      const { code, output } = await harness.run(['health.spec.ts'], env);
 
       expect(code, output).toBe(1);
       expect(output).toContain(
@@ -222,7 +222,7 @@ for (const { signals, moment, awaited } of [
 ] as const) {
   test(`${signals.join(', ')} to a run ${moment} frees its ports`, async ({ harness }) => {
     const ports = await harness.freePorts();
-    const run = harness.start(['home.spec.ts'], ports);
+    const run = harness.start(['health.spec.ts'], ports);
     for (const name of awaited) {
       await expect
         .poll(() => isTaken(ports[name]), { intervals: [50], timeout: 60_000 })

@@ -1,0 +1,127 @@
+.arena {
+  display: block;
+  width: 100%;
+  height: auto;
+  stroke-linejoin: round;
+}
+
+.floor {
+  fill: var(--color-arena-floor);
+  stroke: var(--color-sensor);
+  stroke-width: 2.5;
+}
+
+.grid {
+  stroke: var(--color-arena-grid);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
+
+.sideLeft,
+.sideRight {
+  stroke: var(--color-arena-side-line);
+  stroke-width: 1.25;
+}
+
+.sideLeft {
+  fill: var(--color-arena-side-left);
+}
+
+.sideRight {
+  fill: var(--color-arena-side-right);
+}
+
+.lit {
+  fill: var(--color-you);
+  opacity: 0.16;
+}
+
+.wall {
+  stroke: var(--color-wall-line);
+  stroke-width: 1.5;
+}
+
+.wall .top {
+  fill: var(--color-wall-top);
+}
+
+.wall .left {
+  fill: var(--color-wall-left);
+}
+
+.wall .right {
+  fill: var(--color-wall-right);
+}
+
+.you {
+  stroke: var(--color-you-line);
+  stroke-width: 1.5;
+}
+
+.you .left {
+  fill: var(--color-you-shade);
+}
+
+.you .right {
+  fill: var(--color-you);
+}
+
+.opponent {
+  stroke: var(--color-opponent-line);
+  stroke-width: 1.5;
+}
+
+.opponent .top {
+  fill: var(--color-opponent-top);
+}
+
+.opponent .left {
+  fill: var(--color-opponent-left);
+}
+
+.opponent .right {
+  fill: var(--color-opponent-right);
+}
+
+.ring {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.you .ring {
+  stroke: var(--color-you);
+}
+
+.opponent .ring {
+  stroke: var(--color-opponent);
+}
+
+.shadow {
+  fill: var(--color-energy);
+  opacity: 0.18;
+}
+
+.gem {
+  fill: var(--color-energy);
+  stroke: var(--color-energy-line);
+  stroke-width: 1.5;
+}
+
+.shot {
+  stroke: var(--color-beam);
+}
+
+.beam {
+  stroke: var(--color-you);
+  stroke-width: 8;
+}
+
+.core {
+  stroke-width: 4;
+}
+
+.sparks {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}

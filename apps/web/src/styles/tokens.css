@@ -1,0 +1,58 @@
+/*
+ * The design tokens, read from docs/design/08-design-system.png. This is the only file that may
+ * name a color. Sizes are the design's own, in CSS pixels on its 1440 px wide pages.
+ */
+:root {
+  /* Every color has one job. */
+  --color-you: #ffe14a; /* You, and the main button */
+  --color-opponent: #ff5c93; /* Opponent, damage, errors */
+  --color-sensor: #3fe0f0; /* Sensors, keyboard focus */
+  --color-action: #ff9f4a; /* Action blocks and keywords */
+  --color-logic: #a99bff; /* Logic: if and loop */
+  --color-logic-deep: #8877f2;
+  --color-energy: #6ef2a0; /* Energy, checks, rating gains */
+
+  --color-background: #0b0e15;
+  --color-surface: #11151e;
+  --color-surface-selected: #1d2029;
+  --color-control: #1f2633;
+  --color-line: #2a3341;
+  --color-line-control: #5d6981;
+  --color-text: #e9eef4;
+  --color-text-muted: #b6bfce;
+  --color-text-on-main: #0b0e15;
+
+  --color-arena-floor: #101622;
+  --color-arena-grid: #283242;
+  --color-arena-side-left: #0f131c;
+  --color-arena-side-right: #111926;
+  --color-arena-side-line: #35506a;
+  --color-wall-top: #33435a;
+  --color-wall-left: #1d2637;
+  --color-wall-right: #253147;
+  --color-wall-line: #5f7ea3;
+  --color-you-shade: #e8c521;
+  --color-you-line: #fff3a5;
+  --color-opponent-top: #ff7eaa;
+  --color-opponent-left: #b82e61;
+  --color-opponent-right: #e1447b;
+  --color-opponent-line: #ffbfd7;
+  --color-energy-line: #ccffe2;
+  --color-beam: #fff8ca;
+
+  /* Headings, bot names and main buttons only. */
+  --font-display: 'Chakra Petch', sans-serif;
+  /* Everything people read. 15 px at the smallest. */
+  --font-body: 'Barlow', sans-serif;
+  /* Scripts and seeds. */
+  --font-code: 'JetBrains Mono', monospace;
+
+  --text-small: 16px;
+  --text-body: 17px;
+  --text-large: 19px;
+  --text-heading: 46px;
+  --text-hero: 60px;
+
+  --header-height: 65px;
+  --page-width: 1440px;
+}
