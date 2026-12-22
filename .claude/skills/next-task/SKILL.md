@@ -28,7 +28,7 @@ Never put free text (titles, bodies, comments) on a `gh` command line: write it 
 ## 1. Pick the task
 Run `./factory/next.sh` and act on `status`. If it exits non-zero, report its message, **end the loop** if under `/loop`, and stop. For `resume` and `ready`, note `criteria`: `false` means the picker found no acceptance-criteria section (a hint; the builder decides).
 - `preflight` → run all of step 0, then `./factory/next.sh` again. If it still returns `preflight`, comment once on the tracker naming the rows, report it, end the loop, and stop.
-- `resume` → check out the existing branch `t/<n>-*` (`git branch -a --list '*t/<n>-*'`), or create one. Read the issue comments for progress notes to pass to the builder.
+- `resume` → check out the existing branch `t/<n>-*` (`git branch -a --list '*t/<n>-*'`), or create one. Read the issue comments for progress notes to pass to the builder, and for the decisions and follow-ups earlier runs recorded.
 - `ready` → `gh issue edit <n> --add-label factory:in-progress`, then `git checkout -b t/<n>-<short-slug>`.
 - `empty` → report "Backlog complete". If under `/loop`, **end the loop**. Stop.
 - `blocked` → list each open issue and why it's waiting. Report it, end the loop, and stop.
@@ -41,15 +41,24 @@ Act on its report:
 - `STATUS: DONE` but a gate isn't `pass`, or the first report has no full end-to-end run → send it back once. Still failing → **Blocked**.
 - `STATUS: DONE` but the criteria weren't written down first (`CRITERIA_SOURCE` is `issue` only if the issue body has the section; otherwise the URL of a proposed-criteria comment created before the branch's first commit; `CRITERIA` match it one for one) → send it back once. Still not → **Blocked**.
 - A `CRITERIA` row without a test, or whose Code path cell is neither a `file:symbol` per clause nor `n/a: not a code path` / `n/a: shown by later runs` → send it back once: "every criterion needs a test and a code path confirmed to fail it". Still not → **Blocked**.
-- File every `FOLLOW-UPS` item as an issue labelled `factory,factory:triage`.
-- Check every `DECISIONS` item against **Open decisions**. One with no safe default, or that can't be undone, goes back once; if it still ships, **Blocked**. Step 4 files the rest.
+- Sort every `FOLLOW-UPS` item (see **Follow-ups**).
+- Check every `DECISIONS` item against **Open decisions**. One with no safe default, or that can't be undone, goes back once; if it still ships, **Blocked**. The rest go in the PR (step 4).
 
 ### Open decisions
 **Never ask the owner mid-run.** Under `/loop` nobody is watching, and a question stalls the run. Sort each open product decision (the docs and the issue don't settle it):
-- **Reversible, with a safe default** (a config value, or a default from an accepted ADR or the current code; changing it later is a small PR with no data migration and no broken links): ship with the default, record it in the PR, and file a "Decision:" triage issue (step 4).
+- **Reversible, with a safe default** (a config value, or a default from an accepted ADR or the current code; changing it later is a small PR with no data migration and no broken links): ship with the default and record it in the PR. Step 4 says when it also gets an issue.
 - **No safe default, or irreversible** (the data model or stored data, public URLs, a wire protocol or public API, deleting data, anything against an accepted ADR, money or account actions): **Blocked**, with the options.
 
 When in doubt, it's the second kind.
+
+### Follow-ups
+This applies to every `FOLLOW-UPS` item, from the builder, QA or the reviewer:
+- **File it** as an issue labelled `factory,factory:triage` if we'd realistically do it. Always file a security problem, or anything in a protected area (defined in step 3).
+- **Otherwise** it gets one line in the PR.
+
+Handle each problem once, even if two agents report it or it comes up again in a later round.
+
+**Record as you go:** after each report with new decisions or follow-ups, comment them on the issue, with the number of any issue filed. A resumed run then loses nothing and files nothing twice.
 
 ## 3. Verify: QA and review (max 3 rounds)
 ### What counts as a must-fix
@@ -59,7 +68,7 @@ A **must-fix** is one of:
 - **A security problem.**
 - **A rule violation:** it breaks `CLAUDE.md`, an accepted architecture decision, or a data-safety, tests or MUST-FIX check in `.claude/agents/reviewer.md`.
 
-A **rare edge case** is none of these: it's outside the criteria and takes unusual timing, forced repetition or contrived input to trigger. It becomes a follow-up issue labelled `factory,factory:triage` and doesn't hold up the PR. If you can't tell which it is, it's a must-fix.
+A **rare edge case** is none of these: it's outside the criteria and takes unusual timing, forced repetition or contrived input to trigger. It becomes a follow-up (see **Follow-ups** in `/next-task`) and doesn't hold up the PR. If you can't tell which it is, it's a must-fix.
 
 **Exception, the protected areas:** `packages/engine/` and the lint rules that keep it pure, `packages/contracts/`, and script privacy (any code that controls who can see a script or trace), each including its tests. A rare edge case there is a must-fix too.
 
@@ -73,10 +82,10 @@ QA and the reviewer each run in their **own git worktree** (`isolation: "worktre
 Each round:
 1. Launch them in parallel. **The task needs QA** if any builder report in this run said `NEEDS_QA: yes`; a later `no` doesn't cancel it. A light re-check still has no QA of its own.
    - If the task needs QA, launch **`qa`** with the issue number, the SHA and the builder's `CRITERIA` table.
-   - Launch **`reviewer`** with the issue number and the SHA, plus the builder's `INPUT_SPACE` and `INTEGRATIONS` sections unless `n/a`, and its `DECISIONS` unless `none`, saying: "These are reversible defaults the run files as Decision: issues. Flag one only if it has no safe default or can't be undone."
+   - Launch **`reviewer`** with the issue number and the SHA, plus the builder's `INPUT_SPACE` and `INTEGRATIONS` sections unless `n/a`, and its `DECISIONS` unless `none`, saying: "These are reversible defaults the run lists in the PR. Flag one only if it has no safe default or can't be undone."
    - **Round 1:** QA gets `SCOPE: full`; the reviewer gets the full diff.
    - **Rounds 2+:** if the fix qualifies for a **light re-check** (below), do that instead. Otherwise QA gets `SCOPE: delta`, the failed criteria, the areas the fix touched, and `CHECKS:`, the few specific checks that matter (at most 5; never a broad request such as "test signals and flakiness"); the reviewer gets `BASE: <SHA it last reviewed>` and its previous findings verbatim. If the fix touches a protected area, add `LIMIT: none` to the QA brief.
-2. Once every verifier launched this round has reported (light re-checks included), file each `FOLLOW-UPS` item as an issue labelled `factory,factory:triage`, except any the other verifier lists as a must-fix: one issue per problem, even if both report it or it comes up again in a later round. Don't send these to the builder.
+2. Once every verifier launched this round has reported (light re-checks included), sort each `FOLLOW-UPS` item (see **Follow-ups**), except any the other verifier lists as a must-fix. Don't send these to the builder.
 3. If QA is `PASS` and the reviewer is `APPROVE`: if that QA was `SCOPE: full` (or the task needs no QA), go to **4. Ship**. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA, passing on the delta's `NOT_REACHED` items; pass → **4. Ship**, fail → route its findings (it counts as a round).
 4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it a second batch may follow and to commit and report once per batch. Start the next round only when every verifier launched this round has reported **and** the builder has reported after the last batch. If the builder is gone, launch a fresh one with the issue, branch and findings.
 
@@ -102,10 +111,10 @@ Then act on the verdict:
 ## 4. Ship
 - If QA listed screenshots worth keeping, have the builder commit them to `docs/screenshots/`.
 - `git push -u origin HEAD`.
-- **File the decisions**, once, from the builder's final report: for each `DECISIONS` item, write `Decision: <title>` on the first line of a file, then the body (options, trade-off, the default shipped, cost to change), ending `From #<n>.`; then `node factory/decision-issue.mjs --file <that path>` (add `--area <area>` if the issue has an `area:` label). It reuses an existing issue with that title instead of filing twice. Keep the numbers.
-- `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); and a **Decisions** section, one line per default shipped with its issue.
+- `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); a **Decisions** section with every default shipped in this task, each with its options, trade-off and cost to change; and a **Follow-ups** section with one line for each, plus its issue number if filed. Include those recorded on the issue. If the branch already has a PR, update it with `gh pr edit <pr> --body-file …` instead, and do the same whenever a later fix adds a decision or follow-up.
 - `gh pr checks --watch --fail-fast`. CI runs the full suite on the branch merged with `main`: no merge until it passes. On failure, get `gh run view --log-failed`, send it to the builder, push its fix and watch again. A failure that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder. Max 3 attempts, then **Blocked**.
-- **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
+- **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), file no decision issue (the owner reads the decisions in the PR), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
+- **File at most one decision issue** if the PR merges on its own. It lists together the decisions a player or the owner would notice; internal details stay in the PR only, and if there are only those, file nothing. Write each decision (title, options, trade-off, default shipped, cost to change) to a file, ending with the line `From #<n>.`, then run `node factory/decision-issue.mjs --file <that path>`. If the issue has an `area:<name>` label, add `--area <name>` with the bare name (`--area contracts`, not `area:contracts`). If it exits non-zero, fix the cause and rerun; still failing → **Blocked**. If it prints `existing`, comment on that issue any decision its body and comments lack, and then reopen it if it's closed. Add the issue's number to the PR's **Decisions** section.
 - `gh pr merge --squash --delete-branch`, then `gh issue edit <n> --remove-label factory:in-progress`, then `git checkout main && git pull --ff-only`.
 - **Watch main's CI** for the merge commit (`gh run list --branch main --limit 1`, then `gh run watch <id>`). A red main gets a `factory,factory:p1` issue with the failing log, and the loop ends.
 
@@ -120,7 +129,7 @@ Read `docs/production.md`.
 ## 5. Report
 Remove this run's verifier worktrees: only those for agent ids you launched, `git worktree remove -f -f .claude/worktrees/agent-<id>` and `git branch -D worktree-agent-<id>`. Never remove other worktrees.
 
-Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, and the triage issues filed (follow-ups and "Decision:" issues, each with its default).
+Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, and the triage issues filed (follow-ups, and the decision issue with its defaults).
 
 **Triage digest:** if 5 or more issues are labelled `factory:triage`, add one line per issue: what it is in plain words and your recommendation (promote with a priority, keep, or close). Don't change triage labels yourself.
 
@@ -137,6 +146,6 @@ Then stop. Under `/loop`, the next iteration picks up the next task with a fresh
 
 ## Blocked
 1. If the branch has commits, push it. Don't open a PR.
-2. Comment on the issue (via `--body-file`) exactly what's needed (a decision with its options, a secret name, an account action, or unresolved findings) and what's done so far, listing any unfiled `DECISIONS`.
+2. Comment on the issue (via `--body-file`) exactly what's needed (a decision with its options, a secret name, an account action, or unresolved findings) and what's done so far, listing every decision and follow-up that has no issue.
 3. `gh issue edit <n> --add-label factory:blocked --remove-label factory:in-progress`.
 4. `git checkout main`, report it, run **5b**, and stop.
