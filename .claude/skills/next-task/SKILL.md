@@ -71,14 +71,14 @@ QA and the reviewer each run in their **own git worktree** (`isolation: "worktre
 - If a verifier reports a different SHA, or couldn't check it out, discard the report and relaunch it. Never route that to the builder.
 
 Each round:
-1. Launch them in parallel.
-   - If the report says `NEEDS_QA: yes`, launch **`qa`** with the issue number, the SHA and the builder's `CRITERIA` table.
+1. Launch them in parallel. **The task needs QA** if any builder report in this run said `NEEDS_QA: yes`; a later `no` doesn't cancel it. A light re-check still has no QA of its own.
+   - If the task needs QA, launch **`qa`** with the issue number, the SHA and the builder's `CRITERIA` table.
    - Launch **`reviewer`** with the issue number and the SHA, plus the builder's `INPUT_SPACE` and `INTEGRATIONS` sections unless `n/a`, and its `DECISIONS` unless `none`, saying: "These are reversible defaults the run files as Decision: issues. Flag one only if it has no safe default or can't be undone."
    - **Round 1:** QA gets `SCOPE: full`; the reviewer gets the full diff.
    - **Rounds 2+:** if the fix qualifies for a **light re-check** (below), do that instead. Otherwise QA gets `SCOPE: delta`, the failed criteria, the areas the fix touched, and `CHECKS:`, the few specific checks that matter (at most 5; never a broad request such as "test signals and flakiness"); the reviewer gets `BASE: <SHA it last reviewed>` and its previous findings verbatim. If the fix touches a protected area, add `LIMIT: none` to the QA brief.
 2. Once every verifier launched this round has reported (light re-checks included), file each `FOLLOW-UPS` item as an issue labelled `factory,factory:triage`, except any the other verifier lists as a must-fix: one issue per problem, even if both report it or it comes up again in a later round. Don't send these to the builder.
-3. If QA is `PASS` and the reviewer is `APPROVE`: if that QA was `SCOPE: full` (or there's no QA), go to **4. Ship**. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA, passing on the delta's `NOT_REACHED` items; pass → **4. Ship**, fail → route its findings (it counts as a round).
-4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it a second batch may follow and to commit and report once per batch. Start the next round only when both verifiers have reported **and** the builder has reported after the last batch. If the builder is gone, launch a fresh one with the issue, branch and findings.
+3. If QA is `PASS` and the reviewer is `APPROVE`: if that QA was `SCOPE: full` (or the task needs no QA), go to **4. Ship**. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA, passing on the delta's `NOT_REACHED` items; pass → **4. Ship**, fail → route its findings (it counts as a round).
+4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it a second batch may follow and to commit and report once per batch. Start the next round only when every verifier launched this round has reported **and** the builder has reported after the last batch. If the builder is gone, launch a fresh one with the issue, branch and findings.
 
 After 3 rounds without reaching **4. Ship**, go to **Blocked** with the outstanding findings.
 
@@ -97,7 +97,7 @@ The re-check replaces QA and the normal review for that round, and counts as a r
 Then act on the verdict:
 - **A `not a light fix` finding:** the round type was wrong, not the code. Send the builder nothing. Run the normal round on the same SHA, with `BASE` and the touched areas measured from before the light re-check, and add the quick review's other findings to the previous ones. The two together count as one round.
 - **Any other `CHANGES_REQUESTED`:** route the findings as usual.
-- **`APPROVE`:** go to **4. Ship**. The light fix needs no delta QA and no second full QA. But if any earlier non-qualifying fix hasn't since had a full QA, first run that full QA, as in item 3 above (not when `NEEDS_QA: no`).
+- **`APPROVE`:** go to **4. Ship**. The light fix needs no delta QA and no second full QA. But if any earlier non-qualifying fix hasn't since had a full QA, first run that full QA, as in item 3 above (unless the task needs no QA).
 
 ## 4. Ship
 - If QA listed screenshots worth keeping, have the builder commit them to `docs/screenshots/`.
