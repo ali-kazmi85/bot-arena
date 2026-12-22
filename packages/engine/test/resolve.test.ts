@@ -306,6 +306,12 @@ describe('a pickup', () => {
     expect(rest.pickups).toEqual([pickups[0]]);
   });
 
+  it('is only taken by moving onto it', () => {
+    const under = resolve([[3, 2, 'east', 2], right], [[8, 8, 'south', 2], idle], { pickups });
+    expect(under.events.map(({ type }) => type)).toEqual(['turn', 'idle']);
+    expect(under.pickups).toEqual(pickups);
+  });
+
   it('stays when both bots fail to enter its cell', () => {
     const result = resolve([[2, 2, 'east', 2], move], [[4, 2, 'west', 2], move], { pickups });
     expect(result.events).toEqual([failed('A', 'same-cell'), failed('B', 'same-cell')]);
