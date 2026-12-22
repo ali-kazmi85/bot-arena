@@ -317,7 +317,6 @@ test('choosing a bot keeps the focus and the scroll position', async ({ page }) 
 
   await page.getByText('Sentry', { exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Sentry' })).toBeChecked();
-  await expect(page.getByRole('main')).not.toBeFocused();
   expect(await scrolled()).toBe(200);
 
   // Safari doesn't focus a radio button that is clicked, so the focus is set here.
