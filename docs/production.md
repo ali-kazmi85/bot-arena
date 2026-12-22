@@ -22,7 +22,7 @@ You need an account with Vercel and one with Neon. Both have a free plan, and [a
 
 ### 3. Set the variables
 
-In the project's **Environment Variables** settings, tick **Enable access to System Environment Variables**. Without it, the build can't tell that it is for production, so it doesn't update the database, and the site can't report its commit.
+In the project's **Environment Variables** settings, tick **Enable access to System Environment Variables**. Without it, the build can't tell that it is for production, so it fails instead of going live without updating the database.
 
 Then add these:
 
@@ -42,10 +42,11 @@ If the database isn't in N. Virginia, open **Settings → Functions → Function
 
 1. Redeploy the failed deployment. The build log should end with `Database migrations: done.`
 2. Open `/`, then open `/workshop?bot=hunter&editor=blocks` and refresh it. Both should show the app.
-3. Open `/api/health`. `commit` should be the latest commit on `main`. If it's `null`, system variables are still off: go back to step 3, because the database wasn't updated either.
+3. Open `/api/health`. `commit` should be the latest commit on `main`. If it's `null`, system variables are still off: go back to step 3.
 4. Open `/api/nope`. It should show `{"error":"not-found"}`.
-5. Open a pull request's preview and look at its build log. It should say `Database migrations: skipped, because this is not a production build.`
-6. Comment the production URL on the T03 issue and remove its `factory:blocked` label. Don't paste a connection string.
+5. Open `/assets/nope.js`. It should be a 404 error, not the app.
+6. Open a pull request's preview and look at its build log. It should say `Database migrations: skipped, because this is not a production build.`
+7. Comment the production URL on the T03 issue and remove its `factory:blocked` label. Don't paste a connection string.
 
 Google sign-in has its own variables. T25 adds them here.
 
@@ -56,6 +57,7 @@ Google sign-in has its own variables. T25 adds them here.
 - The new site goes live a little after its migrations run, so a migration must also work with the version already running (ADR-005).
 - If two production builds overlap, the second waits up to 5 minutes for the first one's migrations. An older build that finishes last leaves a newer database as it is.
 - **Rolling back in Vercel doesn't undo migrations.** The older version runs on the newer database, which is another reason they must be compatible.
+- **After an Instant Rollback, merging to `main` no longer changes the live site.** Vercel [stops assigning the production domain](https://vercel.com/docs/instant-rollback#undo-a-rollback) to new deployments. They still build as production, so they still update the database, and it moves further ahead of the version that's live. Fix the problem soon, or hold back pull requests that have migrations. To go back to normal, select **Manage** on the project's production deployment tile, choose the deployment with the fix and confirm. That puts it live, and later merges go live by themselves again.
 
 ## If a build fails while updating the database
 
@@ -64,8 +66,9 @@ The log says why, without the database's address.
 | Message | What to do |
 |---|---|
 | `DATABASE_URL_UNPOOLED is not set for production` | Do step 3 |
+| `DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not` | System variables are off. Tick the box in step 3 and redeploy |
 | `The database address must be a postgres:// URL with a host` | Copy the string again, without quotes or a `psql` command around it |
 | `ENOTFOUND`, `ECONNREFUSED`, `28P01` or `3D000` | The host, port, password or database name is wrong. Copy the string again |
 | `55P03` | Another build or a busy table was in the way. Redeploy |
-| `… migration(s) were not applied` | A migration is dated before one that already ran, or was edited afterwards. Generate it again in a new pull request |
+| `… migration(s) would be skipped, so none were applied` | If a new migration is dated before one that already ran, generate it again so that it gets a later date. If an old one was edited, restore it and put the change in a new migration. Either way, use a new pull request |
 | Anything else | The migration itself has an error. Fix it in a new pull request |

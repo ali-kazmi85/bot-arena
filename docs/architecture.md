@@ -36,6 +36,7 @@ pnpm test:e2e apps/web/e2e/home.spec.ts     # one file
 |---|---|---|---|
 | `WEB_PORT` | Web app. It passes `/api` on to the API | 5173 | 4173 |
 | `API_PORT` | API | 8787 | 4174 |
+| `API_HOST` | The address the API listens on. By default, only this machine can reach it | 127.0.0.1 | 127.0.0.1 |
 
 To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
 
@@ -51,7 +52,7 @@ DATABASE_URL=postgres://postgres:local@localhost:<port>/postgres pnpm check
 
 ## Production build
 
-`pnpm build:production` runs the build command in `vercel.json`. It needs no Vercel account, and it never touches a database unless Vercel's own variables say the build is for production. `WEB_PORT=4173 pnpm serve:production` then serves the result on this machine.
+`pnpm build:production` runs the build command in `vercel.json`. It needs no Vercel account, and it never touches a database unless Vercel's own variables say the build is for production. Leave `DATABASE_URL_UNPOOLED` unset: a build that has it but not `VERCEL_ENV` fails, because it could be a production build that would skip its migrations. `WEB_PORT=4173 pnpm serve:production` then serves the result on this machine.
 
 The build writes `.vercel/output` in Vercel's [Build Output API](https://vercel.com/docs/build-output-api) format, instead of leaving Vercel to compile an `api` folder. That way the files and routing rules that get deployed are the ones the tests check. Requests are matched in this order:
 
@@ -62,7 +63,7 @@ The build writes `.vercel/output` in Vercel's [Build Output API](https://vercel.
 
 `serve:production` follows Vercel's documentation, but it isn't Vercel. Only a real deployment proves the routing, the function and the system variables there. `docs/production.md` lists those checks.
 
-To run the API on another host, start `apps/api/src/server.ts` and set `COMMIT_SHA` if `/api/health` should report a commit. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
+To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
 
 ## Decisions
 
