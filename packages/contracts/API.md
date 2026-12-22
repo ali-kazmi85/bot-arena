@@ -26,6 +26,7 @@ What the web app and the server send each other. The schemas in [`src/api`](src/
 - Another player's version gives `not-found`, the same as one that doesn't exist.
 - No response has an email address or a Google ID, not even the player's own.
 - Strings in public responses are listed words or match a short pattern. The only one a person chooses is the display name: 3 to 20 letters (A to Z), digits, `_` or `-`.
+- A player can change their display name at any time. Earlier matches then show the new one. **(new)**
 
 ## Requests
 
