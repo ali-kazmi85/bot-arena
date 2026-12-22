@@ -1,0 +1,13 @@
+{
+  "name": "@bot-arena/vercel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@bot-arena/api": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "vite": "^8.4.5"
+  }
+}

@@ -1,0 +1,46 @@
+// Opens pages from the production build, with the routing rules that Vercel gets. The other specs
+// use Vite's preview server, which has rules of its own.
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
+import { test as base, expect } from '@playwright/test';
+import { serveBuild } from '../../vercel/src/serve.ts';
+
+const test = base.extend<{ site: string }>({
+  // Playwright requires the first argument to be a destructuring pattern.
+  // eslint-disable-next-line no-empty-pattern
+  site: async ({}, use, testInfo) => {
+    const folder = testInfo.outputPath('build');
+    const command = resolve(import.meta.dirname, '../../vercel/src/build.ts');
+    // Only these variables, so that it can't be a build that migrates a database.
+    const { PATH, HOME } = process.env;
+    execFileSync(process.execPath, [command, folder], { env: { PATH, HOME } });
+    const server: Server = await serveBuild(folder, 0);
+    await use(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    server.closeAllConnections();
+    await once(server.close(), 'close');
+  },
+});
+
+test('a shared link opens its page, and a refresh keeps it', async ({ page, site }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  for (const [path, title] of [
+    ['/workshop?bot=hunter&editor=blocks', 'Hunter'],
+    ['/leaderboard', 'Leaderboard'],
+    ['/no-such-page', 'not found'],
+  ] as const) {
+    await page.goto(site + path);
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(page.getByRole('main')).toContainText(new RegExp(title, 'i'));
+    const text = await heading.innerText();
+
+    await page.reload();
+    await expect(heading).toHaveText(text);
+    expect(page.url()).toBe(site + path);
+  }
+  expect(errors).toEqual([]);
+});

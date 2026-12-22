@@ -12,6 +12,7 @@ export default defineConfig(
     '**/playwright-report/',
     '**/test-results/',
     '**/coverage/',
+    '.vercel/',
     '.claude/',
   ]),
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
