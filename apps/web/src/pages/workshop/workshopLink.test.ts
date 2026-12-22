@@ -1,5 +1,5 @@
+import { builtInBots } from '@bot-arena/script/bots';
 import { describe, expect, it } from 'vitest';
-import { builtInBots } from '../../bots/builtInBots.ts';
 import { readWorkshopLink, workshopLink } from './workshopLink.ts';
 
 const read = (search: string) => {

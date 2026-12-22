@@ -1,6 +1,6 @@
+import { builtInBots, type BuiltInBotId } from '@bot-arena/script/bots';
 import { useId, useState } from 'react';
 import { BotIcon } from '../../bots/BotIcon.tsx';
-import { builtInBots, type BuiltInBotId } from '../../bots/builtInBots.ts';
 import styles from './BotPicker.module.css';
 
 interface Props {

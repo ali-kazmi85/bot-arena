@@ -2,7 +2,10 @@
   "name": "@bot-arena/script",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bots": "./src/bots.ts"
+  },
   "scripts": {
     "typecheck": "tsc"
   },
