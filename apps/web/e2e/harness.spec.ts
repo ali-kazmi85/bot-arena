@@ -1,7 +1,7 @@
 // Tests `pnpm test:e2e` itself, by starting other runs of it on their own ports.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
@@ -62,6 +62,7 @@ const test = base.extend<{ harness: Harness }>({
           detached: true,
           env: {
             ...Object.fromEntries(inherited),
+            E2E_NESTED: '1',
             ...Object.fromEntries(
               Object.entries(env).map(([name, value]) => [name, String(value)]),
             ),
@@ -77,9 +78,12 @@ const test = base.extend<{ harness: Harness }>({
     });
 
     for (const server of servers) server.close();
-    for (const { pid, exitCode, signalCode } of runs) {
-      // A run that is still going has its own process group, which includes its servers.
-      if (pid !== undefined && exitCode === null && signalCode === null) process.kill(-pid);
+    for (const child of runs) {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
+      // Like Ctrl-C. Playwright stops its servers on SIGINT, but leaves them running on SIGTERM.
+      const closed = once(child, 'close');
+      process.kill(-child.pid, 'SIGINT');
+      await closed;
     }
   },
 });
@@ -118,13 +122,19 @@ for (const name of ['WEB_PORT', 'API_PORT'] as const) {
       const taken = await harness.listen(host);
       const env = { ...(await harness.freePorts()), [name]: taken };
 
+      // Stands for the output of the run that has the port, which has to survive.
+      const results = resolve(root, `apps/web/test-results/${env.WEB_PORT}`);
+      mkdirSync(results, { recursive: true });
+      writeFileSync(resolve(results, 'trace.zip'), '');
+
       const { code, output } = await harness.run(['home.spec.ts'], env);
 
       expect(code, output).toBe(1);
       expect(output).toContain(
         `Port ${taken} is already in use. Set ${name} to a free port and try again.`,
       );
-      expect(output).not.toContain('Running');
+      expect(existsSync(resolve(results, 'trace.zip')), 'the other run lost its files').toBe(true);
+      rmSync(results, { recursive: true });
     });
   }
 }
