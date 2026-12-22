@@ -2,8 +2,12 @@
   "name": "@bot-arena/match-cli",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@bot-arena/contracts": "workspace:*",
+    "@bot-arena/engine": "workspace:*",
+    "@bot-arena/script": "workspace:*"
   }
 }
