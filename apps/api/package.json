@@ -2,13 +2,23 @@
   "name": "@bot-arena/api",
   "private": true,
   "type": "module",
+  "exports": {
+    "./app": "./src/app.ts",
+    "./migrations": "./src/database/migrations.ts"
+  },
   "scripts": {
     "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@bot-arena/contracts": "workspace:*",
     "@hono/node-server": "^2.1.13",
-    "hono": "^5.0.4"
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

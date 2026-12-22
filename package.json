@@ -4,10 +4,12 @@
   "type": "module",
   "packageManager": "pnpm@11.5.1",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
+    "build:production": "node apps/vercel/src/build.ts",
+    "serve:production": "node apps/vercel/src/serve.ts",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",

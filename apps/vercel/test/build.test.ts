@@ -1,0 +1,204 @@
+// Runs the build command from vercel.json, without Vercel's tools or an account.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connect, postgres, withDatabase } from '../../api/test/database.ts';
+import { serveBuild } from '../src/serve.ts';
+
+const root = resolve(import.meta.dirname, '../../..');
+const commit = 'fa1eade47b73733d6312d5abfad33ce9e4068081';
+const temporary = mkdtempSync(join(tmpdir(), 'bot-arena-build-'));
+afterAll(() => {
+  rmSync(temporary, { recursive: true, force: true });
+});
+
+const { buildCommand } = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
+  buildCommand: string;
+};
+
+/** Runs the command with `args`, and with no variables but PATH, HOME and `env`. */
+async function build(args: string, env: Record<string, string> = {}) {
+  const { PATH = '', HOME = '' } = process.env;
+  const child = spawn(`${buildCommand} ${args}`, {
+    cwd: root,
+    shell: true,
+    env: { PATH, HOME, ...env },
+  });
+  let log = '';
+  child.stdout.on('data', (chunk: Buffer) => (log += chunk.toString()));
+  child.stderr.on('data', (chunk: Buffer) => (log += chunk.toString()));
+  const [code] = (await once(child, 'close')) as [number | null];
+  return { code, log };
+}
+
+const files = (folder: string) =>
+  globSync('**/*.{html,js,mjs,json}', { cwd: folder }).map((name) =>
+    readFileSync(join(folder, name), 'latin1'),
+  );
+
+const url = 'postgres://owner:s3cret@127.0.0.1:1/arena-db';
+
+describe('a build served on this machine', () => {
+  let server: Server;
+  let address: string;
+
+  beforeAll(async () => {
+    const folder = join(temporary, 'served');
+    const { code, log } = await build(`"${folder}"`);
+    expect(code, log).toBe(0);
+    // Vercel sets this where the function runs.
+    process.env['VERCEL_GIT_COMMIT_SHA'] = commit;
+    try {
+      server = await serveBuild(folder, 0);
+    } finally {
+      delete process.env['VERCEL_GIT_COMMIT_SHA'];
+    }
+    address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }, 60_000);
+
+  afterAll(async () => {
+    await once(server.close(), 'close');
+  });
+
+  it('answers / with the web app and all its files', async () => {
+    const response = await fetch(address);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/html');
+
+    const page = await response.text();
+    const linked = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map(([, path]) => path ?? '');
+    expect(linked.some((path) => path.endsWith('.js'))).toBe(true);
+    expect(linked.some((path) => path.endsWith('.css'))).toBe(true);
+    for (const path of linked) {
+      const file = await fetch(address + path);
+      expect(file.status, path).toBe(200);
+      expect(file.headers.get('content-type'), path).not.toContain('text/html');
+      await file.arrayBuffer();
+    }
+  });
+
+  it('asks for the Node version that this project uses', () => {
+    const config: unknown = JSON.parse(
+      readFileSync(join(temporary, 'served/functions/api.func/.vc-config.json'), 'utf8'),
+    );
+    const { engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      engines: { node: string };
+    };
+    const version = readFileSync(join(root, '.nvmrc'), 'utf8').trim();
+
+    expect(config).toMatchObject({ runtime: `nodejs${version}.x`, launcherType: 'Nodejs' });
+    // Vercel builds with the newest version this allows.
+    expect(engines.node).toBe(`${version}.x`);
+  });
+
+  it('answers /api/health with the deployed commit', async () => {
+    const response = await fetch(`${address}/api/health`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', commit });
+  });
+
+  it.each([
+    '/workshop?bot=hunter&editor=blocks',
+    '/workshop/',
+    '/no/such/page',
+    '/apiary',
+    '/%E5%90%8D',
+    '/..%2f..%2fpackage.json',
+  ])('answers the page address %s with the web app', async (path) => {
+    const [page, home] = await Promise.all([fetch(address + path), fetch(address)]);
+
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(await page.text()).toBe(await home.text());
+  });
+
+  it.each(['/api', '/api/', '/api/nope?x=1', '/api/index.html', '/api/a/b', '/API/nope'])(
+    'answers %s with a JSON 404',
+    async (path) => {
+      const response = await fetch(address + path);
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('content-type')).toBe('application/json');
+      expect(await response.json()).toEqual({ error: 'not-found' });
+    },
+  );
+
+  it("doesn't answer a missing script with a page", async () => {
+    const response = await fetch(`${address}/assets/index-old.js`);
+
+    expect(response.status).toBe(404);
+    await response.arrayBuffer();
+  });
+});
+
+describe('the migration step', () => {
+  const production = { VERCEL: '1', VERCEL_ENV: 'production' };
+
+  it('is skipped for a preview, even one that has a database address', async () => {
+    // Exactly the command Vercel runs, which writes to the folder Vercel reads.
+    const folder = join(root, '.vercel/output');
+    rmSync(folder, { recursive: true, force: true });
+    const { code, log } = await build('', {
+      VERCEL: '1',
+      VERCEL_ENV: 'preview',
+      DATABASE_URL: url,
+      DATABASE_URL_UNPOOLED: url,
+    });
+
+    // Nothing listens at that address, so a migration would have failed.
+    expect(code, log).toBe(0);
+    expect(log).toContain('Database migrations: skipped');
+    expect(files(folder).length).toBeGreaterThan(3);
+    expect(files(folder).filter((text) => text.includes('s3cret'))).toEqual([]);
+  }, 60_000);
+
+  it('fails a build that has the address but no system variables', async () => {
+    const { code, log } = await build(`"${join(temporary, 'unknown')}"`, {
+      DATABASE_URL_UNPOOLED: url,
+    });
+
+    expect(code).toBe(1);
+    expect(log).toContain('DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not');
+    expect(log).not.toMatch(/s3cret|owner|127\.0\.0\.1|arena-db/);
+  }, 60_000);
+
+  it('fails a production build when it fails, without showing the address', async () => {
+    const { code, log } = await build(`"${join(temporary, 'failed')}"`, {
+      ...production,
+      DATABASE_URL_UNPOOLED: url,
+    });
+
+    expect(code).toBe(1);
+    expect(log).toContain('Database migration failed: ECONNREFUSED');
+    expect(log).not.toMatch(/s3cret|owner|127\.0\.0\.1|arena-db/);
+  }, 60_000);
+
+  it.skipIf(postgres === undefined)(
+    'updates the database in a production build',
+    async () => {
+      await withDatabase(async (database) => {
+        const { code, log } = await build(`"${join(temporary, 'production')}"`, {
+          ...production,
+          DATABASE_URL_UNPOOLED: database,
+        });
+
+        expect(code, log).toBe(0);
+        expect(log).toContain('Database migrations: done.');
+        const client = await connect(database);
+        try {
+          const { rows } = await client.query("select to_regclass('drizzle.__drizzle_migrations')");
+          expect(rows).not.toEqual([{ to_regclass: null }]);
+        } finally {
+          await client.end();
+        }
+      });
+    },
+    60_000,
+  );
+});

@@ -11,9 +11,10 @@ Decisions already made, and clarifications of rules the PRD leaves open. Builder
 | `packages/script` | `@bot-arena/script` | Text parser, formatter, warnings and the built-in bots |
 | `packages/match-cli` | `@bot-arena/match-cli` | Command-line match runner, determinism check, benchmark and tournament |
 | `apps/web` | `@bot-arena/web` | React app: workshop, viewers, ranked screens. Playwright tests live in `apps/web/e2e` |
-| `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard |
+| `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard. A plain Node app on standard Postgres. Its database migrations are in `migrations` |
+| `apps/vercel` | `@bot-arena/vercel` | The only code that knows about Vercel: the production build, the API's function and the migration step |
 
-Dependencies point one way: `contracts` ← `engine` and `script` ← `match-cli`, `web` and `api`. The engine never imports `script`.
+Dependencies point one way: `contracts` ← `engine` and `script` ← `match-cli`, `web` and `api` ← `vercel`. The engine never imports `script`.
 
 ## Running locally
 
@@ -35,11 +36,34 @@ pnpm test:e2e apps/web/e2e/home.spec.ts     # one file
 |---|---|---|---|
 | `WEB_PORT` | Web app. It passes `/api` on to the API | 5173 | 4173 |
 | `API_PORT` | API | 8787 | 4174 |
+| `API_HOST` | The address the API listens on. By default, only this machine can reach it | 127.0.0.1 | 127.0.0.1 |
 
 To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
 
+`pnpm check` also tests database migrations if `DATABASE_URL` is set to a Postgres on localhost. Without it, those tests are skipped, except in CI, where a missing `DATABASE_URL` is an error. Each test makes a database of its own and removes it:
+
+```
+docker run -d --name bot-arena-<role>-<issue> -e POSTGRES_PASSWORD=local -p 127.0.0.1:<port>:5432 postgres:17
+DATABASE_URL=postgres://postgres:local@localhost:<port>/postgres pnpm check
+```
+
 - Web only (`pnpm --filter @bot-arena/web dev`): enough for the editors, practice mode and viewers.
 - Ranked play also needs the API, a local Postgres and the fake identity provider. The last two don't exist yet.
+
+## Production build
+
+`pnpm build:production` runs the build command in `vercel.json`. It needs no Vercel account, and it never touches a database unless Vercel's own variables say the build is for production. Leave `DATABASE_URL_UNPOOLED` unset: a build that has it but not `VERCEL_ENV` fails, because it could be a production build that would skip its migrations. `WEB_PORT=4173 pnpm serve:production` then serves the result on this machine.
+
+The build writes `.vercel/output` in Vercel's [Build Output API](https://vercel.com/docs/build-output-api) format, instead of leaving Vercel to compile an `api` folder. That way the files and routing rules that get deployed are the ones the tests check. Requests are matched in this order:
+
+1. `/api` and everything under it goes to the API, which answers an unknown path with a JSON 404.
+2. A file in the build is served as it is.
+3. A missing file under `/assets/` is a 404.
+4. Any other path gets `index.html`, and the app shows the page or its own "Page not found".
+
+`serve:production` follows Vercel's documentation, but it isn't Vercel. Only a real deployment proves the routing, the function and the system variables there. `docs/production.md` lists those checks.
+
+To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
 
 ## Decisions
 

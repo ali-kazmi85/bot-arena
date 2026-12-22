@@ -1,9 +1,52 @@
-import { expect, it } from 'vitest';
+import { apiErrors } from '@bot-arena/contracts';
+import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 
-it('answers GET /api/health', async () => {
-  const response = await createApp().request('/api/health');
+const commit = 'fa1eade47b73733d6312d5abfad33ce9e4068081';
 
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ status: 'ok' });
+describe('GET /api/health', () => {
+  it('reports the commit it was built from', async () => {
+    const response = await createApp({ commit }).request('/api/health');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', commit });
+  });
+
+  it.each([
+    undefined,
+    '',
+    ' ',
+    commit.slice(1),
+    `${commit}0`,
+    `${commit}\n`,
+    ` ${commit}`,
+    commit.toUpperCase(),
+    commit.replace('f', 'g'),
+    'main',
+    'été',
+    'postgres://player:secret@db.example/arena',
+  ])('reports no commit, and nothing else, when it is given %j', async (value) => {
+    const response = await createApp({ commit: value }).request('/api/health');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', commit: null });
+  });
+});
+
+it.each([
+  ['GET', '/api'],
+  ['GET', '/api/'],
+  ['GET', '/api/nope'],
+  ['GET', '/api/health/more'],
+  ['GET', '/api/%E0%A4%A'],
+  ['GET', '/api/été'],
+  ['GET', '/API/health'],
+  ['POST', '/api/health'],
+  ['DELETE', '/api/nope'],
+])('answers %s %s with a JSON 404', async (method, path) => {
+  const response = await createApp().request(path, { method });
+
+  expect(response.status).toBe(404);
+  expect(response.headers.get('content-type')).toBe('application/json');
+  expect(apiErrors['not-found'].body.parse(await response.json())).toEqual({ error: 'not-found' });
 });
