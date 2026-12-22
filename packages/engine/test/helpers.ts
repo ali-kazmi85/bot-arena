@@ -79,6 +79,22 @@ export function program(body: Statement[]): Program {
   return freeze(programSchema.parse({ astVersion: 1, body }));
 }
 
+/** The PRD's example script. */
+export const hunter = program([
+  loop(null, [
+    when(
+      [
+        ['scan enemy', [shoot()]],
+        ['scan wall', [turn('right'), move()]],
+        ['radar left', [turn('left')]],
+        ['radar right', [turn('right')]],
+        ['radar behind', [turn('right')]],
+      ],
+      [move()],
+    ),
+  ]),
+]);
+
 /** An open field with the enemy to the bot's right: `scan` is `empty` and `radar` is `right`. */
 export const quiet: View = freeze({
   map: mapWith([]),
