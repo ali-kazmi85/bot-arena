@@ -50,6 +50,24 @@ DATABASE_URL=postgres://postgres:local@localhost:<port>/postgres pnpm check
 - Web only (`pnpm --filter @bot-arena/web dev`): enough for the editors, practice mode and viewers.
 - Ranked play also needs the API, a local Postgres and the fake identity provider. The last two don't exist yet.
 
+## Match runner
+
+Run it from the repository's root. `pnpm match --help` lists every option.
+
+```
+pnpm match play mine.txt other.txt --seed 8f3a2c              # play one match and print the result
+pnpm match play mine.txt other.txt --seed 8f3a2c --log log.json --trace-a mine.json
+pnpm match check                                              # play 1,000 matches twice and compare the logs
+pnpm match benchmark                                          # time 200-turn matches
+```
+
+- **Files.** A log is written as its canonical bytes, so the file's SHA-256 is the match's hash. A trace is private to its bot's owner, so each has a file of its own and is never printed. A file that exists is replaced only with `--force`, and a script never is.
+- **Errors.** A command that fails prints one line and exits with 1. A script with no commands is refused here, although the rules allow it.
+- **Check.** Matches between the built-in bots, on random seeds, each played in two processes. It prints the seed that repeats the same check. `pnpm check` runs it too.
+- **Benchmark.** Times `playMatch` on 200-turn matches between the built-in bots, and between scripts that use all 100 instructions every turn. It fails if a 95th percentile is 50 ms or more. That depends on how busy the machine is, so `pnpm check` only tests that the fastest of 20 runs is under 50 ms.
+
+The built-in bots are in `packages/script/src/bots.ts`, as text. `builtInPrograms` has their ASTs, read from that text.
+
 ## Production build
 
 `pnpm build:production` runs the build command in `vercel.json`. It needs no Vercel account, and it never touches a database unless Vercel's own variables say the build is for production. Leave `DATABASE_URL_UNPOOLED` unset: a build that has it but not `VERCEL_ENV` fails, because it could be a production build that would skip its migrations. `WEB_PORT=4173 pnpm serve:production` then serves the result on this machine.

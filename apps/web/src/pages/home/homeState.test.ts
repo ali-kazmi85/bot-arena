@@ -1,5 +1,5 @@
+import { builtInBots } from '@bot-arena/script/bots';
 import { expect, it } from 'vitest';
-import { builtInBots } from '../../bots/builtInBots.ts';
 import { readHomeState } from './homeState.ts';
 
 it.each(builtInBots)('restores $id', ({ id }) => {

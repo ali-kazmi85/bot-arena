@@ -1,4 +1,4 @@
-import { findBuiltInBot, type BuiltInBotId } from '../../bots/builtInBots.ts';
+import { findBuiltInBot, type BuiltInBotId } from '@bot-arena/script/bots';
 
 /** What the home page keeps in its history entry, so that Back, Forward and a refresh restore it. */
 export interface HomeState {

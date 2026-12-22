@@ -1,4 +1,4 @@
-import type { BuiltInBotId } from './builtInBots.ts';
+import type { BuiltInBotId } from '@bot-arena/script/bots';
 
 const shapes: Record<BuiltInBotId, string> = {
   charger: 'M4 5l12 11L4 27M16 5l12 11L16 27',

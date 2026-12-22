@@ -1,4 +1,4 @@
-import { findBuiltInBot, type BuiltInBot, type BuiltInBotId } from '../../bots/builtInBots.ts';
+import { findBuiltInBot, type BuiltInBot, type BuiltInBotId } from '@bot-arena/script/bots';
 
 const editors = ['blocks', 'text'] as const;
 export type Editor = (typeof editors)[number];
