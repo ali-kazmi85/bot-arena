@@ -57,9 +57,18 @@ jobs:
         if: steps.app.outputs.present == 'true'
       - run: pnpm check
         if: steps.app.outputs.present == 'true'
-      - run: pnpm --filter @bot-arena/web exec playwright install --with-deps chromium firefox webkit
+      - name: Get the test browsers
+        run: bash scripts/ci-browsers.sh
         if: steps.app.outputs.present == 'true'
-      - run: pnpm test:e2e
+      # Only this step runs in the image. It keeps the runner's user, folders, network, Node and
+      # pnpm, so Postgres stays on localhost and the report belongs to the runner's user.
+      - name: pnpm test:e2e
+        run: |
+          docker run --rm --init --ipc=host --network=host \
+            --user "$(id -u):$(id -g)" --workdir "$PWD" \
+            --volume "$HOME:$HOME" --volume "$RUNNER_TOOL_CACHE:$RUNNER_TOOL_CACHE:ro" \
+            --env-file <(env | grep -E '^(CI|HOME|PATH|DATABASE_URL|GITHUB_[A-Z_]+)=') \
+            "$PLAYWRIGHT_IMAGE" pnpm test:e2e
         if: steps.app.outputs.present == 'true'
       - uses: actions/upload-artifact@v4
         if: failure() && steps.app.outputs.present == 'true'
