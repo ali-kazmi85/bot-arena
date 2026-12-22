@@ -23,7 +23,7 @@ interface Harness {
   /** Two ports that were free a moment ago. */
   freePorts: () => Promise<Ports>;
   /** Runs `pnpm test:e2e <args>` to its end. */
-  run: (args: string[], env: Record<string, string | number>) => Promise<Result>;
+  run: (args: string[], env: Record<keyof Ports, string | number>) => Promise<Result>;
 }
 
 async function open(host: string): Promise<{ server: Server; port: number }> {
@@ -40,6 +40,7 @@ const test = base.extend<{ harness: Harness }>({
   harness: async ({}, use) => {
     const servers: Server[] = [];
     const runs: ChildProcess[] = [];
+    const usedPorts: (string | number)[] = [];
 
     await use({
       listen: async (host = '127.0.0.1') => {
@@ -54,6 +55,7 @@ const test = base.extend<{ harness: Harness }>({
         return { WEB_PORT: web.port, API_PORT: api.port };
       },
       run: async (args, env) => {
+        usedPorts.push(env.WEB_PORT);
         const inherited = Object.entries(process.env).filter(
           ([name]) => !/^(TEST_|PLAYWRIGHT_|PW_|CI$|GITHUB_|FORCE_COLOR$)/.test(name),
         );
@@ -84,6 +86,16 @@ const test = base.extend<{ harness: Harness }>({
       const closed = once(child, 'close');
       process.kill(-child.pid, 'SIGINT');
       await closed;
+    }
+    for (const port of usedPorts) {
+      for (const folder of [
+        'playwright-report',
+        'test-results',
+        'node_modules/.vite',
+        'node_modules/.cache/e2e',
+      ]) {
+        rmSync(resolve(root, 'apps/web', folder, String(port)), { recursive: true, force: true });
+      }
     }
   },
 });
@@ -134,7 +146,6 @@ for (const name of ['WEB_PORT', 'API_PORT'] as const) {
         `Port ${taken} is already in use. Set ${name} to a free port and try again.`,
       );
       expect(existsSync(resolve(results, 'trace.zip')), 'the other run lost its files').toBe(true);
-      rmSync(results, { recursive: true });
     });
   }
 }
