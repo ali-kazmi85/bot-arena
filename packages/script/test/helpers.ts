@@ -124,6 +124,20 @@ export function wordsOf(statements: Statement[]): string[] {
   });
 }
 
+/** Every node with its ID and its own words, in reading order. */
+export function nodesOf(statements: Statement[]): { id: number; words: string[] }[] {
+  return statements.flatMap((statement) => {
+    const node = { id: statement.id, words: wordsOf([statement]) };
+    if (statement.type === 'loop') return [node, ...nodesOf(statement.body)];
+    if (statement.type !== 'if') return [node];
+    const branches = statement.branches.flatMap(({ condition, body }) => [
+      { id: condition.id, words: [condition.sensor, 'is', condition.value] },
+      ...nodesOf(body),
+    ]);
+    return [node, ...branches, ...nodesOf(statement.else ?? [])];
+  });
+}
+
 const GAPS = [' ', '\n', '\r\n', '\r', '\t', '\n\n  ', '\u00a0', ' # é 🤖 } else {\n', '#\r\n'];
 
 /** Joins words with random spacing and comments, and sometimes nothing next to a brace. */
