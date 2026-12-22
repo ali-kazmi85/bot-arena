@@ -28,10 +28,14 @@ Never put free text (titles, bodies, comments) on a `gh` command line: write it 
 ## 1. Pick the task
 Run `./factory/next.sh` and act on `status`. If it exits non-zero, report its message, **end the loop** if under `/loop`, and stop. For `resume` and `ready`, note `criteria`: `false` means the picker found no acceptance-criteria section (a hint; the builder decides).
 - `preflight` → run all of step 0, then `./factory/next.sh` again. If it still returns `preflight`, comment once on the tracker naming the rows, report it, end the loop, and stop.
-- `resume` → check out the existing branch `t/<n>-*` (`git branch -a --list '*t/<n>-*'`), or create one. Read the issue comments for progress notes to pass to the builder, and for the decisions and follow-ups earlier runs recorded.
-- `ready` → `gh issue edit <n> --add-label factory:in-progress`, then `git checkout -b t/<n>-<short-slug>`.
+- `resume` → an earlier run claimed the issue and stopped.
+- `ready` → `gh issue edit <n> --add-label factory:in-progress`.
 - `empty` → report "Backlog complete". If under `/loop`, **end the loop**. Stop.
 - `blocked` → list each open issue and why it's waiting. Report it, end the loop, and stop.
+
+For both `resume` and `ready`:
+- Check out the task's branch `t/<n>-*` if there is one, locally or on origin (`git branch -a --list '*t/<n>-*'`). Otherwise create it: `git checkout -b t/<n>-<short-slug>`.
+- Read the issue comments for progress notes to pass to the builder, and for the decisions and follow-ups earlier runs recorded.
 
 ## 2. Build: launch a fresh `builder`
 Launch the `builder` subagent (a **new** instance every task) with: the issue number, the branch name, `criteria`, and any progress notes. If `criteria` is `false`, tell it to post proposed acceptance criteria on the issue before writing any code, unless the issue already has a section or a `## Proposed acceptance criteria` comment. **Keep its agent id.** Follow-up fixes go back to this same builder.
@@ -56,7 +60,7 @@ This applies to every `FOLLOW-UPS` item, from the builder, QA or the reviewer:
 - **File it** as an issue labelled `factory,factory:triage` if we'd realistically do it. Always file a security problem, or anything in a protected area (defined in step 3).
 - **Otherwise** it gets one line in the PR.
 
-Handle each problem once, even if two agents report it or it comes up again in a later round.
+Handle each problem once, even if two agents report it or it comes up again in a later round. If a verifier later makes it a must-fix, route it; once fixed, leave it out of the PR's **Follow-ups** and close its issue if one was filed.
 
 **Record as you go:** after each report with new decisions or follow-ups, comment them on the issue, with the number of any issue filed. A resumed run then loses nothing and files nothing twice.
 
@@ -111,10 +115,10 @@ Then act on the verdict:
 ## 4. Ship
 - If QA listed screenshots worth keeping, have the builder commit them to `docs/screenshots/`.
 - `git push -u origin HEAD`.
-- `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); a **Decisions** section with every default shipped in this task, each with its options, trade-off and cost to change; and a **Follow-ups** section with one line for each, plus its issue number if filed. Include those recorded on the issue. If the branch already has a PR, update it with `gh pr edit <pr> --body-file …` instead, and do the same whenever a later fix adds a decision or follow-up.
+- `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); a **Decisions** section with every default shipped in this task, each with its options, trade-off and cost to change; and a **Follow-ups** section with one line for each, plus its issue number if filed. Include those recorded on the issue. If the branch already has a PR, update it with `gh pr edit <pr> --body-file …` instead, and do the same whenever a later fix adds, changes or removes a decision or follow-up.
 - `gh pr checks --watch --fail-fast`. CI runs the full suite on the branch merged with `main`: no merge until it passes. On failure, get `gh run view --log-failed`, send it to the builder, push its fix and watch again. A failure that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder. Max 3 attempts, then **Blocked**.
 - **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), file no decision issue (the owner reads the decisions in the PR), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
-- **File at most one decision issue** if the PR merges on its own. It lists together the decisions a player or the owner would notice; internal details stay in the PR only, and if there are only those, file nothing. Write each decision (title, options, trade-off, default shipped, cost to change) to a file, ending with the line `From #<n>.`, then run `node factory/decision-issue.mjs --file <that path>`. If the issue has an `area:<name>` label, add `--area <name>` with the bare name (`--area contracts`, not `area:contracts`). If it exits non-zero, fix the cause and rerun; still failing → **Blocked**. If it prints `existing`, comment on that issue any decision its body and comments lack, and then reopen it if it's closed. Add the issue's number to the PR's **Decisions** section.
+- **File at most one decision issue** if the PR merges on its own. It lists together the decisions a player or the owner would notice; internal details stay in the PR only, and if there are only those, file nothing. Write each decision (title, options, trade-off, default shipped, cost to change) to a file, ending with the line `From #<n>.`, then run `node factory/decision-issue.mjs --file <that path>`. If the issue has an `area:<name>` label, add `--area <name>` with the bare name (`--area contracts`, not `area:contracts`). If it exits non-zero, retry once; if it still fails, merge anyway and say in the run report that the decision issue wasn't filed. If it prints `existing` and any decision is missing from that issue's body and comments, comment it there and reopen the issue if it's closed; otherwise leave it as it is. Add the issue's number to the PR's **Decisions** section.
 - `gh pr merge --squash --delete-branch`, then `gh issue edit <n> --remove-label factory:in-progress`, then `git checkout main && git pull --ff-only`.
 - **Watch main's CI** for the merge commit (`gh run list --branch main --limit 1`, then `gh run watch <id>`). A red main gets a `factory,factory:p1` issue with the failing log, and the loop ends.
 
