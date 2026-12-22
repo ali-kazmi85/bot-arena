@@ -21,26 +21,47 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-beforeAll(async () => {
-  const port = await freePort();
-  address = `http://127.0.0.1:${port}`;
-  // Only these variables, so that it can't depend on one that a host sets.
-  server = spawn(process.execPath, [resolve(root, 'apps/api/src/server.ts')], {
-    env: { API_PORT: String(port), COMMIT_SHA: commit },
+/** Starts the API with only these variables, so that it can't depend on one that a host sets. */
+async function start(env: Record<string, string>) {
+  const server = spawn(process.execPath, [resolve(root, 'apps/api/src/server.ts')], {
+    env,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  if (!server.stdout) throw new Error('the server has no output');
-  await Promise.race([
+  const [output] = (await Promise.race([
     once(server.stdout, 'data'),
     once(server, 'exit').then(() => Promise.reject(new Error('the server stopped'))),
-  ]);
-});
+  ])) as [Buffer];
+  return { server, output: output.toString() };
+}
 
-afterAll(async () => {
+async function stop(server: ChildProcess) {
   if (server.exitCode !== null) return;
   const exited = once(server, 'exit');
   server.kill();
   await exited;
+}
+
+beforeAll(async () => {
+  const port = await freePort();
+  address = `http://127.0.0.1:${port}`;
+  ({ server } = await start({ API_PORT: String(port), COMMIT_SHA: commit }));
+});
+
+afterAll(() => stop(server));
+
+it.each([
+  [{}, '127.0.0.1'],
+  [{ API_HOST: '' }, '127.0.0.1'],
+  [{ API_HOST: '0.0.0.0' }, '0.0.0.0'],
+])('with %j, listens on %s', async (env, host) => {
+  const port = await freePort();
+  const { server, output } = await start({ ...env, API_PORT: String(port) });
+  try {
+    // The address the system reports, not the one that was asked for.
+    expect(output).toBe(`API listening on ${host}, port ${port}\n`);
+  } finally {
+    await stop(server);
+  }
 });
 
 it('answers requests and reports its commit', async () => {
