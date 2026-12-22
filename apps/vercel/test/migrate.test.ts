@@ -29,7 +29,12 @@ const combinations = values.flatMap((VERCEL) =>
 it('migrates nothing unless Vercel says that the build is for production', async () => {
   const migrate = vi.fn(() => Promise.resolve());
   for (const env of combinations.filter((env) => !isProductionBuild(env))) {
-    await migrateIfProduction({ ...env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url }, migrate);
+    // Without the direct address, every other build goes on.
+    await migrateIfProduction({ ...env, DATABASE_URL: url }, migrate);
+    // With it, a build that doesn't say what it's for fails.
+    const run = migrateIfProduction({ ...env, DATABASE_URL_UNPOOLED: url }, migrate);
+    if (env.VERCEL_ENV) await run;
+    else await expect(run).rejects.toThrow(/^DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not/);
   }
 
   expect(migrate).not.toHaveBeenCalled();

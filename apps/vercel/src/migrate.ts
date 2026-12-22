@@ -11,9 +11,19 @@ export function isProductionBuild(env: Env): boolean {
   return env['VERCEL'] === '1' && env['VERCEL_ENV'] === 'production' && target === 'production';
 }
 
-/** Updates the production database in a production build, and does nothing in any other. */
+/**
+ * Updates the production database in a production build, and does nothing in any other. Throws if
+ * the build has that database's address but nothing says what the build is for.
+ */
 export async function migrateIfProduction(env: Env, migrate = applyMigrations): Promise<void> {
   if (!isProductionBuild(env)) {
+    // Only production has this address, so Vercel's system variables were probably turned off.
+    // Going on would put the new site live on a database that wasn't updated.
+    if (env['DATABASE_URL_UNPOOLED'] && !env['VERCEL_ENV']) {
+      throw new Error(
+        'DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not, so this may be a production build that would skip its migrations. On Vercel, enable system environment variables (see docs/production.md). Anywhere else, unset DATABASE_URL_UNPOOLED.',
+      );
+    }
     console.log('Database migrations: skipped, because this is not a production build.');
     return;
   }

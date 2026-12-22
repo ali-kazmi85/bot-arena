@@ -158,6 +158,16 @@ describe('the migration step', () => {
     expect(files(folder).filter((text) => text.includes('s3cret'))).toEqual([]);
   }, 60_000);
 
+  it('fails a build that has the address but no system variables', async () => {
+    const { code, log } = await build(`"${join(temporary, 'unknown')}"`, {
+      DATABASE_URL_UNPOOLED: url,
+    });
+
+    expect(code).toBe(1);
+    expect(log).toContain('DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not');
+    expect(log).not.toMatch(/s3cret|owner|127\.0\.0\.1|arena-db/);
+  }, 60_000);
+
   it('fails a production build when it fails, without showing the address', async () => {
     const { code, log } = await build(`"${join(temporary, 'failed')}"`, {
       ...production,
