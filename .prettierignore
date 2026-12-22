@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+# Hand-formatted prose and factory files, which app PRs shouldn't touch.
+.claude/
+.github/
+CLAUDE.md
+docs/
+factory/

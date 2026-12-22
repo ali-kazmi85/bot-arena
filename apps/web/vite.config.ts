@@ -1,0 +1,19 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { portFromEnv } from '../../scripts/port.ts';
+
+const server = {
+  host: '127.0.0.1',
+  port: portFromEnv('WEB_PORT', 5173),
+  strictPort: true,
+  proxy: { '/api': `http://127.0.0.1:${portFromEnv('API_PORT', 8787)}` },
+};
+
+export default defineConfig({
+  plugins: [react()],
+  // Vite's cache and its one-process-per-project lock. One folder per port lets servers and
+  // end-to-end runs on different ports share a checkout.
+  cacheDir: `node_modules/.vite/${server.port}`,
+  server,
+  preview: server,
+});

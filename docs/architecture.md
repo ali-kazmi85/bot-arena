@@ -19,8 +19,27 @@ Dependencies point one way: `contracts` ← `engine` and `script` ← `match-cli
 
 T01 and T24 keep this section accurate. Every port is configurable, so several runs can share a machine.
 
-- Web only: enough for the editors, practice mode and viewers.
-- Ranked play also needs the API, a local Postgres and the fake identity provider.
+You need Node 24 (`.nvmrc`) and the pnpm version in `package.json`.
+
+```
+pnpm install --frozen-lockfile
+pnpm --filter @bot-arena/web exec playwright install chromium firefox webkit   # once, for the end-to-end tests
+pnpm dev                                    # web app and API, restarting on changes
+pnpm check                                  # lint, formatting, types and unit tests
+pnpm format                                 # fix formatting
+pnpm test:e2e                               # the whole end-to-end suite
+pnpm test:e2e apps/web/e2e/home.spec.ts     # one file
+```
+
+| Variable | Used for | `pnpm dev` | `pnpm test:e2e` |
+|---|---|---|---|
+| `WEB_PORT` | Web app. It passes `/api` on to the API | 5173 | 4173 |
+| `API_PORT` | API | 8787 | 4174 |
+
+To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
+
+- Web only (`pnpm --filter @bot-arena/web dev`): enough for the editors, practice mode and viewers.
+- Ranked play also needs the API, a local Postgres and the fake identity provider. The last two don't exist yet.
 
 ## Decisions
 
