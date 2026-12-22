@@ -1,0 +1,9 @@
+{
+  "name": "@bot-arena/match-cli",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc"
+  }
+}
