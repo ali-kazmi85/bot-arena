@@ -121,65 +121,104 @@ describe('parts that must agree', () => {
   const [first] = board.entries;
   if (!series || !first) throw new Error('An example is missing.');
 
-  const versionWith = (change: object) => ({ ...version, ranking: { ...ranking, ...change } });
+  const versionWith = (change: object) => ({ ...version, ranking: change });
+  const rankedWith = (change: object) => versionWith({ ...ranking, ...change });
+  const [, ...others] = ranking.series;
+  const { matches } = series;
   const boardWith = (change: object) => ({ ...board, ...change });
   const firstWith = (change: object) =>
     boardWith({ entries: [{ ...first, ...change }, ...board.entries.slice(1)] });
 
-  it.each<[string, EndpointName, unknown]>([
-    ['other points', 'getVersion', versionWith({ series: [{ ...series, points: 7 }] })],
+  // Each case breaks one thing, so it gives exactly one issue, at this path.
+  it.each<[string, EndpointName, string, unknown]>([
     [
-      '9 matches',
+      'other points',
       'getVersion',
-      versionWith({ series: [{ ...series, matches: series.matches.slice(1) }] }),
+      'ranking.series.0.points',
+      rankedWith({ series: [{ ...series, points: 7 }, ...others] }),
     ],
     [
-      '11 matches',
+      '9 matches in a series',
       'getVersion',
+      'ranking.series.0.matches',
       versionWith({
-        series: [{ ...series, matches: [...series.matches, ...series.matches.slice(1, 2)] }],
+        status: 'failed',
+        series: [{ ...series, matches: matches.slice(1), points: 5.5 }],
       }),
     ],
-    ['another number of wins', 'getVersion', versionWith({ matchesWon: 27 })],
-    ['another number of matches', 'getVersion', versionWith({ matchesPlayed: 40 })],
     [
-      'no series once ranked',
+      '11 matches in a series',
       'getVersion',
-      versionWith({ series: [], matchesPlayed: 0, matchesWon: 0 }),
+      'ranking.series.0.matches',
+      versionWith({
+        status: 'failed',
+        series: [{ ...series, matches: [...matches, ...matches.slice(0, 1)], points: 7.5 }],
+      }),
+    ],
+    ['another number of wins', 'getVersion', 'ranking.matchesWon', rankedWith({ matchesWon: 27 })],
+    [
+      'another number of matches',
+      'getVersion',
+      'ranking.matchesPlayed',
+      rankedWith({ matchesPlayed: 40 }),
     ],
     [
       '6 series',
       'getVersion',
-      versionWith({ series: [...ranking.series, series], matchesPlayed: 60, matchesWon: 34 }),
+      'ranking.series',
+      versionWith({ status: 'failed', series: [...ranking.series, series] }),
     ],
     [
       'matches for part of a series',
       'getVersion',
-      versionWith({ status: 'ranking', matchesTotal: 45, series: [] }),
+      'ranking.matchesTotal',
+      versionWith({ status: 'ranking', matchesPlayed: 0, matchesTotal: 45, series: [] }),
     ],
-    ['a rank out of order', 'getLeaderboard', firstWith({ rank: 2 })],
-    ['another page', 'getLeaderboard', boardWith({ page: 2, total: 20 })],
-    ['a missing entry', 'getLeaderboard', boardWith({ entries: board.entries.slice(0, 9) })],
-    ['more entries than its size', 'getLeaderboard', boardWith({ pageSize: 9 })],
-    ['a page size of 51', 'getLeaderboard', boardWith({ pageSize: 51 })],
+    ['a rank out of order', 'getLeaderboard', 'entries.0.rank', firstWith({ rank: 2 })],
+    ["another page's ranks", 'getLeaderboard', 'entries.0.rank', boardWith({ page: 2, total: 20 })],
+    [
+      'a missing entry',
+      'getLeaderboard',
+      'entries',
+      boardWith({ entries: board.entries.slice(0, 9) }),
+    ],
+    ['more entries than its size', 'getLeaderboard', 'entries', boardWith({ pageSize: 9 })],
+    ['a page size of 51', 'getLeaderboard', 'pageSize', boardWith({ pageSize: 51, total: 10 })],
     [
       'a win rate before any series',
       'getLeaderboard',
+      'entries.0.seriesPlayed',
       firstWith({ seriesPlayed: 0, latestMatchId: null }),
     ],
     [
       'a latest match before any series',
       'getLeaderboard',
+      'entries.0.seriesPlayed',
       firstWith({ seriesPlayed: 0, winRate: null }),
     ],
-    ['no win rate after a series', 'getLeaderboard', firstWith({ winRate: null })],
-    ['no latest match after a series', 'getLeaderboard', firstWith({ latestMatchId: null })],
-    ['a win rate of 101', 'getLeaderboard', firstWith({ winRate: 101 })],
-    ['a rating with a fraction', 'getLeaderboard', firstWith({ rating: 1341.5 })],
-  ])('refuses %s', (_, name, body) => {
+    [
+      'no win rate after a series',
+      'getLeaderboard',
+      'entries.0.seriesPlayed',
+      firstWith({ winRate: null }),
+    ],
+    [
+      'no latest match after a series',
+      'getLeaderboard',
+      'entries.0.seriesPlayed',
+      firstWith({ latestMatchId: null }),
+    ],
+    ['a win rate of 101', 'getLeaderboard', 'entries.0.winRate', firstWith({ winRate: 101 })],
+    ['a rating with a fraction', 'getLeaderboard', 'entries.0.rating', firstWith({ rating: 1.5 })],
+  ])('refuses %s', (_, name, path, body) => {
     const schema: Endpoint['response']['body'] = endpoints[name].response.body;
-    expect(schema.safeParse(apiExamples[name].success.at(0)).success).toBe(true);
-    expect(schema.safeParse(body).success).toBe(false);
+    const issues = schema.safeParse(body).error?.issues ?? [];
+    expect(issues.map((issue) => issue.path.join('.'))).toEqual([path]);
+  });
+
+  it('refuses a ranked version without series', () => {
+    const body = rankedWith({ series: [], matchesPlayed: 0, matchesWon: 0 });
+    expect(endpoints.getVersion.response.body.safeParse(body).success).toBe(false);
   });
 
   it('takes every rating change to one decimal, up to the K-factor', () => {

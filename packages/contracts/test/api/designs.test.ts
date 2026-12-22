@@ -111,6 +111,9 @@ it('has everything in 07-leaderboard', () => {
     [9, 'nightshift (you)', 1220, 5, '56%', 'Watch latest'],
     [10, 'kilovolt', 1211, 15, '52%', 'Watch latest'],
   ]);
+  for (const { latestMatchId } of page.entries) {
+    expect(endpoints.getMatch.params.safeParse({ id: latestMatchId }).success).toBe(true);
+  }
   expect(`Places ${page.entries[0]?.rank} to ${page.entries.at(-1)?.rank}`).toBe('Places 1 to 10');
   // "Previous" is off on the first page. "Next" is on until the last place is shown.
   expect([page.page > 1, (page.entries.at(-1)?.rank ?? 0) < page.total]).toEqual([false, true]);
