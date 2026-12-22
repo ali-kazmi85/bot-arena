@@ -94,6 +94,7 @@ These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the ow
 
 Each is reversible. Change one by editing this list.
 
+- **Workshop links.** `/workshop?bot=hunter&editor=blocks` opens a built-in bot. `bot` is `charger`, `sentry` or `hunter`, and `editor` is `blocks` or `text`. Any other bot leads back to the home page, and any other editor type offers both.
 - **Watching other players.** The first bot is the yellow triangle and the second is the pink block, labelled by name instead of "You". No script panel or sensor effects appear, except for built-in bots.
 - **Replays page.** Lists the last practice match and, when signed in, the player's ranked matches. Signed-out visitors also see how to start a match.
 - **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. Ratings update one series at a time, in that order, which matches the figures in `06-ranked-result.png`.
