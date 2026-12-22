@@ -87,7 +87,11 @@ importers:
 
   packages/match-cli: {}
 
-  packages/script: {}
+  packages/script:
+    dependencies:
+      '@bot-arena/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
 packages:
 
