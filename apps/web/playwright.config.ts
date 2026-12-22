@@ -23,8 +23,11 @@ export default defineConfig({
     { name: 'chromium', testIgnore: harness, use: devices['Desktop Chrome'] },
     { name: 'firefox', testIgnore: harness, use: devices['Desktop Firefox'] },
     { name: 'webkit', testIgnore: harness, use: devices['Desktop Safari'] },
-    // Tests of this setup itself. They need no browser of their own.
-    { name: 'harness', testMatch: harness, timeout: 120_000 },
+    // Tests of this setup itself, which start other runs. Those runs leave these tests out, or
+    // a mistake here could start runs without end.
+    ...(process.env['E2E_NESTED']
+      ? []
+      : [{ name: 'harness', testMatch: harness, timeout: 120_000 }]),
   ],
   webServer: [
     { name: 'api', command: 'node ../api/src/server.ts', port: API_PORT, env },
