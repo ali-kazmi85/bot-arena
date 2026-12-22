@@ -16,6 +16,12 @@ export const STEPS: Record<Facing, Cell> = {
   west: { x: -1, y: 0 },
 };
 
+/** The direction a bot faces after turning left or right. */
+export const TURNS: Record<'left' | 'right', Record<Facing, Facing>> = {
+  left: { north: 'west', west: 'south', south: 'east', east: 'north' },
+  right: { north: 'east', east: 'south', south: 'west', west: 'north' },
+};
+
 export const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y;
 
 /** The cell `distance` cells in front of a bot. It can be outside the grid. */

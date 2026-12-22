@@ -126,6 +126,16 @@ No step checks the line of fire. The grid has an even number of rows and columns
 | `ba1d3330` | index 48 of 128 | Pickups at (5, 4) and (6, 7) |
 | `83d2f293` | index 7 of 126 | Pickups at (7, 0) and (4, 11) |
 
+## Canonical event log
+
+How a log is written out byte for byte. Stored matches keep the SHA-256 of these bytes (ADR-006), so ADR-004 applies to the format too. The code is `serializeLog` in `packages/engine/src/serialize.ts`, and it's the only way to write a log for storing, hashing or comparing.
+
+- JSON with no spaces, line breaks or trailing newline.
+- Each object's keys are in alphabetical order, whatever order they were added in. Arrays keep their order.
+- Logs hold only whole numbers, `null` and short ASCII strings, so the UTF-8 bytes are the text itself. For such data this is the same as [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785).
+
+`playMatch` in `packages/engine` takes `{ map, seed, scripts: { A, B } }` and returns `{ log, traces: { A, B } }`. It checks its input against the contracts and throws if something doesn't fit. `ENGINE_VERSION` is `1.0.0`. The pinned matches in `packages/engine/test/pinned` fail if any output changes.
+
 ## Defaults for screens and states the PRD and designs leave open
 
 Each is reversible. Change one by editing this list.
