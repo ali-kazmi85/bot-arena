@@ -1,13 +1,13 @@
 import { Buffer } from 'node:buffer';
 import { performance } from 'node:perf_hooks';
 import { measureProgram, programSchema } from '@bot-arena/contracts';
-import type { Statement } from '@bot-arena/contracts';
 import { describe, expect, it } from 'vitest';
 import { parseScript } from '../src/index.ts';
 import type { ParseResult, Point } from '../src/index.ts';
 import {
   designScript,
   layOut,
+  nodesOf,
   offsetOf,
   pick,
   randomFrom,
@@ -53,19 +53,9 @@ describe('scripts generated from ASTs', () => {
         const range = positions.get(id);
         return range && words(textAt(script, range));
       };
-      const visit = (statements: Statement[]) => {
-        for (const statement of statements) {
-          expect(at(statement.id), script).toEqual(wordsOf([statement]));
-          if (statement.type === 'loop') visit(statement.body);
-          if (statement.type !== 'if') continue;
-          for (const { condition, body } of statement.branches) {
-            expect(at(condition.id)).toEqual([condition.sensor, 'is', condition.value]);
-            visit(body);
-          }
-          visit(statement.else ?? []);
-        }
-      };
-      visit(program.body);
+      for (const { id, words: own } of nodesOf(program.body)) {
+        expect(at(id), script).toEqual(own);
+      }
     }
   });
 

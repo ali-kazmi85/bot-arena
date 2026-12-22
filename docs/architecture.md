@@ -101,4 +101,5 @@ Each is reversible. Change one by editing this list.
 - **Daily limit.** Ten accepted submissions per UTC day. A second submission is refused while one is still being ranked.
 - **Display names.** 3 to 20 letters, digits, underscores or hyphens, unique without regard to case.
 - **Text scripts.** 10 KB is 10,240 bytes of UTF-8. Lines and columns count from 1, and a column is one UTF-16 code unit, as in CodeMirror. Something missing is reported just after the last word before it. The first 20 errors are listed.
+- **Blocks as text.** Laid out like the PRD's Hunter script, with two spaces for each level. A very large block script can need more than 10 KB. It still runs, and its text and line numbers are still shown in full, but it can't be copied to a text script. The player is told its size and the limit.
 - **Text into blocks.** Players can't convert text to blocks. Built-in bots can still open as blocks, because the app ships them as ASTs.
