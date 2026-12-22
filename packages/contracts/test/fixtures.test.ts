@@ -6,6 +6,7 @@ import {
   eventLogSchema,
   idleReasonSchema,
   matchEventSchema,
+  MAX_EVENTS,
   moveFailureSchema,
   radarResultSchema,
   scanResultSchema,
@@ -63,6 +64,11 @@ describe('the fixtures cover', () => {
   });
 });
 
+it('has a turn with as many events as a turn can have', () => {
+  const counts = matches.flatMap(([, { log }]) => log.turns.map((turn) => turn.events.length));
+  expect(Math.max(...counts)).toBe(MAX_EVENTS);
+});
+
 describe("the PRD's event log example", () => {
   const example = JSON.parse(prdExample('Event log')) as EventLog;
 
@@ -110,6 +116,14 @@ describe('the rules check rejects', () => {
     ['a turn after the end', 'full-match', (m) => m.log.turns.push(turn(m, 47))],
     ['another script', 'full-match', (m) => (m.scripts.A = m.scripts.B)],
     ['a wrong sensor result', 'full-match', (m) => m.traces.B.turns[0]?.steps.pop()],
+    [
+      'a scan that stops in the wrong cell',
+      'full-match',
+      (m) => {
+        const step = m.traces.B.turns[0]?.steps.find((s) => 'x' in s);
+        if (step && 'x' in step) step.x = 5;
+      },
+    ],
     [
       'a trace turn after the end',
       'full-match',

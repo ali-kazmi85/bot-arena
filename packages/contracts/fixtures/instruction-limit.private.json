@@ -291,8 +291,8 @@
             { "node": 1 },
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "energy" },
-            { "node": 5, "sensor": "scan", "result": "energy" },
+            { "node": 3, "sensor": "scan", "result": "energy", "x": 8, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "energy", "x": 8, "y": 5 },
             { "node": 8, "sensor": "radar", "result": "ahead" },
             { "node": 10, "sensor": "radar", "result": "ahead" },
             { "node": 12, "sensor": "radar", "result": "ahead" },
@@ -304,8 +304,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
             { "node": 8, "sensor": "radar", "result": "ahead" },
             { "node": 10, "sensor": "radar", "result": "ahead" },
             { "node": 12, "sensor": "radar", "result": "ahead" },
@@ -317,8 +317,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
             { "node": 8, "sensor": "radar", "result": "ahead" },
             { "node": 10, "sensor": "radar", "result": "ahead" },
             { "node": 12, "sensor": "radar", "result": "ahead" },
@@ -330,8 +330,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 5 },
             { "node": 8, "sensor": "radar", "result": "ahead" },
             { "node": 10, "sensor": "radar", "result": "ahead" },
             { "node": 12, "sensor": "radar", "result": "ahead" },
@@ -343,8 +343,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "wall" },
-            { "node": 5, "sensor": "scan", "result": "wall" },
+            { "node": 3, "sensor": "scan", "result": "wall", "x": 5, "y": 5 },
+            { "node": 5, "sensor": "scan", "result": "wall", "x": 5, "y": 5 },
             { "node": 6 }
           ]
         },
@@ -354,8 +354,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 0 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 0 },
             { "node": 8, "sensor": "radar", "result": "behind" },
             { "node": 10, "sensor": "radar", "result": "behind" },
             { "node": 12, "sensor": "radar", "result": "behind" },
@@ -367,8 +367,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 10, "y": 4 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 10, "y": 4 },
             { "node": 8, "sensor": "radar", "result": "right" },
             { "node": 10, "sensor": "radar", "result": "right" },
             { "node": 11 }
@@ -379,8 +379,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
             { "node": 8, "sensor": "radar", "result": "ahead" },
             { "node": 10, "sensor": "radar", "result": "ahead" },
             { "node": 12, "sensor": "radar", "result": "ahead" },
@@ -392,8 +392,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
             { "node": 8, "sensor": "radar", "result": "ahead" },
             { "node": 10, "sensor": "radar", "result": "ahead" },
             { "node": 12, "sensor": "radar", "result": "ahead" },
@@ -405,8 +405,8 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "empty" },
-            { "node": 5, "sensor": "scan", "result": "empty" },
+            { "node": 3, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
+            { "node": 5, "sensor": "scan", "result": "empty", "x": 5, "y": 7 },
             { "node": 8, "sensor": "radar", "result": "right" },
             { "node": 10, "sensor": "radar", "result": "right" },
             { "node": 11 }
@@ -417,7 +417,7 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "enemy" },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 4, "y": 6 },
             { "node": 4 }
           ]
         },
@@ -426,7 +426,7 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "enemy" },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 4, "y": 6 },
             { "node": 4 }
           ]
         },
@@ -435,7 +435,7 @@
           "steps": [
             { "node": 1 },
             { "node": 2 },
-            { "node": 3, "sensor": "scan", "result": "enemy" },
+            { "node": 3, "sensor": "scan", "result": "enemy", "x": 4, "y": 6 },
             { "node": 4 }
           ]
         }

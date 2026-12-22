@@ -182,9 +182,12 @@ describe('a trace', () => {
   it.each([
     { node: 0 },
     { node: 501 },
-    { node: 1, sensor: 'scan', result: 'left' },
+    { node: 1, sensor: 'scan', result: 'left', x: 1, y: 1 },
+    { node: 1, sensor: 'scan', result: 'empty' },
+    { node: 1, sensor: 'scan', result: 'wall', x: 12, y: 1 },
+    { node: 1, sensor: 'radar', result: 'left', x: 1, y: 1 },
     { node: 1, sensor: 'radar', result: 'wall' },
-    { node: 1, sensor: 'scan' },
+    { node: 1, sensor: 'scan', x: 1, y: 1 },
     { node: 1, result: 'wall' },
   ])('is rejected with the step %j', (step) => {
     expect(parse([step])).toBe(false);
@@ -193,5 +196,61 @@ describe('a trace', () => {
   it('is rejected with turns out of order', () => {
     const turns = [2, 1].map((turn) => ({ turn, steps: [] }));
     expect(traceSchema.safeParse({ traceVersion: 1, bot: 'A', turns }).success).toBe(false);
+  });
+});
+
+// A list without a limit reports a problem per item, and enough of those overflow the stack.
+describe('a list of 200,000 items is rejected with a short error', () => {
+  const [first] = log.turns;
+  const [cell] = arena1.walls;
+  const withFirst = (changes: object) => ({ ...log, turns: [{ ...first, ...changes }] });
+  const cases: [string, z.ZodType, unknown, (list: unknown[]) => unknown][] = [
+    ['walls', mapSchema, cell, (walls) => ({ ...arena1, walls })],
+    ['log turns', eventLogSchema, first, (turns) => ({ ...log, turns })],
+    ['events', eventLogSchema, first?.events[0], (events) => withFirst({ events })],
+    [
+      'pickups',
+      eventLogSchema,
+      cell,
+      (pickups) => withFirst({ state: { ...first?.state, pickups } }),
+    ],
+    [
+      'starting pickups',
+      eventLogSchema,
+      cell,
+      (pickups) => ({ ...log, initialState: { ...log.initialState, pickups } }),
+    ],
+    [
+      'bots',
+      eventLogSchema,
+      log.initialState.bots[0],
+      (bots) => ({ ...log, initialState: { ...log.initialState, bots } }),
+    ],
+    ['trace turns', traceSchema, traces.B.turns[0], (turns) => ({ ...traces.B, turns })],
+    [
+      'trace steps',
+      traceSchema,
+      { node: 1 },
+      (steps) => ({ ...traces.B, turns: [{ turn: 1, steps }] }),
+    ],
+    ['statements', programSchema, { id: 1, type: 'move' }, (body) => ({ astVersion: 1, body })],
+    [
+      'branches',
+      programSchema,
+      { condition: { id: 2, sensor: 'scan', value: 'wall' }, body: [] },
+      (branches) => ({ astVersion: 1, body: [{ id: 1, type: 'if', branches, else: null }] }),
+    ],
+  ];
+
+  it.each(cases)('%s', (_, schema, item, wrap) => {
+    for (const content of [item, null]) {
+      const input = wrap(Array.from({ length: 200_000 }, () => content));
+      let issues: unknown[] = [];
+      expect(() => {
+        issues = schema.safeParse(input).error?.issues ?? [];
+      }).not.toThrow();
+      expect(issues.length).toBeGreaterThan(0);
+      expect(issues.length).toBeLessThan(5);
+    }
   });
 });

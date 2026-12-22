@@ -56,10 +56,14 @@ function view(bot: Bot): Cell[] {
 
 const sees = (bot: Bot, target: Cell) => view(bot).some((cell) => same(cell, target));
 
+/** What a scan returns, and the cell where it stopped. */
 function scan(bot: Bot, enemy: Bot, pickups: Cell[]) {
-  if (sees(bot, enemy)) return 'enemy';
-  if (isWall(next(bot, bot.facing))) return 'wall';
-  return pickups.some((pickup) => sees(bot, pickup)) ? 'energy' : 'empty';
+  const cells = view(bot);
+  if (sees(bot, enemy)) return { result: 'enemy' as const, ...cellOf(enemy) };
+  if (isWall(next(bot, bot.facing))) return { result: 'wall' as const, ...cellOf(bot) };
+  const nearest = cells.find((cell) => pickups.some((pickup) => same(pickup, cell)));
+  if (nearest) return { result: 'energy' as const, ...nearest };
+  return { result: 'empty' as const, ...(cells.at(-1) ?? cellOf(bot)) };
 }
 
 function radar(bot: Bot, enemy: Bot) {
@@ -140,7 +144,7 @@ export function checkMatch({ log, scripts, traces }: MatchFixture) {
       const me = state.bots[index];
       const enemy = state.bots[index === 0 ? 1 : 0];
       return sensor === 'scan'
-        ? { node: id, sensor, result: scan(me, enemy, state.pickups) }
+        ? { node: id, sensor, ...scan(me, enemy, state.pickups) }
         : { node: id, sensor, result: radar(me, enemy) };
     });
   const running = both((id, index) => start(scripts[id], index));

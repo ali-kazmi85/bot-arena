@@ -8,6 +8,8 @@ import { mapIdSchema } from './map.ts';
 export const MAX_HEALTH = 3;
 export const MAX_TURNS = 200;
 export const PICKUPS_PER_MATCH = 4;
+/** Each bot's action logs at most 2 events (`shot` and `hit`, or `move` and `pickup`), then `match-end`. */
+export const MAX_EVENTS = 5;
 
 export const engineVersionSchema = z.string().regex(/^(0|[1-9]\d{0,3})(\.(0|[1-9]\d{0,3})){2}$/);
 export const seedSchema = z.string().regex(/^[0-9a-f]{6}$/);
@@ -92,6 +94,7 @@ export const matchTurnSchema = z.strictObject({
   events: z
     .array(matchEventSchema)
     .min(1)
+    .max(MAX_EVENTS)
     .superRefine((events, context) => {
       for (const [index, event] of events.entries()) {
         const previous = events[index - 1];
