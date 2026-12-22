@@ -64,6 +64,12 @@ describe('forbidden imports', () => {
     "import '/etc/x.js';",
     "import 'https://example.com/x.js';",
     "import 'vitest';",
+    "export * from '@bot-arena/contracts/../script/src/index.ts';",
+    "import '@bot-arena/contracts/../../script';",
+    "import '@bot-arena/contracts/%2e%2e/script';",
+    "import './%2e%2e/%2e%2e/script/src/index.ts';",
+    String.raw`import './..\\..\\script/src/index.ts';`,
+    String.raw`import './.\t./.\t./script/src/index.ts';`,
     "export * from '@bot-arena/script';",
     "export { x } from '@bot-arena/script';",
     "import type { x } from '@bot-arena/script';\nexport type y = x;",
@@ -76,13 +82,43 @@ describe('forbidden imports', () => {
   });
 });
 
+describe('the machine the engine runs on', () => {
+  it.each([
+    'export const here = import.meta.url;',
+    'export const here = import.meta.dirname;',
+    'export const { filename } = import.meta;',
+  ])('%s', async (code) => {
+    expect(await brokenRules(code)).toContain('no-restricted-syntax');
+  });
+});
+
+describe('declarations that would hide a forbidden global', () => {
+  it.each([
+    'declare const Date: any;\nexport const n = Date.now();',
+    'declare let fetch: any, other: any;\nexport const n = [fetch, other];',
+    'declare function setTimeout(run: () => void): void;\nsetTimeout(() => {});',
+    'declare class WebSocket {}\nexport const socket = new WebSocket();',
+    'declare enum Host {}\nexport const host = Host;',
+    'declare namespace performance {\n  function now(): number;\n}\nexport const n = performance.now();',
+    'declare global {\n  var fetch: () => void;\n}\nexport {};',
+  ])('%s', async (code) => {
+    expect(await brokenRules(code)).toContain('no-restricted-syntax');
+  });
+});
+
 it('allows contracts, its own files and integer Math', async () => {
   const code = `import '@bot-arena/contracts';
 import '@bot-arena/contracts/fixtures';
+import '@bot-arena/contracts/fixtures/full-match.v1.json';
 import './turn.ts';
 import '../src/turn.ts';
 export * from './turn.ts';
 export const n = Math.max(1, 2);
+export function twice(value: number): number;
+export function twice(value: string): string;
+export function twice(value: number | string) {
+  return typeof value === 'number' ? value * 2 : value + value;
+}
 `;
   expect(await brokenRules(code)).toEqual(new Set());
 });

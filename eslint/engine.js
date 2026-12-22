@@ -4,12 +4,14 @@ import { dirname, resolve, sep } from 'node:path';
 import globals from 'globals';
 
 const ENGINE = resolve(import.meta.dirname, '../packages/engine');
-const CONTRACTS = /^@bot-arena\/contracts(\/|$)/;
+// Plain path segments only: dots, escapes and backslashes could lead out of the folder.
+const CONTRACTS = /^@bot-arena\/contracts(\/[\w-][\w.-]*)*$/;
+const RELATIVE = /^\.\.?(\/[\w.-]+)+$/;
 const TEST_FILE = /\.test\.ts$/;
 
 /** @param {string} source @param {string} filename */
 function mayImport(source, filename) {
-  if (/^\.\.?(\/|$)/.test(source)) {
+  if (RELATIVE.test(source)) {
     const target = resolve(dirname(filename), source);
     return target.startsWith(ENGINE + sep) && !target.includes(`${sep}node_modules${sep}`);
   }
@@ -87,6 +89,15 @@ export const engineConfig = {
       {
         selector: 'VariableDeclarator[init.name="Math"]',
         message: 'Use Math only as Math.<function>, so that Math.random can be found.',
+      },
+      {
+        selector: 'MetaProperty[meta.name="import"]',
+        message: "import.meta exposes the machine's file paths.",
+      },
+      {
+        selector:
+          ':matches(VariableDeclaration, TSDeclareFunction, ClassDeclaration, TSEnumDeclaration, TSModuleDeclaration)[declare=true]',
+        message: 'A declaration without code can hide the use of a forbidden global.',
       },
     ],
   },
