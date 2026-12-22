@@ -403,7 +403,7 @@ Delivers the complete player journey.
 
 ### Open questions
 
-- [ ] Which sign-in method should ranked play use?
-- [ ] Where will the site and database be hosted?
-- [ ] Will ranked play be public or limited to an internal group at launch?
-- [ ] Should scripts be able to read the bot’s own health? This would allow retreat strategies, but adds a third sensor.
+- [x] Which sign-in method should ranked play use? **Google.**
+- [x] Where will the site and database be hosted? **Vercel, with Neon Postgres.**
+- [x] Will ranked play be public or limited to an internal group at launch? **Public.**
+- [x] Should scripts be able to read the bot’s own health? This would allow retreat strategies, but adds a third sensor. **No. Revisit after the balance tournament.**
