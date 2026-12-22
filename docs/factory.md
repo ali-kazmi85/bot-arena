@@ -22,7 +22,7 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 
 - **Must-fix findings** hold up a PR: a broken acceptance criterion, a realistic failure, a security problem or a rule violation. A rare edge case outside the criteria becomes a `factory:triage` issue instead, whether QA or the reviewer finds it.
 - **A normal fix** gets a delta QA (15 minutes and 20 repeats of any one check by default) and a review, then a full QA. A delta QA lists what it didn't reach, and the full QA picks that up.
-- **A small fix to test tooling only** (at most 100 changed lines, no failed criterion) gets the affected tests and a quick review of its diff, with no further QA.
+- **A small fix to test tooling only** (at most 100 changed lines, no failed criterion) gets the affected tests and a quick review of its diff, with no QA of its own. If an earlier normal fix still needs its full QA, that runs before the PR ships.
 - **Exception:** in the engine, script privacy and contracts, a rare edge case is still a must-fix, and every fix gets the full round with no delta limit.
 
 CI runs the full suite before every merge. The exact rules are in step 3 of `/next-task`, `reviewer.md` and `qa.md`.
