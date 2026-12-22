@@ -108,23 +108,57 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     });
   });
 
+  const later: Migration = [3, 'create table later ()'];
+  const pending: Migration = [4, 'create table pending ()'];
+
   it.each([
-    ['dated before one that was applied', migrations(first, second, third)],
-    ['edited after it was applied', migrations([1, 'create table bots (id int)'], third)],
-  ])('fails on a migration that was %s', async (_problem, folder) => {
+    ['dated before one that was applied', migrations(first, second, later, pending)],
+    ['edited after it was applied', migrations([1, 'create table bots ()'], later, pending)],
+    ['a copy of an applied one, dated before it', migrations(first, [2, later[1]], later, pending)],
+  ])('changes nothing if a migration is %s', async (_problem, folder) => {
     await withDatabase(async (url) => {
-      await applyMigrations(url, {
-        folder: migrations(first, [
-          3,
-          third[1].replace('wins =', 'name =').replace('wins + 1', "'x'"),
-        ]),
-      });
+      await applyMigrations(url, { folder: migrations(first, later) });
 
       const { message } = await failure(url, { folder });
 
-      expect(message).toMatch(/^Database migration failed: \d migration\(s\) were not applied\./);
+      expect(message).toMatch(/^Database migration failed: 1 migration\(s\) would be skipped/);
+      expect(await rows(url, "select to_regclass('pending')")).toEqual([null]);
+      expect(
+        await rows(url, 'select created_at::int from drizzle.__drizzle_migrations order by id'),
+      ).toEqual([1, 3]);
     });
   });
+
+  it('applies all of a folder or none of it, whatever ran before', async () => {
+    const subsets = Array.from({ length: 8 }, (_, bits) =>
+      [1, 2, 3].filter((date) => bits & (1 << (date - 1))),
+    );
+    const folderOf = (dates: number[]) =>
+      migrations(...dates.map((date): Migration => [date, `create table t${date} ()`]));
+    const tables = "select tablename::text from pg_tables where schemaname = 'public' order by 1";
+    const named = (dates: number[]) => dates.map((date) => `t${date}`);
+
+    await withDatabase(async (url) => {
+      for (const before of subsets) {
+        for (const dates of subsets) {
+          await rows(url, 'drop schema if exists drizzle cascade');
+          await rows(url, 'drop schema public cascade');
+          await rows(url, 'create schema public');
+          await applyMigrations(url, { folder: folderOf(before) });
+
+          const newest = Math.max(0, ...before);
+          const skipped = dates.some((date) => date < newest && !before.includes(date));
+          const run = applyMigrations(url, { folder: folderOf(dates) });
+          if (skipped) await expect(run).rejects.toThrow('would be skipped');
+          else await run;
+
+          const expected = skipped ? before : [...new Set([...before, ...dates])].sort();
+          const label = `[${before.join()}] then [${dates.join()}]`;
+          expect(await rows(url, tables), label).toEqual(named(expected));
+        }
+      }
+    });
+  }, 60_000);
 
   it('gives up if another run holds the database for too long', async () => {
     await withDatabase(async (url) => {

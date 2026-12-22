@@ -65,19 +65,33 @@ async function run(
   // Held until the connection closes, however this process ends.
   await client.query('select pg_advisory_lock($1)', [LOCK]);
   await setLockTimeout(waitForTables);
+  await refuseSkipped(client, folder);
   await migrate(drizzle(client), { migrationsFolder: folder });
+}
 
-  // Drizzle silently skips a migration that is dated before the last one it applied.
-  const { rows } = await client.query<{ hash: string }>(
-    'select hash from drizzle.__drizzle_migrations',
+/**
+ * Throws if Drizzle would skip a migration. It only looks at dates: anything dated at or before
+ * the newest one applied is taken to be done, even if it's new or was edited since.
+ */
+async function refuseSkipped(client: Client, folder: string): Promise<void> {
+  const table = 'drizzle.__drizzle_migrations';
+  const { rows: found } = await client.query<{ exists: boolean }>(
+    'select to_regclass($1) is not null as exists',
+    [table],
   );
-  const applied = new Set(rows.map(({ hash }) => hash));
-  const missing = readMigrationFiles({ migrationsFolder: folder }).filter(
-    ({ hash }) => !applied.has(hash),
+  if (!found[0]?.exists) return;
+
+  const { rows } = await client.query<{ hash: string; date: string }>(
+    `select hash, created_at as date from ${table}`,
   );
-  if (missing.length > 0) {
+  const applied = new Set(rows.map(({ hash, date }) => `${date} ${hash}`));
+  const newest = Math.max(...rows.map(({ date }) => Number(date)));
+  const skipped = readMigrationFiles({ migrationsFolder: folder }).filter(
+    ({ hash, folderMillis }) => folderMillis <= newest && !applied.has(`${folderMillis} ${hash}`),
+  );
+  if (skipped.length > 0) {
     throw new Error(
-      `${missing.length} migration(s) were not applied. Either they are dated before one that was, or they were edited afterwards.`,
+      `${skipped.length} migration(s) would be skipped, so none were applied. Either they are dated before one that already ran, or they were edited afterwards.`,
     );
   }
 }
