@@ -20,8 +20,11 @@ interface Result {
   output: string;
 }
 interface Run {
-  /** Signals the run's whole process group, as a terminal or a supervisor does. */
-  signal: (name: NodeJS.Signals) => void;
+  /**
+   * Signals the run's whole process group, as a terminal or a supervisor does. False if the
+   * group has already ended.
+   */
+  signal: (name: NodeJS.Signals) => boolean;
   result: Promise<Result>;
 }
 interface Harness {
@@ -77,7 +80,14 @@ const test = base.extend<{ harness: Harness }>({
         result,
         signal: (name) => {
           if (child.pid === undefined) throw new Error('the run did not start');
-          process.kill(-child.pid, name);
+          try {
+            return process.kill(-child.pid, name);
+          } catch (error) {
+            // macOS answers EPERM for a group whose processes have exited but aren't reaped yet.
+            if (['ESRCH', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? ''))
+              return false;
+            throw error;
+          }
         },
       };
     };
@@ -180,29 +190,42 @@ test('a run stops if its ports are the same or not numbers', async ({ harness })
   expect(invalid.output).toContain('WEB_PORT must be a whole number from 1 to 65535');
 });
 
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  // The API is ready first, while the web app is still being built.
-  for (const [moment, awaited] of [
-    ['while its servers start', ['API_PORT']],
-    ['once its servers are up', ['API_PORT', 'WEB_PORT']],
-  ] as const) {
-    test(`${signal} to a run ${moment} frees its ports`, async ({ harness }) => {
-      const ports = await harness.freePorts();
-      const run = harness.start(['home.spec.ts'], ports);
-      for (const name of awaited) {
-        await expect
-          .poll(() => isTaken(ports[name]), { intervals: [50], timeout: 60_000 })
-          .toBe(true);
-      }
+// The API is ready first, while the web app is still being built.
+const starting = { moment: 'while its servers start', awaited: ['API_PORT'] } as const;
+const up = { moment: 'once its servers are up', awaited: ['API_PORT', 'WEB_PORT'] } as const;
 
-      run.signal(signal);
-      const { code, output } = await run.result;
+for (const { signals, moment, awaited } of [
+  { signals: ['SIGINT'], ...starting },
+  { signals: ['SIGTERM'], ...starting },
+  { signals: ['SIGHUP'], ...starting },
+  { signals: ['SIGINT'], ...up },
+  { signals: ['SIGTERM'], ...up },
+  { signals: ['SIGHUP'], ...up },
+  { signals: Array<'SIGTERM'>(5).fill('SIGTERM'), ...up },
+  { signals: Array<'SIGHUP'>(5).fill('SIGHUP'), ...up },
+  { signals: ['SIGTERM', 'SIGHUP'], ...up },
+  { signals: ['SIGHUP', 'SIGTERM'], ...up },
+] as const) {
+  test(`${signals.join(', ')} to a run ${moment} frees its ports`, async ({ harness }) => {
+    const ports = await harness.freePorts();
+    const run = harness.start(['home.spec.ts'], ports);
+    for (const name of awaited) {
+      await expect
+        .poll(() => isTaken(ports[name]), { intervals: [50], timeout: 60_000 })
+        .toBe(true);
+    }
 
-      expect(code, output).not.toBe(0);
-      // Long enough for a server that was still starting to begin listening.
-      await setTimeout(2_000);
-      expect(await isTaken(ports.WEB_PORT), 'the web server is still running').toBe(false);
-      expect(await isTaken(ports.API_PORT), 'the API is still running').toBe(false);
-    });
-  }
+    for (const [index, signal] of signals.entries()) {
+      // Close enough to arrive before the run has ended, but not merged into one signal.
+      if (index > 0) await setTimeout(1);
+      if (!run.signal(signal)) break;
+    }
+    const { code, output } = await run.result;
+
+    expect(code, output).not.toBe(0);
+    // Long enough for a server that was still starting to begin listening.
+    await setTimeout(2_000);
+    expect(await isTaken(ports.WEB_PORT), 'the web server is still running').toBe(false);
+    expect(await isTaken(ports.API_PORT), 'the API is still running').toBe(false);
+  });
 }

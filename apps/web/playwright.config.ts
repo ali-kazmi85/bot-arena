@@ -13,7 +13,8 @@ const harness = 'harness.spec.ts';
 // with the ports held. Workers load this file too, but the main process owns the servers.
 if (process.env['TEST_WORKER_INDEX'] === undefined) {
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
-    process.once(signal, () => process.kill(process.pid, 'SIGINT'));
+    // Not `once`: that would let a repeated signal end the process before the servers stop.
+    process.on(signal, () => process.kill(process.pid, 'SIGINT'));
   }
 }
 
