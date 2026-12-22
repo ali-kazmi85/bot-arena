@@ -1,0 +1,112 @@
+import type { Locator, Page } from '@playwright/test';
+
+/** Every kind of screen the app can show. */
+export const screens = [
+  '/',
+  '/workshop',
+  '/workshop?bot=hunter&editor=blocks',
+  '/workshop?bot=hunter',
+  '/workshop?bot=nobody&editor=text',
+  '/replays',
+  '/leaderboard',
+  '/no-such-page',
+];
+
+/** Opens a screen and waits for its text to be drawn in its own fonts. */
+export async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+export type Point = readonly [x: number, y: number];
+
+/** The drawn colors at some points of the window, as `rgb(r, g, b)`. */
+export async function colorsAt(page: Page, points: readonly Point[]): Promise<string[]> {
+  const png = (await page.screenshot({ scale: 'css' })).toString('base64');
+  return page.evaluate(
+    async ([data, at]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('This browser has no 2D canvas');
+      context.drawImage(image, 0, 0);
+      return at.map(([x, y]) => {
+        const [r, g, b] = context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+        return `rgb(${r}, ${g}, ${b})`;
+      });
+    },
+    [png, points] as const,
+  );
+}
+
+/** How far apart two `rgb()` colors are, as the largest difference in one channel. */
+export function distance(a: string, b: string): number {
+  const channels = (color: string) => (color.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+  const other = channels(b);
+  return Math.max(...channels(a).map((value, index) => Math.abs(value - (other[index] ?? NaN))));
+}
+
+export async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('Nothing is drawn there');
+  return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+}
+
+/** Pairs of things that are drawn over each other, and things that stick out of the window. */
+export function layoutProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const things: { name: string; node: Node; rect: DOMRect }[] = [];
+    for (const element of document.querySelectorAll('a, button, label, input, svg')) {
+      const name = `<${element.tagName.toLowerCase()}> ${element.textContent}`;
+      things.push({ name, node: element, rect: element.getBoundingClientRect() });
+    }
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const node = texts.currentNode;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const name = `"${node.textContent}"`;
+      for (const rect of range.getClientRects()) things.push({ name, node, rect });
+    }
+    const drawn = things.filter(({ rect }) => rect.width > 0 && rect.height > 0);
+    const width = document.documentElement.clientWidth;
+    const problems = drawn
+      .filter(({ rect }) => rect.left < 0 || rect.right > width || rect.top < 0)
+      .map(({ name }) => `${name} is outside the window`);
+    if (document.documentElement.scrollWidth > width) problems.push('The page scrolls sideways');
+    drawn.forEach((a, index) => {
+      for (const b of drawn.slice(index + 1)) {
+        // Lines of one heading are set tight, and a control contains its own label.
+        if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
+        if (a.node.parentNode === b.node.parentNode && a.node.parentElement?.matches('h1'))
+          continue;
+        const across = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const down = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+        if (across > 1 && down > 1) problems.push(`${a.name} overlaps ${b.name}`);
+      }
+    });
+    return problems;
+  });
+}
+
+/** Text drawn smaller than `limit` CSS pixels, including text scaled down inside a picture. */
+export function textSmallerThan(page: Page, limit: number): Promise<string[]> {
+  return page.evaluate((smallest) => {
+    const found: string[] = [];
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let count = 0;
+    while (texts.nextNode()) {
+      const parent = texts.currentNode.parentElement;
+      if (!parent || !texts.currentNode.textContent?.trim() || !parent.checkVisibility()) continue;
+      count += 1;
+      const scale = parent instanceof SVGGraphicsElement ? (parent.getScreenCTM()?.a ?? 1) : 1;
+      const size = parseFloat(getComputedStyle(parent).fontSize) * scale;
+      if (size < smallest) found.push(`${size}px: ${texts.currentNode.textContent}`);
+    }
+    if (count === 0) found.push('The page has no text');
+    return found;
+  }, limit);
+}
