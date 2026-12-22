@@ -46,6 +46,25 @@ async function open(host: string): Promise<{ server: Server; port: number }> {
   return { server, port: address.port };
 }
 
+const given = new Set<number>();
+
+/**
+ * A port that was free a moment ago and that no other test here has. Once closed, a port can be
+ * handed out again, and two runs on one port delete each other's files.
+ */
+async function unusedPort(): Promise<number> {
+  const { parallelIndex, config } = base.info();
+  for (;;) {
+    const { server, port } = await open('127.0.0.1');
+    await once(server.close(), 'close');
+    // Each worker keeps to its own share of the ports. Linux mostly gives out odd ones, so
+    // the last bit can't decide the share.
+    if ((port >> 1) % config.workers !== parallelIndex || given.has(port)) continue;
+    given.add(port);
+    return port;
+  }
+}
+
 const test = base.extend<{ harness: Harness }>({
   // Playwright requires the first argument to be a destructuring pattern.
   // eslint-disable-next-line no-empty-pattern
@@ -98,12 +117,7 @@ const test = base.extend<{ harness: Harness }>({
         servers.push(server);
         return port;
       },
-      freePorts: async () => {
-        const web = await open('127.0.0.1');
-        const api = await open('127.0.0.1');
-        await Promise.all([web, api].map(({ server }) => once(server.close(), 'close')));
-        return { WEB_PORT: web.port, API_PORT: api.port };
-      },
+      freePorts: async () => ({ WEB_PORT: await unusedPort(), API_PORT: await unusedPort() }),
       start,
       run: (args, env) => start(args, env).result,
     });
