@@ -80,6 +80,8 @@ Each round:
 3. If QA is `PASS` and the reviewer is `APPROVE`: if that QA was `SCOPE: full` (or there's no QA), go to **4. Ship**. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA, passing on the delta's `NOT_REACHED` items; pass → **4. Ship**, fail → route its findings (it counts as a round).
 4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it a second batch may follow and to commit and report once per batch. Start the next round only when both verifiers have reported **and** the builder has reported after the last batch. If the builder is gone, launch a fresh one with the issue, branch and findings.
 
+After 3 rounds without reaching **4. Ship**, go to **Blocked** with the outstanding findings.
+
 ### Light re-check
 A fix qualifies only if **all** of these hold for `git diff --numstat <last round's SHA>..HEAD`:
 - Every changed file is test tooling: tests, test helpers, fixtures, or Playwright or Vitest config.
@@ -92,8 +94,6 @@ The re-check replaces QA and the normal review for that round, and counts as a r
 2. The reviewer gets `SCOPE: quick`, `BASE: <SHA it last reviewed>`, and the previous findings verbatim, including QA's `BUGS`.
 
 `APPROVE` → **4. Ship**. The light fix needs no delta QA and no second full QA. If an earlier fix that didn't qualify has had only a delta QA, first run the full QA that earlier fix still needs, as in item 3 above. `CHANGES_REQUESTED` → route the findings as usual. CI still runs the full suite before merge.
-
-After 3 rounds without both passing, go to **Blocked** with the outstanding findings.
 
 ## 4. Ship
 - If QA listed screenshots worth keeping, have the builder commit them to `docs/screenshots/`.
