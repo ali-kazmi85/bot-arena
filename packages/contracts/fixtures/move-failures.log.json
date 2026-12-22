@@ -1,0 +1,235 @@
+{
+  "logVersion": 1,
+  "engineVersion": "1.0.0",
+  "mapId": "arena-1",
+  "seed": "00c0de",
+  "initialState": {
+    "bots": [
+      { "id": "A", "x": 5, "y": 5, "facing": "south", "health": 3 },
+      { "id": "B", "x": 6, "y": 6, "facing": "north", "health": 3 }
+    ],
+    "pickups": [
+      { "x": 3, "y": 6 },
+      { "x": 8, "y": 5 },
+      { "x": 4, "y": 1 },
+      { "x": 7, "y": 10 }
+    ]
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "events": [
+        { "type": "shot", "bot": "A", "x": 5, "y": 7 },
+        { "type": "turn", "bot": "B", "facing": "west" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 5, "facing": "south", "health": 3 },
+          { "id": "B", "x": 6, "y": 6, "facing": "west", "health": 3 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 2,
+      "events": [
+        { "type": "move-failed", "bot": "A", "reason": "same-cell" },
+        { "type": "move-failed", "bot": "B", "reason": "same-cell" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 5, "facing": "south", "health": 3 },
+          { "id": "B", "x": 6, "y": 6, "facing": "west", "health": 3 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 3,
+      "events": [
+        { "type": "shot", "bot": "B", "x": 1, "y": 6 },
+        { "type": "move", "bot": "A", "x": 5, "y": 6 }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "south", "health": 3 },
+          { "id": "B", "x": 6, "y": 6, "facing": "west", "health": 3 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 4,
+      "events": [
+        { "type": "shot", "bot": "B", "x": 5, "y": 6 },
+        { "type": "hit", "bot": "A", "health": 2 },
+        { "type": "turn", "bot": "A", "facing": "east" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 2 },
+          { "id": "B", "x": 6, "y": 6, "facing": "west", "health": 3 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 5,
+      "events": [
+        { "type": "move-failed", "bot": "A", "reason": "swap" },
+        { "type": "move-failed", "bot": "B", "reason": "swap" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 2 },
+          { "id": "B", "x": 6, "y": 6, "facing": "west", "health": 3 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 6,
+      "events": [
+        { "type": "shot", "bot": "B", "x": 5, "y": 6 },
+        { "type": "hit", "bot": "A", "health": 1 },
+        { "type": "move-failed", "bot": "A", "reason": "occupied" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 1 },
+          { "id": "B", "x": 6, "y": 6, "facing": "west", "health": 3 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 7,
+      "events": [
+        { "type": "shot", "bot": "A", "x": 6, "y": 6 },
+        { "type": "hit", "bot": "B", "health": 2 },
+        { "type": "turn", "bot": "B", "facing": "south" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 1 },
+          { "id": "B", "x": 6, "y": 6, "facing": "south", "health": 2 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 8,
+      "events": [
+        { "type": "turn", "bot": "A", "facing": "south" },
+        { "type": "turn", "bot": "B", "facing": "east" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "south", "health": 1 },
+          { "id": "B", "x": 6, "y": 6, "facing": "east", "health": 2 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 9,
+      "events": [
+        { "type": "turn", "bot": "A", "facing": "east" },
+        { "type": "move-failed", "bot": "B", "reason": "wall" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 1 },
+          { "id": "B", "x": 6, "y": 6, "facing": "east", "health": 2 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 10,
+      "events": [
+        { "type": "shot", "bot": "A", "x": 6, "y": 6 },
+        { "type": "hit", "bot": "B", "health": 1 },
+        { "type": "move-failed", "bot": "B", "reason": "wall" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 1 },
+          { "id": "B", "x": 6, "y": 6, "facing": "east", "health": 1 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    },
+    {
+      "turn": 11,
+      "events": [
+        { "type": "shot", "bot": "A", "x": 6, "y": 6 },
+        { "type": "hit", "bot": "B", "health": 0 },
+        { "type": "match-end", "winner": "A", "reason": "destroyed" }
+      ],
+      "state": {
+        "bots": [
+          { "id": "A", "x": 5, "y": 6, "facing": "east", "health": 1 },
+          { "id": "B", "x": 6, "y": 6, "facing": "east", "health": 0 }
+        ],
+        "pickups": [
+          { "x": 3, "y": 6 },
+          { "x": 8, "y": 5 },
+          { "x": 4, "y": 1 },
+          { "x": 7, "y": 10 }
+        ]
+      }
+    }
+  ],
+  "result": { "winner": "A", "reason": "destroyed", "turns": 11 }
+}
