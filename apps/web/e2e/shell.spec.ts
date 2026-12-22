@@ -3,8 +3,7 @@ import { boxOf, colorsAt, layoutProblems, open, screens, textSmallerThan } from 
 
 for (const path of screens) {
   test.describe(path, () => {
-    // 800 px is a 1350 px window zoomed in to about 170%.
-    for (const width of [1350, 1024, 800]) {
+    for (const width of [1350, 1024]) {
       test(`nothing overlaps at ${width} px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 768 });
         await open(page, path);

@@ -47,11 +47,3 @@
   align-items: center;
   gap: 8px;
 }
-
-/* A zoomed-in browser is this narrow too. */
-@media (width < 960px) {
-  .page {
-    grid-template-columns: minmax(0, 440px);
-    padding-right: 64px;
-  }
-}
