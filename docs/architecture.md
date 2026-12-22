@@ -78,7 +78,7 @@ Block designer and 3D arena work merges after QA and review. The owner signs off
 
 ## Rule clarifications
 
-These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the owner approves them by merging it. `packages/contracts/RULES.md` has the full execution rules, including details these points leave open.
+These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the owner approves them by merging it. `packages/contracts/RULES.md` has the full execution rules, including details these points leave open. T05 does the same for the API, in `packages/contracts/API.md`.
 
 - **Coordinates.** `x` grows east and `y` grows south, both from 0 to 11. A 180° rotation maps `(x, y)` to `(11 - x, 11 - y)`.
 - **Map `arena-1`.** Read from the design (`01-home.png`). Walls: (6,1), (8,2), (9,2), (6,3), (4,4), (1,5), (4,5), (7,6), (10,6), (7,7), (5,8), (2,9), (3,9), (5,10). The layout is symmetric, and every open cell can be reached.
@@ -99,7 +99,7 @@ Each is reversible. Change one by editing this list.
 - **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. Ratings update one series at a time, in that order, which matches the figures in `06-ranked-result.png`.
 - **Win rate.** Matches won divided by matches played. Draws count as played.
 - **Daily limit.** Ten accepted submissions per UTC day. A second submission is refused while one is still being ranked.
-- **Display names.** 3 to 20 letters, digits, underscores or hyphens, unique without regard to case.
+- **Display names.** 3 to 20 letters (A to Z), digits, underscores or hyphens, with at least one letter. Unique without regard to case.
 - **Text scripts.** 10 KB is 10,240 bytes of UTF-8. Lines and columns count from 1, and a column is one UTF-16 code unit, as in CodeMirror. Something missing is reported just after the last word before it. The first 20 errors are listed.
 - **Blocks as text.** Laid out like the PRD's Hunter script, with two spaces for each level. A very large block script can need more than 10 KB. It still runs, and its text and line numbers are still shown in full, but it can't be copied to a text script. The player is told its size and the limit.
 - **Text into blocks.** Players can't convert text to blocks. Built-in bots can still open as blocks, because the app ships them as ASTs.
