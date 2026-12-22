@@ -1,0 +1,84 @@
+# Bot Arena architecture
+
+Decisions already made, and clarifications of rules the PRD leaves open. Builders and reviewers hold changes to this file. To change an accepted decision, add a new ADR in the same PR and say why. If it alters stored data, a contract or a public URL, the owner decides.
+
+## Layout
+
+| Path | Package | What it holds |
+|---|---|---|
+| `packages/contracts` | `@bot-arena/contracts` | Schemas and types for the AST, event log, trace, map and API, plus fixtures. Human approval needed for any change |
+| `packages/engine` | `@bot-arena/engine` | Pure simulation: AST in, event log and traces out |
+| `packages/script` | `@bot-arena/script` | Text parser, formatter, warnings and the built-in bots |
+| `packages/match-cli` | `@bot-arena/match-cli` | Command-line match runner, determinism check, benchmark and tournament |
+| `apps/web` | `@bot-arena/web` | React app: workshop, viewers, ranked screens. Playwright tests live in `apps/web/e2e` |
+| `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard |
+
+Dependencies point one way: `contracts` ← `engine` and `script` ← `match-cli`, `web` and `api`. The engine never imports `script`.
+
+## Running locally
+
+T01 and T24 keep this section accurate. Every port is configurable, so several runs can share a machine.
+
+- Web only: enough for the editors, practice mode and viewers.
+- Ranked play also needs the API, a local Postgres and the fake identity provider.
+
+## Decisions
+
+### ADR-001: TypeScript monorepo. *Accepted*
+pnpm workspaces, Node 24, TypeScript in strict mode. React with Vite for the web app, plain CSS modules with CSS variables for the design tokens. Vitest for unit and integration tests, Playwright for end-to-end tests. Blockly for blocks, CodeMirror 6 for the text editor and three.js, used directly, for the arena. Fonts are self-hosted.
+
+### ADR-002: Contracts are Zod schemas that a person approves. *Accepted*
+Zod schemas in `packages/contracts` are the source for both types and runtime validation. A PR that touches that folder always waits for the owner to merge it. That merge is the human approval the PRD requires. A breaking change also needs a new `astVersion` or `logVersion`.
+
+### ADR-003: The engine is pure and uses integers only. *Accepted*
+No clock, network, storage, `Math.random`, floating-point math or reliance on object key order. The random generator is a named, documented integer algorithm with published test vectors. One canonical JSON serializer produces the log, so "byte-identical" has a precise meaning. A lint rule blocks forbidden globals and imports.
+
+### ADR-004: Released engine versions are frozen. *Accepted*
+From the first production ranked match, any change to engine output needs a new `engineVersion`. The old version's source stays in the repo and is found through a registry keyed by version, so old matches can always be rerun.
+
+### ADR-005: Vercel and Neon. *Accepted by the owner*
+One Vercel project serves the web app and the API as Node functions, with Neon Postgres through Drizzle. Merging to `main` deploys to production. Migrations must be backward compatible with the version already running.
+
+### ADR-006: Matches are stored as inputs plus a hash. *Accepted*
+A match stores its engine version, map, seed, both script versions, result and the SHA-256 of its canonical event log. Logs and traces are recomputed when requested and checked against the hash. A mismatch is an error, never a silently different replay. *Why:* a full log can reach roughly 100 KB, so a 50-match submission could add about 5 MB. *Trade-off:* each view costs one simulation, which has a 50 ms budget.
+
+### ADR-007: Ranking runs in the request's function. *Accepted*
+A submission commits the locked version first. Only then are seeds generated and stored, and the run continues after the response. There is no separate queue. A run is resumable: its opponents, seeds and state are rows in the database, a stale run can be picked up again, and each series updates ratings exactly once in a transaction.
+
+### ADR-008: Public ranked play with Google sign-in. *Accepted by the owner*
+Anyone can sign in with Google and submit. Use a maintained authentication library, not a hand-written OAuth flow. Store Google's subject ID, the display name and the session, and don't store email addresses. Sessions use secure, HTTP-only cookies. Tests use a local fake identity provider that can't be enabled in production.
+
+### ADR-009: Built-in bots are house players. *Accepted by the owner*
+Charger, Sentry and Hunter start on the ladder at 1200, marked as built-in. They're chosen as opponents and their ratings change like any player's. Their scripts are public. Nobody can sign in as them or take their names.
+
+### ADR-010: Two sensors only. *Accepted by the owner*
+Scripts can't read the bot's own health. Revisit after the balance tournament (T12). Adding it would need `astVersion` 2.
+
+### ADR-011: Visual sign-off before launch. *Accepted by the owner*
+Block designer and 3D arena work merges after QA and review. The owner signs off each through its own issue before the final acceptance task.
+
+## Rule clarifications
+
+These fill gaps in the PRD. T04 turns them into schemas and fixtures, and the owner approves them by merging it.
+
+- **Coordinates.** `x` grows east and `y` grows south, both from 0 to 11. A 180° rotation maps `(x, y)` to `(11 - x, 11 - y)`.
+- **Map `arena-1`.** Read from the design (`01-home.png`). Walls: (6,1), (8,2), (9,2), (6,3), (4,4), (1,5), (4,5), (7,6), (10,6), (7,7), (5,8), (2,9), (3,9), (5,10). The layout is symmetric, and every open cell can be reached.
+- **Setup.** Bots and pickups never start on a wall or on each other.
+- **Node count.** Each action, `if`, `loop` and condition is one node. Hunter has 14, as in the design.
+- **Nesting.** A top-level `if` or `loop` is level 1. An `else if` stays at its `if`'s level. Hunter has 2 levels.
+- **Instruction limit.** An action chosen as the 100th instruction still happens. A bot idles only if its 100th instruction isn't an action.
+- **Destroyed bots.** A bot destroyed by a shot doesn't turn or move. It blocks its cell for the rest of that turn.
+- **Seeds.** Six lowercase hexadecimal digits, as in `8f3a2c`.
+- **Sample data in designs.** The replay in `04-replay.png` is an illustration. The real engine doesn't have to reproduce that match from its seed.
+
+## Defaults for screens and states the PRD and designs leave open
+
+Each is reversible. Change one by editing this list.
+
+- **Watching other players.** The first bot is the yellow triangle and the second is the pink block, labelled by name instead of "You". No script panel or sensor effects appear, except for built-in bots.
+- **Replays page.** Lists the last practice match and, when signed in, the player's ranked matches. Signed-out visitors also see how to start a match.
+- **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. Ratings update one series at a time, in that order, which matches the figures in `06-ranked-result.png`.
+- **Win rate.** Matches won divided by matches played. Draws count as played.
+- **Daily limit.** Ten accepted submissions per UTC day. A second submission is refused while one is still being ranked.
+- **Display names.** 3 to 20 letters, digits, underscores or hyphens, unique without regard to case.
+- **Text into blocks.** Players can't convert text to blocks. Built-in bots can still open as blocks, because the app ships them as ASTs.
