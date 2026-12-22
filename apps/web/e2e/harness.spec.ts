@@ -75,8 +75,10 @@ const test = base.extend<{ harness: Harness }>({
 
     const start: Harness['start'] = (args, env) => {
       usedPorts.push(env.WEB_PORT);
+      // PLAYWRIGHT_BROWSERS_PATH stays: in CI the browsers aren't in the default folder.
       const inherited = Object.entries(process.env).filter(
-        ([name]) => !/^(TEST_|PLAYWRIGHT_|PW_|CI$|GITHUB_|FORCE_COLOR$)/.test(name),
+        ([name]) =>
+          !/^(TEST_|PLAYWRIGHT_(?!BROWSERS_PATH$)|PW_|CI$|GITHUB_|FORCE_COLOR$)/.test(name),
       );
       const child = spawn('pnpm', ['test:e2e', ...args], {
         cwd: root,
