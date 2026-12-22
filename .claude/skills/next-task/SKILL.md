@@ -52,26 +52,58 @@ Act on its report:
 When in doubt, it's the second kind.
 
 ## 3. Verify: QA and review (max 3 rounds)
+### What counts as a must-fix
+A **must-fix** is one of:
+- **A broken acceptance criterion.**
+- **A realistic failure:** a player, or someone running this repo's tools, would hit it in ordinary use.
+- **A security problem.**
+- **A rule violation:** it breaks `CLAUDE.md`, an accepted architecture decision, or a data-safety, tests or MUST-FIX check in `.claude/agents/reviewer.md`.
+
+A **rare edge case** is none of these: it's outside the criteria and takes unusual timing, forced repetition or contrived input to trigger. It becomes a follow-up issue labelled `factory,factory:triage` and doesn't hold up the PR. If you can't tell which it is, it's a must-fix.
+
+**Exception, the protected areas:** `packages/engine/` and the lint rules that keep it pure, `packages/contracts/`, and script privacy (any code that controls who can see a script or trace), each including its tests. A rare edge case there is a must-fix too.
+
+The verifiers sort their findings; route them as sorted. If one lists a problem as a must-fix (for QA, under `BUGS`) and the other as a follow-up, it's a must-fix.
+
+### Rounds
 QA and the reviewer each run in their **own git worktree** (`isolation: "worktree"`), pinned to a fixed commit while the builder keeps working.
 - Note `git rev-parse --short HEAD` as **this round's SHA** and pass it to both. A verifier's first step checks out that SHA.
 - If a verifier reports a different SHA, or couldn't check it out, discard the report and relaunch it. Never route that to the builder.
 
 Each round:
-1. Launch them in parallel.
-   - If the report says `NEEDS_QA: yes`, launch **`qa`** with the issue number, the SHA and the builder's `CRITERIA` table.
+1. Launch them in parallel. **The task needs QA** if any builder report in this run said `NEEDS_QA: yes`; a later `no` doesn't cancel it. A light re-check still has no QA of its own.
+   - If the task needs QA, launch **`qa`** with the issue number, the SHA and the builder's `CRITERIA` table.
    - Launch **`reviewer`** with the issue number and the SHA, plus the builder's `INPUT_SPACE` and `INTEGRATIONS` sections unless `n/a`, and its `DECISIONS` unless `none`, saying: "These are reversible defaults the run files as Decision: issues. Flag one only if it has no safe default or can't be undone."
    - **Round 1:** QA gets `SCOPE: full`; the reviewer gets the full diff.
-   - **Rounds 2+:** QA gets `SCOPE: delta`, the failed criteria and the areas the fix touched; the reviewer gets `BASE: <SHA it last reviewed>` and its previous findings verbatim.
-2. If QA is `PASS` and the reviewer is `APPROVE`: if that QA was `SCOPE: full` (or there's no QA), go to step 4. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA; pass → step 4, fail → route its findings (it counts as a round).
-3. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, plus cheap in-scope `SHOULD-FIX` items. Tell it a second batch may follow and to commit and report once per batch. Start the next round only when both verifiers have reported **and** the builder has reported after the last batch. If the builder is gone, launch a fresh one with the issue, branch and findings.
+   - **Rounds 2+:** if the fix qualifies for a **light re-check** (below), do that instead. Otherwise QA gets `SCOPE: delta`, the failed criteria, the areas the fix touched, and `CHECKS:`, the few specific checks that matter (at most 5; never a broad request such as "test signals and flakiness"); the reviewer gets `BASE: <SHA it last reviewed>` and its previous findings verbatim. If the fix touches a protected area, add `LIMIT: none` to the QA brief.
+2. Once every verifier launched this round has reported (light re-checks included), file each `FOLLOW-UPS` item as an issue labelled `factory,factory:triage`, except any the other verifier lists as a must-fix: one issue per problem, even if both report it or it comes up again in a later round. Don't send these to the builder.
+3. If QA is `PASS` and the reviewer is `APPROVE`: if that QA was `SCOPE: full` (or the task needs no QA), go to **4. Ship**. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA, passing on the delta's `NOT_REACHED` items; pass → **4. Ship**, fail → route its findings (it counts as a round).
+4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it a second batch may follow and to commit and report once per batch. Start the next round only when every verifier launched this round has reported **and** the builder has reported after the last batch. If the builder is gone, launch a fresh one with the issue, branch and findings.
 
-After 3 rounds without both passing, go to **Blocked** with the outstanding findings.
+After 3 rounds without reaching **4. Ship**, go to **Blocked** with the outstanding findings.
+
+### Light re-check
+A fix qualifies only if **all** of these hold for `git diff --numstat <last round's SHA>..HEAD`. When in doubt, run the normal round.
+- The diff isn't empty. If the builder disputes a finding and commits nothing, run the normal round and pass on its reason.
+- Every changed file is test tooling: tests, test helpers, fixtures, or Playwright or Vitest config.
+- It adds and deletes at most 100 lines in total.
+- It touches no protected area (engine, script privacy or contracts, as defined above).
+- QA's latest report has no criterion marked `FAIL`.
+
+The re-check replaces QA and the normal review for that round, and counts as a round:
+1. The builder's report shows `pnpm check` and the affected tests passing on the new SHA.
+2. The reviewer gets `SCOPE: quick`, `BASE: <SHA it last reviewed>`, and the previous findings verbatim, including QA's `BUGS`.
+
+Then act on the verdict:
+- **A `not a light fix` finding:** the round type was wrong, not the code. Send the builder nothing. Run the normal round on the same SHA, with `BASE` and the touched areas measured from before the light re-check, and add the quick review's other findings to the previous ones. The two together count as one round.
+- **Any other `CHANGES_REQUESTED`:** route the findings as usual.
+- **`APPROVE`:** go to **4. Ship**. The light fix needs no delta QA and no second full QA. But if any earlier non-qualifying fix hasn't since had a full QA, first run that full QA, as in item 3 above (unless the task needs no QA).
 
 ## 4. Ship
 - If QA listed screenshots worth keeping, have the builder commit them to `docs/screenshots/`.
 - `git push -u origin HEAD`.
 - **File the decisions**, once, from the builder's final report: for each `DECISIONS` item, write `Decision: <title>` on the first line of a file, then the body (options, trade-off, the default shipped, cost to change), ending `From #<n>.`; then `node factory/decision-issue.mjs --file <that path>` (add `--area <area>` if the issue has an `area:` label). It reuses an existing issue with that title instead of filing twice. Keep the numbers.
-- `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict; and a **Decisions** section, one line per default shipped with its issue.
+- `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); and a **Decisions** section, one line per default shipped with its issue.
 - `gh pr checks --watch --fail-fast`. CI runs the full suite on the branch merged with `main`: no merge until it passes. On failure, get `gh run view --log-failed`, send it to the builder, push its fix and watch again. A failure that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder. Max 3 attempts, then **Blocked**.
 - **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
 - `gh pr merge --squash --delete-branch`, then `gh issue edit <n> --remove-label factory:in-progress`, then `git checkout main && git pull --ff-only`.
