@@ -73,7 +73,7 @@ function Wall({ cell }: { cell: Cell }) {
 function Energy({ cell }: { cell: Cell }) {
   const { left, top } = middle(cell);
   return (
-    <g className={styles.energy}>
+    <g>
       <path className={styles.shadow} d={diamond(left, top, 48)} />
       <path className={styles.gem} d={`M${left} ${top - 37.5}l17.5 17.5l-17.5 17.5l-17.5-17.5z`} />
     </g>

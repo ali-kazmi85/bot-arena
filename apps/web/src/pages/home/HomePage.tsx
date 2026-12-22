@@ -15,7 +15,8 @@ const key = [
 
 export function HomePage() {
   usePageTitle();
-  const { bot } = readHomeState(useLocation().state);
+  const { state, search } = useLocation();
+  const { bot } = readHomeState(state);
   const navigate = useNavigate();
 
   return (
@@ -32,7 +33,10 @@ export function HomePage() {
         <BotPicker
           chosen={bot}
           onChoose={(chosen) => {
-            void navigate('.', { replace: true, state: { bot: chosen } satisfies HomeState });
+            void navigate(
+              { search },
+              { replace: true, state: { bot: chosen } satisfies HomeState },
+            );
           }}
         />
         <div className={styles.actions}>

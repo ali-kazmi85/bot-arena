@@ -73,6 +73,27 @@ test('the header leads to each screen and marks the current one', async ({ page 
   await expect(page).toHaveTitle('Bot Arena');
 });
 
+test('a change of screen inside the workshop moves the focus too', async ({ page }) => {
+  await open(page, '/workshop?bot=hunter&editor=blocks');
+  await page.getByRole('navigation').getByRole('link', { name: 'Workshop' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Workshop');
+  await expect(page.getByRole('main')).toBeFocused();
+
+  for (const [name, script] of [
+    ['Build with blocks', 'Block script.'],
+    ['Write it as text', 'Text script.'],
+  ] as const) {
+    await open(page, '/workshop?bot=sentry&editor=voice');
+    await page.getByRole('link', { name }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(script)).toBeVisible();
+    await expect(page.getByRole('main')).toBeFocused();
+    // The next Enter must not follow a link the player hasn't reached.
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(script)).toBeVisible();
+  }
+});
+
 test('an unknown address says so and leads home', async ({ page }) => {
   for (const path of ['/no-such-page', '/workshop/extra', '/%E2%98%83']) {
     await page.goto(path);

@@ -4,17 +4,19 @@ import styles from './Layout.module.css';
 
 /** The header, and the current screen below it. */
 export function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const address = pathname + search;
   const main = useRef<HTMLElement>(null);
-  const shown = useRef(pathname);
+  const shown = useRef(address);
 
   // A new page load moves focus to the top of the page, but a route change doesn't: focus would be
   // lost with the link that was followed, and a screen reader would stay silent.
+  // Choosing a bot replaces the home page's history entry but keeps its address, so focus stays.
   useEffect(() => {
-    if (shown.current === pathname) return;
-    shown.current = pathname;
+    if (shown.current === address) return;
+    shown.current = address;
     main.current?.focus();
-  }, [pathname]);
+  }, [address]);
 
   return (
     <>

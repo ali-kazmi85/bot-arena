@@ -108,7 +108,8 @@ test.describe('at 1350 px wide, the design’s', () => {
     expect(first).toBeGreaterThan(heading.bottom);
     expect([(second ?? 0) - (first ?? 0), (third ?? 0) - (second ?? 0)]).toEqual([84, 84]);
     expect([main.x, main.height]).toEqual([64, 56]);
-    expect(main.width).toBeCloseTo(213, 0);
+    // As wide as its label, which each system draws slightly differently.
+    expect(Math.abs(main.width - 213)).toBeLessThanOrEqual(6);
     expect(main.y - (cards[2]?.bottom ?? 0)).toBeCloseTo(24, 0);
     expect(text.x - main.right).toBeCloseTo(24, 0);
     expect(text.y + text.height / 2).toBeCloseTo(main.y + main.height / 2, 0);
@@ -308,7 +309,8 @@ test('the chosen bot is still chosen after Back, Forward and a refresh', async (
 
 test('choosing a bot keeps the focus and the scroll position', async ({ page }) => {
   await page.setViewportSize({ width: 1350, height: 500 });
-  await open(page, '/');
+  // Links from elsewhere often add something to the address.
+  await open(page, '/?from=newsletter');
   await page.evaluate(() => {
     window.scrollTo(0, 200);
   });
