@@ -67,7 +67,7 @@ export function benchmark(args: string[], time: typeof timeMatches = timeMatches
   const runs = readNumber('runs', values.runs, { min: 20, max: 20_000, fallback: 2000 });
   const processor = cpus()[0]?.model ?? 'unknown processor';
   console.log(`${processor}, ${platform()} ${arch()}, Node ${process.versions.node}`);
-  console.log(`${runs} runs each of ${INPUTS} different ${MAX_TURNS}-turn matches`);
+  console.log(`${runs} runs of each kind, spread over ${INPUTS} different ${MAX_TURNS}-turn matches`);
   console.log('Timed: playMatch, which checks the scripts, plays the match and records the traces');
 
   const slow: string[] = [];

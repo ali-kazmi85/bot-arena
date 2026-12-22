@@ -98,7 +98,7 @@ describe('the command', () => {
     const { status, stdout, stderr } = runCli(['benchmark', '--runs', '20']);
     const figures = String.raw`median \d+\.\d\d ms, 95th percentile \d+\.\d\d ms, slowest \d+\.\d\d ms`;
     expect(stdout).toMatch(/, Node 24\./);
-    expect(stdout).toContain('20 runs each of 20 different 200-turn matches');
+    expect(stdout).toContain('20 runs of each kind, spread over 20 different 200-turn matches');
     expect(stdout).toMatch(new RegExp(`^Built-in bots: ${figures}$`, 'm'));
     expect(stdout).toMatch(
       new RegExp(`^Both scripts at 100 instructions every turn: ${figures}$`, 'm'),
