@@ -15,8 +15,8 @@ const key = [
 
 export function HomePage() {
   usePageTitle();
-  const { state, search } = useLocation();
-  const { bot } = readHomeState(state);
+  const location = useLocation();
+  const { bot } = readHomeState(location.state);
   const navigate = useNavigate();
 
   return (
@@ -34,7 +34,7 @@ export function HomePage() {
           chosen={bot}
           onChoose={(chosen) => {
             void navigate(
-              { search },
+              { search: location.search },
               { replace: true, state: { bot: chosen } satisfies HomeState },
             );
           }}
