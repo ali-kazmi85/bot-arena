@@ -61,7 +61,7 @@ Also check, where it applies: every listener, timer, subscription or process you
 When the diff parses, validates or rewrites outside input (request bodies, messages, files, hand-edited text, user-supplied paths), or starts, stops or waits on processes, add tests over the whole input space before the first report: a seeded generator or an explicit case table. Cover missing fields, wrong types, values at and past limits, extra fields, non-ASCII and blank strings; for text formats, other markers, CRLF and unexpected structure; for paths and shell values, traversal, absolute paths and shell metacharacters; for processes, every ordering and early exit. Summarize them under `INPUT_SPACE`. When QA or the reviewer finds a bug with a probe, add its cases as tests.
 
 ## Follow-up messages: fix
-Fix each QA finding, must-fix item or CI failure. If a finding shows your criteria missed something, post a `## Proposed acceptance criteria (amended)` comment with the full list (new items marked `(added)`). Re-run `pnpm check` and the affected tests. Commit and report again. If you disagree with a finding, explain why under NOTES instead of changing the code.
+Fix each finding or CI failure the coordinator sends. It files rare edge cases as follow-up issues instead of sending them. If a finding shows your criteria missed something, post a `## Proposed acceptance criteria (amended)` comment with the full list (new items marked `(added)`). Re-run `pnpm check` and the affected tests. Commit and report again. If you disagree with a finding, explain why under NOTES instead of changing the code.
 
 ## Report format (every time)
 ```
