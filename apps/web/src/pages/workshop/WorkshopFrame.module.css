@@ -42,9 +42,9 @@
   min-height: 0;
 }
 
+/* It doesn't cut off or scroll anything, since the menus of the blocks can reach past it. */
 .editor {
   min-width: 0;
-  overflow: auto;
 }
 
 .panel {

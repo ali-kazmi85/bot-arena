@@ -460,6 +460,101 @@ test('deleting everything asks first, in the game’s own dialog', async ({ page
   await expectText(page, text('hunter'));
 });
 
+test('menus, lists and hints show whole at the edges of the workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const loose = { sensor: 'radar', value: 'behind' };
+  const pieces = [
+    { x: 36, y: 28, body: move.body.map(({ type }) => ({ type })) },
+    // Two near the edges, and more below to make a long list of problems.
+    { x: 510, y: 90, condition: loose },
+    {
+      x: 380,
+      y: 150,
+      body: [{ type: 'if', branches: [{ condition: null, body: [] }], else: null }],
+    },
+    ...Array.from({ length: 9 }, (_, index) => ({ x: 300, y: 600 + index * 60, condition: loose })),
+  ];
+  await store(page, {
+    a: blockScript('Mine', { program: move, draft: { version: 1, pieces } }),
+    b: blockScript('Other', { program: builtInPrograms.hunter }),
+  });
+
+  /** What can't be seen and pressed at both of its ends. */
+  const covered = (parts: Locator) =>
+    parts.evaluateAll((all) =>
+      all
+        .filter((part) => {
+          const { left, right, top, bottom } = part.getBoundingClientRect();
+          return [left + 4, right - 4].some(
+            (x) => !part.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+          );
+        })
+        .map((part) => part.textContent),
+    );
+  const items = page.getByRole('menuitem');
+  const options = page.getByRole('option').and(page.locator('.blocklyMenuItem'));
+  const expectWhole = async (parts: Locator, count: number) => {
+    await expect(parts).toHaveCount(count);
+    await expect.poll(() => covered(parts)).toEqual([]);
+  };
+
+  // With all the room there is, and then with little left above the list of problems.
+  for (const id of ['b', 'a']) {
+    await open(page, `/workshop?script=${id}`);
+    const { right, bottom, y } = await boxOf(page.locator('.injectionDiv'));
+    for (const point of [
+      { x: right - 30, y: y + 40 },
+      { x: 590, y: bottom - 20 },
+      { x: right - 30, y: bottom - 20 },
+    ]) {
+      await page.mouse.click(point.x, point.y, { button: 'right' });
+      await expectWhole(items, 6);
+      await items.first().hover();
+      // A press anywhere else on the page closes it.
+      await page.getByRole('heading', { name: 'As text' }).click();
+      await expect(items).toHaveCount(0);
+    }
+  }
+
+  // The list of values is longer than the room below it.
+  const radar = workspace(page).locator('.radar[transform="translate(510, 90)"]');
+  await radar.locator('.blocklyEditableField').click();
+  await expectWhole(options, 4);
+  await options.last().click();
+  await expect(options).toHaveCount(0);
+
+  await radar.click({ button: 'right', position: { x: 30, y: 24 } });
+  await expectWhole(items, 3);
+  await page.keyboard.press('Escape');
+  await expect(items).toHaveCount(0);
+  await page.keyboard.press('m');
+  const hint = page.locator('.blocklyToast');
+  await expect(hint).toBeVisible();
+  await expect.poll(() => covered(hint)).toEqual([]);
+  const [box, area] = [await boxOf(hint), await boxOf(page.locator('.injectionDiv'))];
+  expect(box.y).toBeGreaterThanOrEqual(area.y);
+  expect(box.bottom).toBeLessThanOrEqual(area.bottom);
+  await page.keyboard.press('Escape');
+
+  await workspace(page).getByRole('button', { name: 'Add an “else”' }).hover();
+  const tip = page.locator('.blocklyTooltipDiv');
+  await expect(tip).toHaveText('Add an “else”');
+  await expect.poll(() => covered(tip)).toEqual([]);
+  expect((await boxOf(tip)).bottom).toBeGreaterThan(area.bottom);
+  await page.mouse.move(500, area.y + 20);
+  await expect(tip).toBeHidden();
+
+  // Nothing is left behind when the editor closes with a menu open.
+  await page.mouse.click(area.right - 30, area.bottom - 20, { button: 'right' });
+  await expect(items).toHaveCount(6);
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('aside a[href$="script=b"]')?.click();
+  });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Other');
+  await expect(items).toHaveCount(0);
+  await expect(page.locator('.blocklyWidgetDiv')).toHaveCount(1);
+});
+
 test('the editor is loaded only where it’s used, and a failure is explained', async ({ page }) => {
   const files: string[] = [];
   page.on('request', (request) => files.push(request.url()));

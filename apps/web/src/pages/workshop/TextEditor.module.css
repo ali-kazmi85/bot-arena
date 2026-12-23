@@ -1,4 +1,6 @@
 .script {
+  height: 100%;
+  overflow: auto;
   padding: 24px 32px;
 }
 

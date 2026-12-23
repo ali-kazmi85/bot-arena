@@ -1,9 +1,11 @@
 /*
- * The look of Blockly, which gives its own elements these class names. Menus, lists and the box for
- * a count are outside the workspace, at the end of the page. The renderer adds no styles, and
- * Blockly's other ones are for a white page.
+ * The look of Blockly, which gives its own elements these class names. The renderer adds no styles,
+ * and Blockly's other ones are for a white page.
  */
 .injectionDiv {
+  /* Menus and lists are in here, but can be longer than the room that is left. The blocks and the
+     palette are pictures that cut off what is outside them. */
+  overflow: visible;
   --blockly-active-node-color: var(--color-sensor);
   --blockly-active-tree-color: var(--color-sensor);
 }
@@ -198,6 +200,8 @@
 
 /* Hints, such as how to move a block with the keyboard. */
 .injectionDiv .blocklyToast {
+  /* Blockly moves it in from below the workspace, where the page's buttons are. */
+  bottom: 2rem !important;
   border: 1px solid var(--color-line-control);
   border-radius: 0;
   background: var(--color-surface-selected);
