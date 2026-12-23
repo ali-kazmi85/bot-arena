@@ -1,7 +1,7 @@
 // A page that plays matches with the game's own code for `sameLogs.spec.ts`, and shows nothing. The
 // game itself never includes it.
 import { serializeLog } from '@bot-arena/engine';
-import { newMatch, playAgain } from '../../src/practice/match.ts';
+import { newMatch, playAgain, type PracticeMatch } from '../../src/practice/match.ts';
 import type { PracticeSetup } from '../../src/practice/setup.ts';
 import type { Content } from '../../src/scripts/content.ts';
 
@@ -18,6 +18,12 @@ const play = (matches: Match[]) =>
     return serializeLog(played.log);
   });
 
-const page = { play };
+/** Watches a match as the game stored it, which also checks its checksum. */
+const watch = (match: PracticeMatch) => {
+  const played = playAgain(match);
+  return played && serializeLog(played.log);
+};
+
+const page = { play, watch };
 Object.assign(window, { practice: page });
 export type PracticePage = typeof page;

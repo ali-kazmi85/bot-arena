@@ -5,7 +5,7 @@ import { generatedMatches } from '../../../packages/engine/test/generated.ts';
 import { run } from '../../../packages/match-cli/src/cli.ts';
 import { builtInBots, builtInPrograms, formatProgram } from '../../../packages/script/src/index.ts';
 import { layOut, randomFrom, wordsOf } from '../../../packages/script/test/helpers.ts';
-import { checksum } from '../src/practice/match.ts';
+import type { PracticeMatch } from '../src/practice/match.ts';
 import { textOf } from '../src/scripts/content.ts';
 import { MATCH_PREFIX } from '../src/practice/store.ts';
 import type { Match, PracticePage } from './practice/page.ts';
@@ -89,13 +89,15 @@ for (const editor of ['blocks', 'text']) {
     await page.getByRole('button', { name: 'Run match' }).click();
     await expect(page.getByText('Practice match, seed 00beef')).toBeVisible();
     const kept = Object.entries(await stored(page)).find(([key]) => key.startsWith(MATCH_PREFIX));
-    const { match } = JSON.parse(kept?.[1] ?? '') as { match: { log: string } };
+    const { match } = JSON.parse(kept?.[1] ?? '') as { match: PracticeMatch };
     const text = builtInBots[2].text;
     const expected = await logFromRunner(info.outputPath(), {
       seed: '00beef',
       opponent: 'charger',
       content: { type: 'text', text },
     });
-    expect(match.log).toBe(checksum(expected.toString('latin1')));
+    await openTestPage(page, '/practice-test', await bundle('practice/page.ts'));
+    const log = await page.evaluate((played) => window.practice.watch(played), match);
+    expect(Buffer.from(log ?? '', 'utf8').equals(expected)).toBe(true);
   });
 }

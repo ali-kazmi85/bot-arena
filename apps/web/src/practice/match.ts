@@ -19,8 +19,8 @@ export const practiceMatchSchema = z.strictObject({
   name: botNameSchema,
   script: matchScriptSchema,
   engineVersion: engineVersionSchema,
-  /** The checksum of the canonical log. */
-  log: z.string().regex(/^[\da-f]{8}$/),
+  /** Changes if any of what the replay shows would be different: see `checksumOf`. */
+  checksum: z.string().regex(/^[\da-f]{8}$/),
 });
 export type PracticeMatch = z.infer<typeof practiceMatchSchema>;
 
@@ -49,6 +49,15 @@ export function playPractice({ seed, opponent, script }: Sides): MatchOutput | n
   });
 }
 
+/**
+ * The checksum of everything a replay shows that isn't stored with the match. The log alone isn't
+ * enough: it has no walls, and a changed bot often plays the same match. The traces have what both
+ * scripts did and read. The opponent's program is there for the parts that didn't run, since the
+ * player can read those too.
+ */
+const checksumOf = ({ log, traces }: MatchOutput, opponent: PracticeMatch['opponent']) =>
+  checksum(serializeLog(log) + JSON.stringify([arena1, builtInPrograms[opponent], traces]));
+
 /** Plays a new match with a script as it is now. `null` if it can't run, or has nothing to run. */
 export function newMatch(
   id: string,
@@ -61,14 +70,18 @@ export function newMatch(
   const program = programToRun(content);
   const played = program && program.body.length > 0 ? playPractice(sides) : null;
   if (!played) return null;
-  const log = checksum(serializeLog(played.log));
-  return { ...sides, name, engineVersion: ENGINE_VERSION, log };
+  return {
+    ...sides,
+    name,
+    engineVersion: ENGINE_VERSION,
+    checksum: checksumOf(played, opponent),
+  };
 }
 
-/** Plays a stored match again. `null` if that no longer gives the match that the player saw. */
+/** Plays a stored match again. `null` if the replay would no longer show what the player saw. */
 export function playAgain(match: PracticeMatch): MatchOutput | null {
   const played = playPractice(match);
-  return played && checksum(serializeLog(played.log)) === match.log ? played : null;
+  return played && checksumOf(played, match.opponent) === match.checksum ? played : null;
 }
 
 /** Who is who. This is the one place that says which side is the player's and which is built-in. */

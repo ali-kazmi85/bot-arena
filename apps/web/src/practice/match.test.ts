@@ -1,5 +1,5 @@
 import { arena1 } from '@bot-arena/contracts';
-import { ENGINE_VERSION, playMatch, serializeLog } from '@bot-arena/engine';
+import { ENGINE_VERSION, playMatch } from '@bot-arena/engine';
 import { builtInBots, builtInPrograms } from '@bot-arena/script';
 import { describe, expect, it } from 'vitest';
 import { mayReveal } from '../replay/cast.ts';
@@ -29,7 +29,7 @@ describe('a practice match', () => {
       const scripts = { A: hunter, B: builtInPrograms[id] };
       const expected = playMatch({ map: arena1, seed: setup.seed, scripts });
       expect(match && playAgain(match)).toEqual(expected);
-      expect(match?.log).toBe(checksum(serializeLog(expected.log)));
+      expect(match?.checksum).toMatch(/^[\da-f]{8}$/);
       expect(match?.engineVersion).toBe(ENGINE_VERSION);
     });
   }
@@ -81,6 +81,6 @@ describe('a practice match', () => {
     expect(playAgain({ ...match, seed: '000005' })).toBeNull();
     expect(playAgain({ ...match, script: { id: 'a', content: text('move') } })).toBeNull();
     expect(playAgain({ ...match, script: { id: 'a', content: text('mvoe') } })).toBeNull();
-    expect(playAgain({ ...match, log: checksum('') })).toBeNull();
+    expect(playAgain({ ...match, checksum: checksum('') })).toBeNull();
   });
 });

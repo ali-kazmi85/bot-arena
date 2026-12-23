@@ -21,12 +21,16 @@ const recordSchema = z.strictObject({
   match: practiceMatchSchema,
 });
 const newerSchema = z.object({ format: z.int().min(FORMAT + 1) });
+/** A match against a built-in bot that this release doesn't have. */
+const withoutOpponentSchema = recordSchema.extend({
+  match: practiceMatchSchema.extend({ opponent: z.string().regex(/^[a-z][a-z\d-]{0,39}$/) }),
+});
 const datedSchema = z.object({ playedAt: z.int().min(0) });
 
 export type FoundMatch =
   /** `problem` is why it isn't stored, so that it's gone after a reload. */
   | { match: PracticeMatch; problem: Exclude<SaveProblem, 'too-big'> | null }
-  | { match: null; reason: 'missing' | 'newer' | 'damaged' };
+  | { match: null; reason: 'missing' | 'newer' | 'no-opponent' | 'damaged' };
 
 /** Parses what storage holds, which can be anything. `null` if it's not JSON. */
 function parse(raw: string): unknown {
@@ -74,7 +78,9 @@ export class PracticeStore {
     const value = parse(raw);
     const { data } = recordSchema.safeParse(value);
     if (data) return { match: data.match, problem: null };
-    return { match: null, reason: newerSchema.safeParse(value).success ? 'newer' : 'damaged' };
+    if (newerSchema.safeParse(value).success) return { match: null, reason: 'newer' };
+    const isWhole = withoutOpponentSchema.safeParse(value).success;
+    return { match: null, reason: isWhole ? 'no-opponent' : 'damaged' };
   }
 
   /** The newest match that can be read, of any script or of one. */
@@ -84,6 +90,11 @@ export class PracticeStore {
       if (match && (scriptId === undefined || match.script.id === scriptId)) return { id, match };
     }
     return null;
+  }
+
+  /** Whether a stored match has a copy of this script, even one that can't be shown. */
+  hasCopyOf(scriptId: string): boolean {
+    return this.storedIds().some((id) => this.read(id)?.includes(JSON.stringify(scriptId)));
   }
 
   /** Makes room by removing the oldest stored match. Returns whether there was one. */

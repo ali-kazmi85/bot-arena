@@ -165,14 +165,14 @@ describe('stored data that isn’t a match', () => {
     ['a seed that is too short', withField('seed', '00001')],
     ['a seed that is too long', withField('seed', '0000001')],
     ['a seed that is a number', withField('seed', 1)],
-    ['an unknown opponent', withField('opponent', 'nobody')],
     ['an opponent by name', withField('opponent', 'Sentry')],
-    ['an opponent that objects have', withField('opponent', 'constructor')],
+    ['a blank opponent', withField('opponent', '')],
+    ['an opponent with far too long an ID', withField('opponent', 'x'.repeat(41))],
     ['a blank name', withField('name', ' ')],
     ['a name that is too long', withField('name', 'x'.repeat(41))],
     ['an engine version that isn’t one', withField('engineVersion', 'latest')],
-    ['a checksum that is too short', withField('log', '1234567')],
-    ['a checksum in capitals', withField('log', '1234567A')],
+    ['a checksum that is too short', withField('checksum', '1234567')],
+    ['a checksum in capitals', withField('checksum', '1234567A')],
     ['a script without content', withScript(undefined)],
     ['a script of an unknown type', withScript({ type: 'html', text: '<b>' })],
     ['a script with a draft', withScript({ ...script.content, draft: {} })],
@@ -207,4 +207,31 @@ describe('stored data that isn’t a match', () => {
     expect(practice.find('x')).toEqual({ match: null, reason: 'newer' });
     expect(practice.last()).toBeNull();
   });
+
+  it.each(['nobody', 'constructor', 'x'.repeat(40)])(
+    'is called a match without its opponent if the game has no bot %s',
+    (opponent) => {
+      const { practice } = write(withField('opponent', opponent));
+      expect(practice.find('x')).toEqual({ match: null, reason: 'no-opponent' });
+      expect(practice.last()).toBeNull();
+      const isDamagedToo = { ...good, match: { ...good.match, opponent, seed: 'x' } };
+      expect(write(isDamagedToo).practice.find('x')).toEqual({ match: null, reason: 'damaged' });
+    },
+  );
+});
+
+it('knows whether a stored match has a copy of a script, readable or not', () => {
+  const browser = new FakeBrowser();
+  const { practice } = browser.openTab();
+  expect(practice.hasCopyOf('a')).toBe(false);
+  const id = practice.add(match(1, 'a'));
+  expect([practice.hasCopyOf('a'), practice.hasCopyOf('b')]).toEqual([true, false]);
+  const key = MATCH_PREFIX + id;
+  browser.data.set(key, (browser.data.get(key) ?? '').replace('"format":1', '"format":2'));
+  expect(practice.hasCopyOf('a')).toBe(true);
+  browser.data.delete(key);
+  // One that is only in memory is gone with the page.
+  browser.blocked = true;
+  practice.add(match(2, 'a'));
+  expect(practice.hasCopyOf('a')).toBe(false);
 });
