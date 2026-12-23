@@ -67,6 +67,12 @@ it('waits until CI passed on the commit, then gives the lock back', async () => 
 });
 
 const down = new Error('GitHub is down');
+it('puts up with dropped connections, as long as some reads work', async () => {
+  const { code } = await run([down, down, ciRun('queued'), down, down, PASSED]);
+
+  expect(code).toBe(0);
+});
+
 it.each<[string, Read[], string, number]>([
   ['failed', [ciRun('completed', 'failure')], 'CI ended as failure: https://ci/7', 0],
   ['was cancelled', [ciRun('completed', 'cancelled')], 'CI ended as cancelled', 0],

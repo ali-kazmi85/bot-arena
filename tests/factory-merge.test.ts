@@ -415,8 +415,33 @@ it('prints the tests closest to their limits in a form the merge reads', () => {
   expect(times[0]).toEqual({ test: 'a.test.ts > close "to"\nits é limit', ms: 90, limitMs: 100 });
 });
 
-it('works as a command, and refuses when gh fails', () => {
+// Answers as `gh api … --jq=<expr>` does, from files shaped like GitHub's own answers.
+const GH = `#!/bin/bash
+case "$*" in
+  "pr merge"*) echo "$@" > "$DIR/merge"; exit ;;
+  "pr view"*) file=view; [ -f "$DIR/merge" ] && file=merged ;;
+  */files\\?*) file=files ;;
+  *head_sha=*|*status=success*) file=runs ;;
+  */jobs\\?*) file=jobs ;;
+  */logs*) file=log ;;
+esac
+for arg in "$@"; do
+  case "$arg" in --jq=*) exec jq -rc "\${arg#--jq=}" "$DIR/$file" ;; esac
+done
+cat "$DIR/$file"
+`;
+
+it('works as a command with answers shaped like GitHub’s, and refuses without them', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bot-arena-merge-'));
+  const put = (name: string, value: unknown) => {
+    writeFileSync(join(dir, name), typeof value === 'string' ? value : JSON.stringify(value));
+  };
+  const command = () =>
+    spawnSync(process.execPath, [join(root, 'factory/merge.mjs'), '9', '--issue', '14'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, DIR: dir, PATH: `${dir}:${process.env['PATH']}` },
+    });
   try {
     const git = (...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], {
@@ -426,19 +451,43 @@ it('works as a command, and refuses when gh fails', () => {
     git('init', '-qb', 'main');
     git('commit', '-qm', 'first', '--allow-empty', '--no-gpg-sign');
     git('remote', 'add', 'origin', '.');
-    writeFileSync(join(dir, 'gh'), '#!/bin/bash\necho "HTTP 502" >&2\nexit 1\n', { mode: 0o755 });
-    const { status, stdout } = spawnSync(
-      process.execPath,
-      [join(root, 'factory/merge.mjs'), '9', '--issue', '14'],
-      {
-        cwd: dir,
-        encoding: 'utf8',
-        env: { ...process.env, PATH: `${dir}:${process.env['PATH']}` },
-      },
+    writeFileSync(join(dir, 'gh'), GH, { mode: 0o755 });
+    const view = { ...pullRequest, changedFiles: 2 };
+    put('view', view);
+    put('merged', { ...view, state: 'MERGED', mergeCommit: { oid: MERGED } });
+    const run = {
+      head_sha: HEAD,
+      status: 'completed',
+      conclusion: 'success',
+      html_url: 'https://ci',
+    };
+    put('runs', { workflow_runs: [1, 2, 3].map((id) => ({ id, ...run })) });
+    const step = { conclusion: 'success', started_at: '2026-12-23T07:00:00Z' };
+    const steps = [
+      { ...step, name: 'Run actions/checkout@v4', completed_at: '2026-12-23T07:00:00Z' },
+      { ...step, name: 'Run pnpm check', completed_at: '2026-12-23T07:01:40Z' },
+    ];
+    put('jobs', { jobs: [{ id: 5, steps }] });
+    put('log', inLog('$ vitest run', limitsLine(RECORDED['#14'].tests)));
+
+    const renamed = { filename: 'docs/old.md', previous_filename: 'docs/factory.md' };
+    put('files', [{ filename: 'a.ts' }, renamed]);
+    const waits = command();
+    expect(waits.stdout).toBe('merge: waits for the owner, it changes docs/factory.md\n');
+    expect(waits.status).toBe(3);
+
+    put('files', [{ filename: 'a.ts' }, { filename: 'b.ts' }]);
+    const merged = command();
+    expect(merged.stdout, merged.stderr).toBe(`merge: merged #9 as ${MERGED}\n`);
+    expect(merged.status).toBe(0);
+    expect(readFileSync(join(dir, 'merge'), 'utf8')).toBe(
+      `pr merge 9 --squash --delete-branch --match-head-commit ${HEAD}\n`,
     );
 
-    expect(stdout).toBe('merge: refused: gh pr view failed: HTTP 502\n');
-    expect(status).toBe(1);
+    writeFileSync(join(dir, 'gh'), '#!/bin/bash\necho "HTTP 502" >&2\nexit 1\n');
+    const broken = command();
+    expect(broken.stdout).toBe('merge: refused: gh pr view failed: HTTP 502\n');
+    expect(broken.status).toBe(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

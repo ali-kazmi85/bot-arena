@@ -116,6 +116,7 @@ it('refuses while another session holds the lock, and leaves its lock and the ch
   expect(out).toContain("couldn't take the run lock");
   expect(out).toContain(`PID ${pid}`);
   expect(readFileSync(lock, 'utf8')).toBe(held);
+  expect(out).not.toContain('run lock: not held');
   expect(git(checkout, 'branch', '--show-current')).toBe('t/1-task');
 });
 
