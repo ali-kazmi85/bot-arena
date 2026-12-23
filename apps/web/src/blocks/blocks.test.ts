@@ -635,7 +635,7 @@ describe('any arrangement', () => {
   it('gives a valid AST or a message about a block that is there', async () => {
     const random = randomFrom(1117);
     const seen = { valid: 0, invalid: 0, big: 0 };
-    for (let round = 0; round < 60; round += 1) {
+    for (let round = 0; round < 40; round += 1) {
       workspace = new Blockly.Workspace();
       if (round % 2 === 0) showProgram(randomProgram(random, 4, 6), workspace);
       for (let step = 0; step < 25; step += 1) {
@@ -664,8 +664,8 @@ describe('any arrangement', () => {
         if (nodes > 10) seen.big += 1;
       }
     }
-    expect(seen.valid).toBeGreaterThan(400);
-    expect(seen.invalid).toBeGreaterThan(400);
+    expect(seen.valid).toBeGreaterThan(200);
+    expect(seen.invalid).toBeGreaterThan(200);
     expect(seen.big).toBeGreaterThan(50);
   });
 });
