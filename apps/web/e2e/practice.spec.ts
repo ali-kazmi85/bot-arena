@@ -136,6 +136,8 @@ for (const editor of ['blocks', 'text'] as const) {
     await expect(run(page)).toBeVisible();
     await page.waitForLoadState('networkidle');
     await context.setOffline(true);
+    const failed: string[] = [];
+    page.on('requestfailed', (request) => failed.push(request.url()));
     const change = async (word: string) => {
       if (editor === 'text') {
         await code(page).press('ControlOrMeta+Home');
@@ -159,7 +161,18 @@ for (const editor of ['blocks', 'text'] as const) {
       await edit(page).click();
       await expect(seed(page)).toHaveValue('000004');
     }
-    // Every font that is used is there too.
+    if (editor === 'blocks') {
+      // Dragging has a cursor of its own, and another one over the list of blocks.
+      const from = await boxOf(workspace(page).locator('.move.blocklyDraggable').last());
+      await page.mouse.move(from.x + 12, from.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 60, from.y + 60, { steps: 4 });
+      await page.mouse.move(80, 400, { steps: 4 });
+      await page.mouse.up();
+      await expect(page.getByText('13 of 500 nodes')).toBeVisible();
+    }
+    // Nothing was missing, not even a picture.
+    expect(failed).toEqual([]);
     const missing = await page.evaluate(() =>
       [...document.fonts].filter(({ status }) => status !== 'loaded').map(({ family }) => family),
     );

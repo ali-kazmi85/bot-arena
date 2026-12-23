@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly/core';
+import { MEDIA } from './media.ts';
 import { palette, PaletteFlyout } from './palette.ts';
 import { RENDERER } from './renderer.ts';
 import './blocks.css';
@@ -60,7 +61,7 @@ export function injectBlocks(
     renderer: RENDERER,
     plugins: { flyoutsVerticalToolbox: PaletteFlyout },
     // Without this, Blockly loads files from its own site.
-    media: '/blockly/',
+    media: MEDIA,
     sounds: false,
     // A script can't hold a block that is turned off, or a comment on one.
     disable: false,
