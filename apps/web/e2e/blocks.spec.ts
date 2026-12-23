@@ -134,6 +134,37 @@ test('a loop takes only a count from 1 to 99', async ({ page }) => {
   }
 });
 
+test('a count that is typed again isn’t shown as wrong', async ({ page }) => {
+  await show(page, 'loop 5 { }');
+  const box = page.locator('.blocklyHtmlInput');
+  await blocks(page, 'loop').locator('.blocklyEditableField').first().click();
+  await box.press('Backspace');
+  await expect(box).toHaveClass(/blocklyInvalidInput/);
+  await box.press('5');
+  await expect(box).toHaveValue('5');
+  await expect(box).not.toHaveClass(/blocklyInvalidInput/);
+});
+
+test('a caller’s options are added to the ones that every workspace has', async ({ page }) => {
+  const options = await page.evaluate(() => {
+    const place = document.createElement('div');
+    place.style.cssText = 'position: fixed; inset: 0';
+    document.body.append(place);
+    const workspace = window.page.injectBlocks(place, { move: { wheel: true } });
+    const { moveOptions, pathToMedia, comments, disable, hasTrashcan } = workspace.options;
+    workspace.dispose();
+    place.remove();
+    return { moveOptions, pathToMedia, comments, disable, hasTrashcan };
+  });
+  expect(options).toMatchObject({
+    moveOptions: { scrollbars: true, wheel: true },
+    pathToMedia: '/blockly/',
+    comments: false,
+    disable: false,
+    hasTrashcan: false,
+  });
+});
+
 test('else if and else are added and removed with buttons, and undone', async ({ page }) => {
   await show(page, 'if scan is wall { move }');
   await button(page, 'Add an “else”').click();
@@ -174,10 +205,9 @@ test('the keyboard can press a button that then goes away', async ({ page }) => 
 
 test('blocks dragged from the palette make a script', async ({ page }) => {
   await show(page, 'loop { }');
-  // A palette block's own buttons do nothing.
-  const paletteButtons = page.locator('.blocklyFlyout .if .blockButton');
-  await paletteButtons.last().click();
-  await expect(paletteButtons).toHaveText(['+\u00a0else\u00a0if', '+\u00a0else']);
+  // The palette's blocks have only a name. There's nothing in them to press.
+  await expect(page.locator('.blocklyFlyout .if.blocklyDraggable')).toHaveText('if,\u00a0else');
+  await expect(page.locator('.blocklyFlyout .blocklyEditableField:visible')).toHaveCount(0);
   const palette = page.locator('.blocklyFlyout .move.blocklyDraggable');
   const from = await palette.boundingBox();
   const loop = await blocks(page, 'loop').boundingBox();
@@ -336,6 +366,34 @@ test('blocks from a removed part that don’t fit are scrolled to', async ({ pag
   await expect.poll(look).toBe('seen');
   await shortcut(page, 'z');
   await expect.poll(look).toBe('joined');
+});
+
+test('of many blocks that don’t fit, the first is scrolled to', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 330 });
+  await show(
+    page,
+    `if scan is wall { } else if radar is behind { ${'move '.repeat(30)} } else { shoot }`,
+  );
+  await page.evaluate(() => {
+    window.page.workspace.setScale(1.5);
+    window.page.workspace.scroll(0, 0);
+  });
+  await button(page, 'Remove this “else if”').click();
+  const look = () =>
+    page.evaluate(() => {
+      const { workspace } = window.page;
+      const view = workspace.getMetricsManager().getViewMetrics(true);
+      return workspace
+        .getTopBlocks(true)
+        .filter(({ type }) => type !== 'if')
+        .map((block) => {
+          const { left, right, top, bottom } = block.getBoundingRectangle();
+          const across = left >= view.left && right <= view.left + view.width;
+          return across && top >= view.top && Math.min(bottom, top + 40) <= view.top + view.height;
+        });
+    });
+  // The condition is above the stack, which starts in view and goes on below it.
+  await expect.poll(look).toEqual([true, true]);
 });
 
 test('blocks from a removed part keep clear of an if that gets wider', async ({ page }) => {

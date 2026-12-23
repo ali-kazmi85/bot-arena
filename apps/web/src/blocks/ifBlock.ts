@@ -2,6 +2,7 @@ import * as Blockly from 'blockly/core';
 import { z } from 'zod';
 import { ButtonField } from './fields.ts';
 import { showLoose } from './loose.ts';
+import { drawTile } from './tile.ts';
 
 /**
  * The parts of an `if` after its first branch. Each `else if` has a number of its own, in the names
@@ -130,6 +131,13 @@ function change(block: IfBlock, parts: Parts): void {
 export const ifDefinition = {
   init(this: IfBlock) {
     this.parts = { elseIfs: [], else: false };
+    this.setPreviousStatement(true, 'Statement');
+    this.setNextStatement(true, 'Statement');
+    this.setStyle(this.isInFlyout ? 'loop' : 'if');
+    if (this.isInFlyout) {
+      drawTile(this, 'if, else');
+      return;
+    }
     addBranch(this, FIRST);
     this.appendDummyInput(BUTTONS).appendField(
       new ButtonField('+ else if', 'Add an “else if”', () => {
@@ -139,9 +147,6 @@ export const ifDefinition = {
     );
     showAddElse(this);
     this.setInputsInline(true);
-    this.setPreviousStatement(true, 'Statement');
-    this.setNextStatement(true, 'Statement');
-    this.setStyle('if');
   },
   saveExtraState(this: IfBlock) {
     return ifState(this.parts);

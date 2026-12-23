@@ -1,4 +1,7 @@
 import * as Blockly from 'blockly/core';
+import { palette, PaletteFlyout } from './palette.ts';
+import { RENDERER } from './renderer.ts';
+import './blocks.css';
 
 /** The design tokens the blocks use, by the job each has. */
 export const TOKENS = {
@@ -7,13 +10,16 @@ export const TOKENS = {
   loop: '--color-logic',
   if: '--color-logic-deep',
   edge: '--color-background',
+  dots: '--color-line',
   font: '--font-body',
 } as const;
 
 /** Blockly works out shades of its own from a block's color, so it can't be given a variable. */
+function token(name: keyof typeof TOKENS): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(TOKENS[name]).trim();
+}
+
 function blockTheme(): Blockly.Theme {
-  const styles = getComputedStyle(document.documentElement);
-  const token = (name: keyof typeof TOKENS) => styles.getPropertyValue(TOKENS[name]).trim();
   const style = (name: keyof typeof TOKENS) => ({
     colourPrimary: token(name),
     colourSecondary: token(name),
@@ -27,30 +33,38 @@ function blockTheme(): Blockly.Theme {
       loop: style('loop'),
       if: style('if'),
     },
-    fontStyle: { family: token('font'), weight: '600', size: 12 },
+    // 17 px, as `blocks.css` has it.
+    fontStyle: { family: token('font'), weight: '600', size: 12.75 },
   });
 }
 
+/** What a caller can't change: the look, and settings that keep a script valid and private. */
+type Fixed = 'theme' | 'renderer' | 'media' | 'sounds' | 'disable' | 'comments' | 'plugins';
+
 /**
- * Puts a workspace for these blocks in an element of the page. Add a `toolbox` for the palette, and
- * anything else that `Blockly.inject` takes. Call the workspace's `dispose` when it's done with.
+ * Puts a workspace for these blocks in an element of the page, with the palette beside it. It takes
+ * the other options of `Blockly.inject`. Call the workspace's `dispose` when it's done with.
  */
 export function injectBlocks(
   container: Element,
-  options: Blockly.BlocklyOptions = {},
+  { move, ...options }: Omit<Blockly.BlocklyOptions, Fixed> = {},
 ): Blockly.WorkspaceSvg {
   const workspace = Blockly.inject(container, {
+    toolbox: palette,
+    collapse: true,
+    trashcan: false,
+    grid: { spacing: 26, length: 2, colour: token('dots') },
+    ...options,
+    move: { scrollbars: true, ...move },
     theme: blockTheme(),
-    renderer: 'zelos',
+    renderer: RENDERER,
+    plugins: { flyoutsVerticalToolbox: PaletteFlyout },
     // Without this, Blockly loads files from its own site.
     media: '/blockly/',
     sounds: false,
-    move: { scrollbars: true },
-    collapse: true,
     // A script can't hold a block that is turned off, or a comment on one.
     disable: false,
     comments: false,
-    ...options,
   });
   // `sounds` is only about files. Blockly also beeps, in the workspace and in the palette's own.
   for (const each of [workspace, workspace.getFlyout()?.getWorkspace()]) {
