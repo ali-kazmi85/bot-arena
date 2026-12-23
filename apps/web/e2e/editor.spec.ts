@@ -334,6 +334,75 @@ test('“Show block” scrolls to a block that is out of view', async ({ page })
   }
 });
 
+test('“Show block” finds blocks that are collapsed, in collapsed ones and below them', async ({
+  page,
+}) => {
+  const moves = (count: number) => Array.from({ length: count }, () => ({ type: 'move' }));
+  const scan = { sensor: 'scan', value: 'wall' };
+  const full = { type: 'if', branches: [{ condition: scan, body: moves(10) }], else: null };
+  const empty = {
+    type: 'if',
+    branches: [
+      { condition: scan, body: moves(14) },
+      { condition: null, body: moves(2) },
+    ],
+    else: null,
+  };
+  const loop = (...body: object[]) => ({ type: 'loop', count: null, body });
+  // Eleven loops, one in the other, which is a level too many.
+  let deep = loop(...moves(1));
+  for (let level = 0; level < 10; level += 1) deep = loop(deep);
+  const script = (id: string, ...pieces: object[]) => ({
+    [id]: blockScript(id, { program: move, draft: { version: 1, pieces } }),
+  });
+  const long = loop(...moves(480));
+  await store(page, {
+    ...script(
+      'small',
+      { x: 36, y: 28, body: [full, full, empty, loop(full, empty), deep] },
+      { x: 1500, y: 40, body: [loop(...moves(3))] },
+      { x: 1500, y: 900, condition: scan },
+    ),
+    ...script('big', { x: 36, y: 28, body: [full, full, long] }),
+  });
+
+  const items = problems(page).getByRole('listitem');
+  const selected = workspace(page).locator('.blocklyDraggable.blocklySelected');
+  // Two empty places, two loose pieces, a level too many, and then a block too many.
+  const cases = [0, 1, 2, 3, 4].map((index) => ['small', index, 5] as const);
+  for (const [id, index, count] of [...cases, ['big', 0, 1] as const]) {
+    await open(page, `/workshop?script=${id}`);
+    await expect(items).toHaveCount(count);
+    const message = await items.nth(index).locator('p').innerText();
+    await page.mouse.click(1000, 200, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Collapse Blocks' }).click();
+    // The two at the top, whose bodies aren't shown any more.
+    const ifs = blocks(page, 'if');
+    await expect(ifs.first().locator('.move').first()).toBeHidden();
+    await items.nth(index).getByRole('button').click();
+
+    await expect(selected, message).toHaveCount(1);
+    await expect(selected, message).toBeVisible();
+    const isMissing = message.includes('needs a condition');
+    const part = isMissing
+      ? selected.locator('> .blocklyOutlinePath')
+      : selected.locator('> .blocklyPath').first();
+    await expect
+      .poll(async () => {
+        const box = await boxOf(part);
+        const area = await boxOf(page.locator('.injectionDiv'));
+        // A block can be taller than the workspace. Then its top is what shows.
+        const bottom = Math.min(box.bottom, box.y + 60);
+        return box.x >= 223 && box.right <= area.right && box.y >= area.y && bottom <= area.bottom;
+      }, message)
+      .toBe(true);
+    // Those above it have nothing to do with it.
+    for (const above of [0, 1]) {
+      await expect(ifs.nth(above).locator('.move').first(), message).toBeHidden();
+    }
+  }
+});
+
 test('a draft that can’t be read falls back to the last finished script, with a message', async ({
   page,
 }) => {
@@ -501,6 +570,8 @@ test('menus, lists and hints show whole at the edges of the workspace', async ({
   // With all the room there is, and then with little left above the list of problems.
   for (const id of ['b', 'a']) {
     await open(page, `/workshop?script=${id}`);
+    // The list takes its room from the workspace.
+    if (id === 'a') await expect(problems(page)).toBeVisible();
     const { right, bottom, y } = await boxOf(page.locator('.injectionDiv'));
     for (const point of [
       { x: right - 30, y: y + 40 },
@@ -594,9 +665,12 @@ test('the check for leaks finds a script in any part of a request', async ({ pag
     for (const url of urls) await fetch(url).catch(() => null);
     await fetch('/fonts/barlow-OFL.txt', { method: 'POST', body: 'move' }).catch(() => null);
     await fetch('/fonts/barlow-OFL.txt');
+    console.log('move');
+    new WebSocket(`ws://${location.host}/move`);
   }, requests);
-  const found = leaks.filter((leak) => /^(GET|POST) /.test(leak));
-  expect(found).toHaveLength(requests.length + 1);
+  expect(leaks.filter((leak) => /^(GET|POST) /.test(leak))).toHaveLength(requests.length + 1);
+  expect(leaks).toContain('move');
+  await expect.poll(() => leaks.filter((leak) => leak.startsWith('ws:'))).toHaveLength(1);
 });
 
 test('the screen fits with problems and a long name, also on a phone', async ({ page }) => {

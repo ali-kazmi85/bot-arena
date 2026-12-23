@@ -89,8 +89,10 @@ export class BlocksEditor {
     if (!block) return;
     // Undo is for the player's own steps.
     Blockly.Events.setRecordUndo(false);
-    for (let around = block.getParent(); around; around = around.getParent()) {
-      if (around.isCollapsed()) around.setCollapsed(false);
+    // A collapsed block doesn't show its own empty place either.
+    if (input !== null) block.setCollapsed(false);
+    for (let around = block.getSurroundParent(); around; around = around.getSurroundParent()) {
+      around.setCollapsed(false);
     }
     Blockly.Events.setRecordUndo(true);
     void Blockly.renderManagement.finishQueuedRenders().then(() => {
