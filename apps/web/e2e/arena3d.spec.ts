@@ -339,6 +339,12 @@ test('changing the size of the window in the middle of an effect keeps the momen
   const smaller = await picture(page);
   expect(smaller.drawn?.state).toEqual(moving.drawn?.state);
   expect(smaller.drawn?.effects).toEqual(moving.drawn?.effects);
+  // Names and all, it's what a new arena of this size shows.
+  await switchTo(page, '2D grid').click();
+  await expect2D(page);
+  await switchTo(page, '3D arena').click();
+  await expect3D(page);
+  expect(await picture(page)).toEqual(smaller);
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect.poll(async () => await picture(page)).toEqual(moving);
   await play(page, 400);
@@ -865,6 +871,11 @@ test('a replay opens in 3D, and “Show sensors” works there as in 2D', async 
   await expect(drawnSensors).toHaveCount(2);
   await switchTo(page, '3D arena').click();
   expect(count(await picture(page))).toEqual([1, 1, 0, 1, 2, 1]);
+  // After a change, only the new way to draw is left.
+  await sensors.uncheck();
+  const { draws } = await read(page);
+  await page.keyboard.press('ArrowRight');
+  expect((await read(page)).draws).toBe(draws + 1);
 });
 
 test('sensors are drawn only from a trace that the viewer may see, and nothing says so', async ({
