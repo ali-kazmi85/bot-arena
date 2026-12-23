@@ -9,9 +9,9 @@ export interface EditorProps<Value> {
    */
   initial: Value;
   /**
-   * Call it with the whole script after every change, and it's saved at once. A program has to be
-   * one that `programSchema` accepts, while text can have errors. An editor that waits before it
-   * calls this has to call it before it's taken off the page.
+   * Call it with the whole script on every change, and it's saved at once. Never wait to call it:
+   * a closed tab gives no second chance, so the last edits would be lost. A program has to be one
+   * that `programSchema` accepts, while text can have errors.
    */
   onChange: (value: Value) => void;
 }

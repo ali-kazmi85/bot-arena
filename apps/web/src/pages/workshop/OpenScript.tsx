@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
-import { scriptStore } from '../../scripts/useScripts.ts';
+import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
@@ -26,6 +26,8 @@ export function OpenScript({ id, script, saved }: Props) {
   const navigate = useNavigate();
   const { warning, exportScript } = useExport();
   const isSaved = saved?.problem === null;
+  const { scripts } = useScripts();
+  const copy = saved?.copyId ? scripts.find((other) => other.id === saved.copyId) : undefined;
 
   return (
     <WorkshopFrame
@@ -56,10 +58,16 @@ export function OpenScript({ id, script, saved }: Props) {
               </Button>
             </Notice>
           )}
-          <SaveNotice problem={saved?.problem ?? null} />
-          {saved?.copyId && (
-            <Notice message="This script was also changed in another tab, and this is that version. Yours is saved as a separate script.">
-              <Link to={scriptLink(saved.copyId)}>Open your version</Link>
+          <SaveNotice script={saved?.problem ? saved : copy} />
+          {copy && (
+            <Notice
+              message={`This script was also changed in another tab, and this is that version. ${
+                copy.problem
+                  ? 'Yours is a separate script now, but it isn’t saved.'
+                  : 'Yours is saved as a separate script.'
+              }`}
+            >
+              <Link to={scriptLink(copy.id)}>Open your version</Link>
             </Notice>
           )}
           {warning !== null && <Notice message={warning} />}

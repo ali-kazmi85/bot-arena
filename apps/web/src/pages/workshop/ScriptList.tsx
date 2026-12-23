@@ -2,12 +2,12 @@ import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { downloadText } from '../../scripts/download.ts';
 import type { SavedScript, UnreadableScript } from '../../scripts/store.ts';
-import { useScripts } from '../../scripts/useScripts.ts';
+import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
 import { Button } from '../../ui/Button.tsx';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
-import { typeName, unreadableReasons } from './messages.ts';
+import { saveProblems, typeName, unreadableReasons } from './messages.ts';
 import { SaveNotice } from './SaveNotice.tsx';
 import { DeleteDialog, RenameDialog } from './ScriptDialogs.tsx';
 import styles from './ScriptList.module.css';
@@ -31,7 +31,7 @@ export function ScriptList() {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const hasScripts = scripts.length + unreadable.length > 0;
-  const problem = scripts.find((script) => script.problem)?.problem;
+  const unsaved = scripts.find((script) => script.problem);
 
   const ask = (next: Asking) => {
     setDeleted('');
@@ -44,7 +44,14 @@ export function ScriptList() {
 
   return (
     <>
-      <SaveNotice problem={problem ?? (available ? null : 'unavailable')} />
+      <SaveNotice script={unsaved} />
+      {!unsaved && !available && (
+        <Notice message={saveProblems.unavailable}>
+          <Button variant="secondary" onClick={scriptStore.refresh}>
+            Try again
+          </Button>
+        </Notice>
+      )}
       {warning !== null && <Notice message={warning} />}
       <div className={styles.page}>
         <h1>Workshop</h1>
@@ -110,8 +117,8 @@ export function ScriptList() {
           <div className={styles.section}>
             <h2 id={`${id}-unreadable`}>Scripts that can’t be read</h2>
             <p className={styles.detail}>
-              Nothing was erased, and your other scripts are fine. You can export what is stored, or
-              delete it.
+              Nothing was erased, and your other scripts aren’t affected. You can export what is
+              stored, or delete it.
             </p>
             <ul className={styles.list} aria-labelledby={`${id}-unreadable`}>
               {unreadable.map((script) => (

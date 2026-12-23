@@ -4,12 +4,10 @@ import type { SaveProblem, UnreadableScript } from '../../scripts/store.ts';
 export const typeName = (type: Content['type']) =>
   type === 'blocks' ? 'Block script' : 'Text script';
 
-export const saveProblems: Record<SaveProblem, string> = {
+export const saveProblems: Record<Exclude<SaveProblem, 'too-big'>, string> = {
   full: 'This browser has no room left for the game, so your changes aren’t being saved. Delete scripts you don’t need, or export a script to keep it.',
   unavailable:
     'This browser doesn’t let the game store anything, so your changes aren’t being saved. Export a script to keep it.',
-  'too-big':
-    'This script is too big to save, so your changes aren’t being saved. Make it shorter, or export it to keep it.',
 };
 
 export const unreadableReasons: Record<UnreadableScript['reason'], string> = {

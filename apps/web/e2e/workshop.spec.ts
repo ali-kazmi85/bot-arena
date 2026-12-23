@@ -13,22 +13,20 @@ const scriptNames = (page: Page) =>
 const textScript = (name: string, text: string) =>
   JSON.stringify({ format: 1, name, content: { type: 'text', text } });
 
-/** Changes storage as another tab does, in a tab that shows nothing of the app. */
-async function elsewhere(page: Page, key: string, value: string | null) {
+/** Changes storage as another tab does, from one that shows nothing of the app. */
+async function elsewhere(page: Page, changes: Record<string, string | null>) {
   const other = await page.context().newPage();
   await other.goto('/fonts/barlow-OFL.txt');
   await other.evaluate(
-    ([name, data]) => {
-      if (data === null) localStorage.removeItem(name);
-      else localStorage.setItem(name, data);
+    ([prefix, entries]) => {
+      for (const [id, data] of entries) {
+        if (data === null) localStorage.removeItem(prefix + id);
+        else localStorage.setItem(prefix + id, data);
+      }
     },
-    [KEY + key, value] as const,
+    [KEY, Object.entries(changes)] as const,
   );
   await other.close();
-}
-
-async function seed(page: Page, scripts: Record<string, string>) {
-  for (const [key, value] of Object.entries(scripts)) await elsewhere(page, key, value);
 }
 
 test('scripts survive a refresh and a new visit, and a link doesn’t pile up copies', async ({
@@ -61,7 +59,7 @@ test('scripts survive a refresh and a new visit, and a link doesn’t pile up co
 test('a refresh and Back keep an edited script open', async ({ page }) => {
   await open(page, '/workshop?bot=sentry&editor=text');
   const key = await page.evaluate(() => localStorage.key(0) ?? '');
-  await elsewhere(page, key.slice(KEY.length), textScript('Sentry', '# edited\nshoot'));
+  await elsewhere(page, { [key.slice(KEY.length)]: textScript('Sentry', '# edited\nshoot') });
   // The other tab's change shows here at once.
   await expect(page.getByText('# edited')).toBeVisible();
   await page.reload();
@@ -73,7 +71,7 @@ test('a refresh and Back keep an edited script open', async ({ page }) => {
 
 test('a player can export, rename and delete by keyboard', async ({ page }) => {
   const written = '# é 🤖, not finished\r\nloop {\r\n  mvoe';
-  await seed(page, { a: textScript('CON', written), b: textScript('Other', 'move') });
+  await elsewhere(page, { a: textScript('CON', written), b: textScript('Other', 'move') });
   await open(page, hunterLink);
   await expect(
     page.getByRole('complementary').getByRole('link', { name: 'Hunter' }),
@@ -141,7 +139,7 @@ test('a player can export, rename and delete by keyboard', async ({ page }) => {
 });
 
 test('a dialog opened right after another one closed stays open', async ({ page }) => {
-  await seed(page, { a: textScript('Mine', 'move') });
+  await elsewhere(page, { a: textScript('Mine', 'move') });
   await open(page, '/workshop');
   for (const name of ['Rename Mine', 'Delete Mine']) {
     const button = page.getByRole('button', { name });
@@ -160,7 +158,7 @@ test('a dialog opened right after another one closed stays open', async ({ page 
 
 test('damaged and newer data is shown, kept and deleted only on request', async ({ page }) => {
   const newer = JSON.stringify({ format: 2, name: 'Later' });
-  await seed(page, { a: textScript('Fine', 'move'), bad: '{"format":1,', later: newer });
+  await elsewhere(page, { a: textScript('Fine', 'move'), bad: '{"format":1,', later: newer });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
@@ -204,7 +202,7 @@ test('full storage is reported, and the script is saved once there is room', asy
   await expect(page.getByRole('alert')).toContainText(
     'no room left for the game, so your changes aren’t being saved',
   );
-  await expect(page.getByText('Block script, not saved')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Block script, not saved').first()).toBeVisible();
 
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
@@ -237,9 +235,9 @@ test('blocked storage is reported, and a refresh still opens the bot', async ({ 
 });
 
 test('a script deleted in another tab stays on screen and can be saved again', async ({ page }) => {
-  await seed(page, { a: textScript('Mine', 'shoot') });
+  await elsewhere(page, { a: textScript('Mine', 'shoot') });
   await open(page, '/workshop?script=a');
-  await elsewhere(page, 'a', null);
+  await elsewhere(page, { a: null });
   await expect(page.getByRole('alert')).toContainText('deleted or damaged outside this tab');
   await expect(page.getByText('shoot', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save it again' }).click();
@@ -251,24 +249,51 @@ test('a script deleted in another tab stays on screen and can be saved again', a
   await expect(heading(page)).toHaveText('Script not found');
 });
 
-test('if two tabs change a script, the player can open their own version', async ({ page }) => {
+test('if two tabs change a script, the player hears where their version is, and if it’s saved', async ({
+  page,
+}) => {
   // Only this tab can't store anything, so its new script is a change that waits.
   await page.addInitScript(() => {
+    const store = Reflect.get(Storage.prototype, 'setItem');
     Storage.prototype.setItem = () => {
       throw new DOMException('Full', 'QuotaExceededError');
     };
+    window.addEventListener('make-room', () => {
+      Storage.prototype.setItem = store;
+    });
   });
   await open(page, '/workshop?bot=sentry&editor=text');
-  await expect(page.getByText('Text script, not saved')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Text script, not saved').first()).toBeVisible();
   const id = await page.evaluate(() => {
     const { usr } = history.state as { usr: { script: string } };
     return usr.script;
   });
-  await elsewhere(page, id, textScript('Sentry', '# theirs'));
+  await elsewhere(page, { [id]: textScript('Sentry', '# theirs') });
   await expect(page.getByText('# theirs')).toBeVisible();
+  const alerts = page.getByRole('alert');
+  const panel = page.getByRole('complementary').getByRole('listitem');
+  await expect(alerts).toHaveCount(2);
+  await expect(alerts.first()).toContainText('so your changes aren’t being saved');
+  await expect(alerts.last()).toContainText('Yours is a separate script now, but it isn’t saved.');
+  await expect(panel).toHaveText(['SentryText script', 'Sentry 2Text script, not saved']);
+
+  await page.evaluate(() => window.dispatchEvent(new Event('make-room')));
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(alerts).toHaveCount(1);
+  await expect(alerts).toContainText('Yours is saved as a separate script.');
+  await expect(panel).toHaveText(['SentryText script', 'Sentry 2Text script']);
   await page.getByRole('link', { name: 'Open your version' }).click();
   await expect(heading(page)).toHaveText('Sentry 2');
+  await expect(page.getByText('Text script, saved in this browser')).toBeVisible();
   await expect(page.getByText('turn right')).toBeVisible();
+
+  // Without the copy, there is nothing left to say about it.
+  await page.getByRole('link', { name: 'Manage your scripts' }).click();
+  await page.getByRole('button', { name: 'Delete Sentry 2' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('link', { name: 'Sentry' }).click();
+  await expect(page.getByText('# theirs')).toBeVisible();
+  await expect(alerts).toHaveCount(0);
 });
 
 test('a block script too big for a text file is exported whole, and the player is told', async ({
@@ -280,7 +305,7 @@ test('a block script too big for a text file is exported whole, and the player i
   }));
   const program = { astVersion: 1, body: [{ id: 1, type: 'if', branches, else: null }] };
   const content = { type: 'blocks', program };
-  await seed(page, { a: JSON.stringify({ format: 1, name: 'Big', content }) });
+  await elsewhere(page, { a: JSON.stringify({ format: 1, name: 'Big', content }) });
   for (const path of ['/workshop', '/workshop?script=a']) {
     await open(page, path);
     const started = page.waitForEvent('download');
@@ -299,7 +324,7 @@ test('scripts go nowhere but this browser', async ({ page }) => {
     sent.push(`${request.method()} ${request.url()} ${request.postData() ?? ''}`),
   );
   page.on('console', (message) => sent.push(message.text()));
-  await seed(page, { a: textScript('Secret name', '# secret plan') });
+  await elsewhere(page, { a: textScript('Secret name', '# secret plan') });
   await open(page, '/workshop');
   await page.getByRole('link', { name: 'Secret name' }).click();
   await expect(page.getByText('# secret plan')).toBeVisible();
@@ -311,7 +336,7 @@ test('scripts go nowhere but this browser', async ({ page }) => {
 });
 
 test('long names and text fit, also on a phone', async ({ page }) => {
-  await seed(page, {
+  await elsewhere(page, {
     a: textScript('W'.repeat(40), 'x'.repeat(500)),
     b: textScript('Short', 'move'),
     bad: '{',

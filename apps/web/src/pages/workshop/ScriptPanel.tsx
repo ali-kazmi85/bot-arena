@@ -16,11 +16,14 @@ export function ScriptPanel({ openId }: { openId: string }) {
         Your scripts
       </h2>
       <ul className={styles.list}>
-        {scripts.map(({ id, name, content }) => (
+        {scripts.map(({ id, name, content, problem }) => (
           <li key={id}>
             <Link to={scriptLink(id)} aria-current={id === openId ? 'page' : undefined}>
               <ScriptName name={name} />
-              <span className={styles.type}>{typeName(content.type)}</span>
+              <span className={styles.type}>
+                {typeName(content.type)}
+                {problem && ', not saved'}
+              </span>
             </Link>
           </li>
         ))}
