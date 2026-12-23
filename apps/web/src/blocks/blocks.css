@@ -1,0 +1,221 @@
+/*
+ * The look of Blockly, which gives its own elements these class names. The renderer adds no styles,
+ * and Blockly's other ones are for a white page.
+ */
+.injectionDiv {
+  /* Menus and lists are in here, but can be longer than the room that is left. */
+  overflow: visible;
+  --blockly-active-node-color: var(--color-sensor);
+  --blockly-active-tree-color: var(--color-sensor);
+}
+
+/*
+ * The blocks and the palette cut off what is outside them by themselves. A block that is being moved
+ * or deleted is in a layer of its own, which doesn't. Menus are closed then.
+ */
+.injectionDiv:has(> :is(.blocklyBlockDragSurface, .blocklyAnimationLayer) > g > *) {
+  overflow: clip;
+}
+
+.injectionDiv .blocklySvg {
+  background: var(--color-background);
+}
+
+.injectionDiv .blocklyMainBackground {
+  stroke: none;
+}
+
+.injectionDiv .blocklyFlyoutBackground {
+  fill: var(--color-surface);
+  fill-opacity: 1;
+}
+
+.injectionDiv .blocklyScrollbarHandle,
+.injectionDiv .blocklyFlyout .blocklyScrollbarHandle {
+  fill: var(--color-line);
+}
+
+.injectionDiv .blocklyScrollbarHandle:hover {
+  fill: var(--color-line-control);
+}
+
+/* Blocks. The edge, in the background's color, is the gap between one and the next. */
+.injectionDiv .blocklyPath {
+  stroke-width: 4px;
+}
+
+.injectionDiv .blocklyText {
+  fill: var(--color-text-on-main);
+  font: 600 var(--text-body) var(--font-body);
+}
+
+.injectionDiv .blocklyFieldRect {
+  fill: var(--color-background);
+  stroke: none;
+}
+
+.injectionDiv .sensor > .blocklyField > .blocklyFieldRect {
+  rx: 14px;
+  ry: 14px;
+}
+
+.injectionDiv .blocklyDropdownField .blocklyText,
+.injectionDiv .blocklyInputField .blocklyText,
+.injectionDiv .blockButton .blocklyText {
+  fill: var(--color-text);
+}
+
+.injectionDiv .blockButton {
+  cursor: pointer;
+}
+
+.injectionDiv .blocklyEditableField:hover > .blocklyFieldRect,
+.injectionDiv .blockButton:hover > .blocklyFieldRect {
+  stroke: var(--color-text);
+  stroke-width: 2px;
+}
+
+.injectionDiv .blocklySelected > .blocklyPathSelected {
+  fill: none;
+  stroke: var(--color-sensor);
+}
+
+/* A sensor has the same color, so its ring needs another. */
+.injectionDiv .sensor.blocklySelected > .blocklyPathSelected {
+  stroke: var(--color-text);
+}
+
+.injectionDiv .hasProblem > .blocklyPath:not(.blocklyPathSelected) {
+  stroke: var(--color-opponent);
+}
+
+.injectionDiv .blocklyInsertionMarker > .blocklyPath {
+  fill-opacity: 0.4;
+  stroke: none;
+}
+
+.injectionDiv .blocklyHighlightedConnectionPathVisible {
+  stroke: var(--color-text);
+}
+
+/* The palette's own color is its blocks' gap. */
+.injectionDiv .blocklyFlyout .blocklyPath {
+  stroke: var(--color-surface);
+}
+
+/* The palette's words. */
+.injectionDiv .paletteHeading .blocklyFlyoutLabelText {
+  fill: var(--color-text);
+  font: 700 var(--text-large) var(--font-display);
+}
+
+.injectionDiv .paletteText .blocklyFlyoutLabelText {
+  fill: var(--color-text-muted);
+  font: 400 var(--text-small) var(--font-body);
+}
+
+/* The box for a loop's count. */
+.blocklyWidgetDiv .blocklyHtmlInput {
+  border: 0;
+  /* Blockly sets a round corner on the element itself. */
+  border-radius: 0 !important;
+  outline: 2px solid var(--color-sensor);
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+.blocklyWidgetDiv .blocklyHtmlInput.blocklyInvalidInput {
+  outline-color: var(--color-opponent);
+}
+
+.blocklyWidgetDiv .blocklyInputWarningIconShape {
+  fill: var(--color-opponent);
+}
+
+.blocklyWidgetDiv .blocklyInputWarningIconSymbol {
+  fill: var(--color-background);
+}
+
+.blocklyInputWarning {
+  display: none;
+}
+
+/* Menus, and the values of a dropdown. */
+.blocklyDropDownDiv {
+  padding: 0;
+  border: 1px solid var(--color-line-control) !important;
+  border-radius: 0;
+  background: var(--color-surface) !important;
+  box-shadow: none;
+}
+
+.blocklyDropDownArrow {
+  display: none;
+}
+
+.blocklyWidgetDiv .blocklyMenu,
+.blocklyDropDownDiv .blocklyMenu {
+  border: 0;
+  border-radius: 0;
+  background: var(--color-surface);
+  box-shadow: none;
+  font: 500 var(--text-small) var(--font-body);
+}
+
+.blocklyWidgetDiv .blocklyContextMenu {
+  outline: 1px solid var(--color-line-control);
+  outline-offset: 0;
+}
+
+.blocklyMenu .blocklyMenuItem {
+  padding-block: 8px;
+  color: var(--color-text);
+}
+
+.blocklyMenu .blocklyMenuItemDisabled {
+  color: var(--color-line-control);
+}
+
+.blocklyMenu .blocklyMenuItemHighlight {
+  background: var(--color-control);
+}
+
+.blocklyMenu .blocklyMenuItemContent .blocklyShortcutContainer .blocklyShortcut {
+  color: var(--color-text-muted);
+}
+
+/* The tick is a dark picture. */
+.blocklyMenuItemSelected .blocklyMenuItemCheckbox {
+  filter: invert(1);
+}
+
+.blocklyMenuSeparator {
+  background: var(--color-line);
+}
+
+.blocklyTooltipDiv {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line-control);
+  background: var(--color-surface);
+  box-shadow: none;
+  color: var(--color-text);
+  font: 400 var(--text-small) var(--font-body);
+  opacity: 1;
+}
+
+/* Hints, such as how to move a block with the keyboard. */
+.injectionDiv .blocklyToast {
+  /* Blockly moves it in from below the workspace, where the page's buttons are. */
+  bottom: 2rem !important;
+  border: 1px solid var(--color-line-control);
+  border-radius: 0;
+  background: var(--color-surface-selected);
+  color: var(--color-text);
+  font: 400 var(--text-body) / 1.5 var(--font-body);
+}
+
+.injectionDiv .blocklyToast rect {
+  fill: var(--color-text);
+}

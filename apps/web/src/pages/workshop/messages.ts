@@ -15,5 +15,17 @@ export const unreadableReasons: Record<UnreadableScript['reason'], string> = {
   damaged: 'Its stored data is damaged or from an old version of the game.',
 };
 
+export const lostDraft =
+  'The latest changes to this script can’t be read, so this is its last finished version. If you change it, that replaces them.';
+
+export const unfinishedFile =
+  'The file has the last finished version of this script, without your latest changes. Fix the problems with the blocks, then export it again.';
+
+export const unfinishedCopy =
+  'Fix the problems with the blocks first. Then the script can be copied as text.';
+
+export const tooBigToCopy = (bytes: number, limit: number) =>
+  `This script is too long to copy to a text script. As text it’s ${bytes.toLocaleString('en-US')} bytes, and the limit is ${limit.toLocaleString('en-US')}.`;
+
 export const tooManyBytes = (bytes: number) =>
   `The file has the whole script, but at ${bytes.toLocaleString('en-US')} bytes it’s over the 10 KB limit, so it can’t be used as a text script.`;

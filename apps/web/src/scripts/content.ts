@@ -1,21 +1,42 @@
 import type { Program } from '@bot-arena/contracts';
 import { formatProgram, MAX_TEXT_BYTES } from '@bot-arena/script';
+import type { Draft } from './draft.ts';
 
-/** A block script is kept as its AST, and a text script as exactly what the player typed. */
-export type Content = { type: 'blocks'; program: Program } | { type: 'text'; text: string };
+/** A block script is kept as its AST, with a draft while the blocks aren't a finished script. */
+export interface BlockContent {
+  type: 'blocks';
+  /** The last finished version. */
+  program: Program;
+  /** Every block in the workspace, if there is something left to fix. */
+  draft?: Draft;
+  /** A stored draft that can't be read, as it was. It's kept until the player's next change. */
+  lostDraft?: unknown;
+}
+
+/** A text script is kept as exactly what the player typed. */
+export type Content = BlockContent | { type: 'text'; text: string };
 
 export interface Script {
   name: string;
   content: Content;
 }
 
-/** The script as text. A text script's own text can have errors in it. */
+/** The script as text: a block script's last finished version, or a text script with its errors. */
 export function textOf(content: Content): string {
   return content.type === 'text' ? content.text : formatProgram(content.program).text;
 }
 
 export function sameContent(a: Content, b: Content): boolean {
-  return a.type === b.type && textOf(a) === textOf(b);
+  return a.type === b.type && textOf(a) === textOf(b) && draftOf(a) === draftOf(b);
+}
+
+/** Whether the script has a stored draft that this release can't read. */
+export const hasLostDraft = (content: Content): boolean =>
+  content.type === 'blocks' && content.lostDraft !== undefined;
+
+/** A draft always has its keys in the same order, so its JSON tells two apart. */
+function draftOf(content: Content): string | undefined {
+  return content.type === 'blocks' ? JSON.stringify(content.draft ?? content.lostDraft) : undefined;
 }
 
 export interface ScriptFile {

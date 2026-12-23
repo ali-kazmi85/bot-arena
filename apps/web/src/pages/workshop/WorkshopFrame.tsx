@@ -16,7 +16,7 @@ interface Props {
 /** The layout around either editor, from docs/design/02-block-editor.png and 03-text-editor.png. */
 export function WorkshopFrame({ title, description, actions, notices, editor, panel }: Props) {
   return (
-    <>
+    <div className={styles.frame}>
       <div className={styles.bar}>
         <div className={styles.title}>
           <h1>{title}</h1>
@@ -26,11 +26,11 @@ export function WorkshopFrame({ title, description, actions, notices, editor, pa
       </div>
       {notices}
       <div className={styles.columns}>
-        <div>{editor}</div>
+        <div className={styles.editor}>{editor}</div>
         <aside className={styles.panel} aria-label="Side panel">
           {panel}
         </aside>
       </div>
-    </>
+    </div>
   );
 }

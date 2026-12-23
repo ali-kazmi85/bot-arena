@@ -1,9 +1,16 @@
+import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
 import { HomePage } from './pages/home/HomePage.tsx';
-import { WorkshopPage } from './pages/workshop/WorkshopPage.tsx';
 import { ButtonLink } from './ui/ButtonLink.tsx';
+import { LoadBoundary } from './ui/LoadBoundary.tsx';
 import { MessagePage } from './ui/MessagePage.tsx';
+
+/** Scripts and their editors are most of the app, and the home page needs none of it. */
+const WorkshopPage = lazy(async () => {
+  const { WorkshopPage: Page } = await import('./pages/workshop/WorkshopPage.tsx');
+  return { default: Page };
+});
 
 const chooseBot = (
   <ButtonLink variant="main" to="/">
@@ -18,7 +25,14 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<HomePage />} />
-          <Route path="workshop" element={<WorkshopPage />} />
+          <Route
+            path="workshop"
+            element={
+              <LoadBoundary name="The workshop">
+                <WorkshopPage />
+              </LoadBoundary>
+            }
+          />
           {/* #35 builds these two screens. */}
           <Route
             path="replays"

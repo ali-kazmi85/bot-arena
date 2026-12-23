@@ -20,7 +20,9 @@ import {
   times,
 } from '../../../../packages/script/test/helpers.ts';
 import type { Random } from '../../../../packages/script/test/helpers.ts';
-import { readProgram, showProgram } from './index.ts';
+import { makeDraft } from '../scripts/draft.ts';
+import { readRecord, writeRecord } from '../scripts/record.ts';
+import { readProgram, showDraft, showProgram } from './index.ts';
 import { TOKENS } from './options.ts';
 import {
   build,
@@ -661,6 +663,72 @@ function shouldBeValid(): boolean {
   );
 }
 
+describe('unfinished blocks', () => {
+  /** The same as `wordsOf` a stack, for each stack with where it is. */
+  const shown = () =>
+    workspace.getTopBlocks(true).map((top) => {
+      const { x, y } = top.getRelativeToSurfaceXY();
+      return { x, y, text: shownBy(top) };
+    });
+
+  it('come back as they were, after any edits, by way of storage', async () => {
+    const random = randomFrom(18);
+    let drafts = 0;
+    for (let round = 0; round < 80; round += 1) {
+      workspace = new Blockly.Workspace();
+      if (round % 2 === 0) showProgram(randomProgram(random, 4, 6), workspace);
+      for (let step = 0; step < 12; step += 1) {
+        pick(random, edits)(random);
+        await settle();
+      }
+      for (const block of workspace.getAllBlocks(false)) {
+        // Neither is part of a draft.
+        block.setCollapsed(false);
+        block.setDisabledReason(false, 'MANUALLY_DISABLED');
+      }
+      for (const top of workspace.getTopBlocks(false)) {
+        top.moveBy(random(4000) - 2000, random(4000) - 2000);
+      }
+      const { draft } = readProgram(workspace);
+      if (!draft) continue;
+      drafts += 1;
+      const [before, wrong] = [shown(), problems()];
+      const content = { type: 'blocks', program: builtInPrograms.sentry, draft } as const;
+      const read = readRecord(writeRecord({ name: 'x', content }));
+      expect(read).toEqual({ ok: true, script: { name: 'x', content } });
+      workspace = new Blockly.Workspace();
+      showDraft(draft, workspace);
+      expect(shown()).toEqual(before);
+      expect(problems()).toEqual(wrong);
+      // Opening isn't a change.
+      expect(readProgram(workspace).draft).toEqual(draft);
+    }
+    expect(drafts).toBeGreaterThan(30);
+  });
+
+  it('are the whole draft, with their text even where a condition is missing', () => {
+    build(workspace, [loopTimes('3', ifBlock([[null, move], [scan('wall')]], []))]);
+    const { program: finished, body, draft } = readProgram(workspace);
+    expect(finished).toBeNull();
+    expect(formatProgram({ body }).text).toBe(
+      'loop 3 {\n  if … {\n    move\n  } else if scan is wall {\n  } else {\n  }\n}',
+    );
+    const branches = [
+      { condition: null, body: [{ type: 'move' as const }] },
+      { condition: { sensor: 'scan' as const, value: 'wall' as const }, body: [] },
+    ];
+    const inside = { type: 'if' as const, branches, else: [] };
+    expect(draft).toEqual(
+      makeDraft([{ x: 0, y: 0, body: [{ type: 'loop', count: 3, body: [inside] }] }]),
+    );
+  });
+
+  it('are nothing extra once the script is finished', () => {
+    build(workspace, [ifBlock([[scan('wall')]])]);
+    expect(readProgram(workspace).draft).toBeNull();
+  });
+});
+
 describe('any arrangement', () => {
   it('gives a valid AST or a message about a block that is there', async () => {
     const random = randomFrom(1117);
@@ -704,6 +772,12 @@ describe('the look', () => {
   it('uses tokens that exist', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../styles/tokens.css'), 'utf8');
     for (const token of Object.values(TOKENS)) expect(css).toContain(`${token}:`);
+  });
+
+  it('has Blockly’s license beside the files that were copied from it', () => {
+    const blockly = dirname(createRequire(import.meta.url).resolve('blockly'));
+    const own = readFileSync(resolve(import.meta.dirname, '../../public/blockly/LICENSE'));
+    expect(own.equals(readFileSync(resolve(blockly, 'LICENSE')))).toBe(true);
   });
 
   it('has Blockly’s own pictures among the game’s files', () => {

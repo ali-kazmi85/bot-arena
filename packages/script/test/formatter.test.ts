@@ -149,6 +149,22 @@ loop {
   });
 });
 
+it('an unfinished script shows where a condition is missing, and doesn’t parse', () => {
+  const branches = [
+    { condition: null, body: [{ type: 'move' as const }] },
+    { condition: { sensor: 'scan' as const, value: 'wall' as const }, body: [] },
+    { condition: null, body: [] },
+  ];
+  const { text, lines } = formatProgram({ body: [{ type: 'if', branches, else: null }] });
+  expect(text).toBe(`if … {
+  move
+} else if scan is wall {
+} else if … {
+}`);
+  expect(lines.size).toBe(0);
+  expect(parseScript(text).program).toBeNull();
+});
+
 describe('formatting and then parsing', () => {
   it('returns the same AST, IDs included, for 1,000 generated ASTs', () => {
     const random = randomFrom(12);

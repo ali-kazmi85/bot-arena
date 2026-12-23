@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { e2ePorts } from './ports.ts';
 
 /** Every kind of screen the app can show. */
 export const screens = [
@@ -12,11 +15,37 @@ export const screens = [
   '/no-such-page',
 ];
 
-/** Opens a screen and waits for its text to be drawn in its own fonts. */
+/** Opens a screen and waits until all of it is there, with its text drawn in its own fonts. */
 export async function open(page: Page, path: string) {
   await page.goto(path);
   await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.getByText('is loading…').waitFor({ state: 'detached' });
   await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Lists everything from now on that could carry a script out of the page: console messages, and
+ * requests for anything but a file of the game or a screen in `opened`. The list grows as they come.
+ */
+export function watchLeaks(page: Page, opened: string[]): string[] {
+  const { WEB_PORT } = e2ePorts();
+  // What the server under test serves, as `playwright.config.ts` builds it.
+  const site = resolve(import.meta.dirname, `../node_modules/.cache/e2e/${WEB_PORT}`);
+  const leaks: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    // A picture inside a style sheet, which nothing sends.
+    if (url.startsWith('data:')) return;
+    const { origin, pathname, search } = new URL(url);
+    const isOwn = origin === `http://127.0.0.1:${WEB_PORT}`;
+    const isFile = search === '' && /\.\w+$/.test(pathname) && existsSync(site + pathname);
+    const isScreen = request.isNavigationRequest() && opened.includes(pathname + search);
+    const isPlain = request.method() === 'GET' && request.postData() === null;
+    if (!isOwn || !isPlain || !(isFile || isScreen)) leaks.push(`${request.method()} ${url}`);
+  });
+  page.on('websocket', (socket) => leaks.push(socket.url()));
+  page.on('console', (message) => leaks.push(message.text()));
+  return leaks;
 }
 
 export type Point = readonly [x: number, y: number];
@@ -60,16 +89,29 @@ export function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const things: { name: string; node: Node; rect: DOMRect }[] = [];
     for (const element of document.querySelectorAll('a, button, label, input, svg')) {
+      // Blockly draws its workspace, palette and scrollbars as pictures on top of each other. The
+      // texts in them are still checked.
+      if (element.matches('.injectionDiv svg')) continue;
       const name = `<${element.tagName.toLowerCase()}> ${element.textContent}`;
       things.push({ name, node: element, rect: element.getBoundingClientRect() });
     }
+    // Only what the workspace shows: the rest of a long script or palette is scrolled out of it.
+    const shown = document.querySelector('.injectionDiv')?.getBoundingClientRect();
+    const cut = (rect: DOMRect, { left, top, right, bottom }: DOMRect) => {
+      const [x, y] = [Math.max(rect.left, left), Math.max(rect.top, top)];
+      const width = Math.min(rect.right, right) - x;
+      return new DOMRect(x, y, Math.max(0, width), Math.max(0, Math.min(rect.bottom, bottom) - y));
+    };
     const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (texts.nextNode()) {
       const node = texts.currentNode;
+      const isBlocks = node.parentElement?.closest('.injectionDiv');
       const range = document.createRange();
       range.selectNodeContents(node);
       const name = `"${node.textContent}"`;
-      for (const rect of range.getClientRects()) things.push({ name, node, rect });
+      for (const rect of range.getClientRects()) {
+        things.push({ name, node, rect: isBlocks && shown ? cut(rect, shown) : rect });
+      }
     }
     const drawn = things.filter(({ rect }) => rect.width > 0 && rect.height > 0);
     const width = document.documentElement.clientWidth;

@@ -1,14 +1,20 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
-import { typeName } from './messages.ts';
-import { BlockEditor, TextEditor } from './ReadOnlyEditors.tsx';
+import { CopyNotice } from './CopyNotice.tsx';
+import { LazyBlockEditor } from './LazyBlockEditor.tsx';
+import { lostDraft, typeName } from './messages.ts';
 import { SaveNotice } from './SaveNotice.tsx';
 import { ScriptName } from './ScriptName.tsx';
 import { ScriptPanel } from './ScriptPanel.tsx';
+import { ScriptText } from './ScriptText.tsx';
+import { TextEditor } from './TextEditor.tsx';
+import { useCopyToText } from './useCopyToText.ts';
 import { useExport } from './useExport.ts';
 import { WorkshopFrame } from './WorkshopFrame.tsx';
 import { scriptLink } from './workshopLink.ts';
@@ -25,23 +31,37 @@ export function OpenScript({ id, script, saved }: Props) {
   usePageTitle(name);
   const navigate = useNavigate();
   const { warning, exportScript } = useExport();
+  const copying = useCopyToText(script);
+  /** What the blocks say now, which can be more than their last finished version. */
+  const [text, setText] = useState<string | null>(null);
   const isSaved = saved?.problem === null;
   const { scripts } = useScripts();
   const copy = saved?.copyId ? scripts.find((other) => other.id === saved.copyId) : undefined;
+
+  const save = (changed: Content) => {
+    scriptStore.save(id, version, changed);
+  };
 
   return (
     <WorkshopFrame
       title={<ScriptName name={name} />}
       description={`${typeName(content.type)}, ${isSaved ? 'saved in this browser' : 'not saved'}`}
       actions={
-        <Button
-          variant="outline"
-          onClick={() => {
-            exportScript(script);
-          }}
-        >
-          Export file
-        </Button>
+        <>
+          {content.type === 'blocks' && (
+            <Button variant="outline" onClick={copying.copy}>
+              Copy to a text script
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => {
+              exportScript(script);
+            }}
+          >
+            Export file
+          </Button>
+        </>
       }
       notices={
         <>
@@ -70,30 +90,36 @@ export function OpenScript({ id, script, saved }: Props) {
               <Link to={scriptLink(copy.id)}>Open your version</Link>
             </Notice>
           )}
+          {hasLostDraft(content) && <Notice message={lostDraft} />}
+          <CopyNotice result={copying.result} />
           {warning !== null && <Notice message={warning} />}
         </>
       }
       // An editor belongs to the version it opened, so a late change can't undo another tab's.
       editor={
         content.type === 'blocks' ? (
-          <BlockEditor
+          <LazyBlockEditor
             key={`${id} ${version}`}
-            initial={content.program}
-            onChange={(program) => {
-              scriptStore.save(id, version, { type: 'blocks', program });
-            }}
+            initial={content}
+            onChange={save}
+            onText={setText}
           />
         ) : (
           <TextEditor
             key={`${id} ${version}`}
             initial={content.text}
-            onChange={(text) => {
-              scriptStore.save(id, version, { type: 'text', text });
+            onChange={(typed) => {
+              save({ type: 'text', text: typed });
             }}
           />
         )
       }
-      panel={<ScriptPanel openId={id} />}
+      panel={
+        <>
+          {content.type === 'blocks' && <ScriptText text={text ?? textOf(content)} />}
+          <ScriptPanel openId={id} />
+        </>
+      }
     />
   );
 }

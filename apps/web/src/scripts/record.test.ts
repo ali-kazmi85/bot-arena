@@ -8,18 +8,31 @@ import {
   times,
 } from '../../../../packages/script/test/helpers.ts';
 import type { Script } from './content.ts';
-import { MAX_RECORD_LENGTH, readRecord, writeRecord } from './record.ts';
+import { makeDraft } from './draft.ts';
+import { FORMAT, MAX_RECORD_LENGTH, readRecord, writeRecord } from './record.ts';
 
 const text: Script = { name: 'Hunter copy', content: { type: 'text', text: designScript } };
 const blocks: Script = {
   name: 'Hunter',
   content: { type: 'blocks', program: builtInPrograms.hunter },
 };
+const unfinished: Script = {
+  name: 'Loose',
+  content: {
+    type: 'blocks',
+    program: builtInPrograms.sentry,
+    draft: makeDraft([
+      { x: 5, y: -5, body: [{ type: 'loop', count: 3, body: [{ type: 'shoot' }] }] },
+      { x: 0, y: 90, condition: { sensor: 'radar', value: 'left' } },
+    ]),
+  },
+};
 const record = { format: 1, name: 'x', content: { type: 'text', text: 'move' } };
 
 it.each([
   text,
   blocks,
+  unfinished,
   { name: '🤖', content: { type: 'text', text: '' } },
   { name: '"\\', content: { type: 'text', text: '\0\r\n\u2028"\\ é 🤖 \ud83e' } },
 ] satisfies Script[])('a stored script reads back the same: $name', (script) => {
@@ -83,7 +96,7 @@ describe('data that isn’t a script of this format', () => {
 
   it('is newer if a later release wrote it', () => {
     for (const later of [
-      { ...record, format: 2 },
+      { ...record, format: FORMAT + 1 },
       { format: 9, name: 'x', other: [] },
     ]) {
       const read = readRecord(JSON.stringify(later));
@@ -102,7 +115,7 @@ describe('data that isn’t a script of this format', () => {
 
   it('never makes reading throw or give something else, however it was damaged', () => {
     const random = randomFrom(2026);
-    const originals = [writeRecord(text), writeRecord(blocks)];
+    const originals = [writeRecord(text), writeRecord(blocks), writeRecord(unfinished)];
     const pieces = ['', '"', '}', '{', ',', '0', 'null', '\\', '\ud83e', '\0', '"format":2,'];
     let readable = 0;
     for (let i = 0; i < 4000; i += 1) {

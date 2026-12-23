@@ -20,6 +20,15 @@ export class CountField extends Blockly.FieldTextInput {
     return COUNT.test(text.trim()) ? text.trim() : null;
   }
 
+  /**
+   * Blockly doesn't draw a field again if its value stays the same. After “5”, nothing and “5”
+   * again, the box would still say that the count is wrong.
+   */
+  protected override doValueUpdate_(value: string): void {
+    super.doValueUpdate_(value);
+    if (this.isBeingEdited_) this.forceRerender();
+  }
+
   /** Hides the count of a loop that repeats forever. It's kept for when the player wants it back. */
   setUsed(used: boolean): void {
     this.used = used;
@@ -76,11 +85,6 @@ export class ButtonField extends Blockly.Field<string> {
       this.label,
     );
     return true;
-  }
-
-  /** The palette's blocks are only for dragging. */
-  override isClickableInFlyout(): boolean {
-    return false;
   }
 
   protected override showEditor_(): void {

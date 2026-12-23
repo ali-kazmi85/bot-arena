@@ -14,6 +14,8 @@ export default defineConfig({
   // Vite's cache and its one-process-per-project lock. One folder per port lets servers and
   // end-to-end runs on different ports share a checkout.
   cacheDir: `node_modules/.vite/${server.port}`,
+  // The block editor's file, which is mostly Blockly, is loaded only where it's used.
+  build: { chunkSizeWarningLimit: 900 },
   server,
   preview: server,
 });

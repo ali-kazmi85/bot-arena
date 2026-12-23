@@ -1,0 +1,64 @@
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-bottom: 12px;
+}
+
+.heading h2 {
+  margin: 0;
+  font: 700 var(--text-large) / 1.3 var(--font-display);
+}
+
+.heading p {
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+.text {
+  max-height: 420px;
+  margin: 0 0 32px;
+  padding: 12px 0;
+  overflow: auto;
+  background: var(--color-background);
+  counter-reset: line;
+  font: 400 15px / 24px var(--font-code);
+}
+
+/* The numbers aren't part of the text, so copying it leaves them out. */
+.line {
+  display: block;
+  padding-right: 12px;
+}
+
+.line::before {
+  content: counter(line);
+  counter-increment: line;
+  display: inline-block;
+  min-width: 26px;
+  margin-right: 12px;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.empty {
+  padding: 0 12px;
+  color: var(--color-text-muted);
+}
+
+.sensor {
+  color: var(--color-sensor);
+}
+
+.action {
+  color: var(--color-action);
+}
+
+.logic {
+  color: var(--color-logic);
+}
+
+.missing {
+  color: var(--color-opponent-top);
+}

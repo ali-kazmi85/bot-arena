@@ -57,6 +57,8 @@ export function showLoose(owner: Blockly.BlockSvg, blocks: Blockly.BlockSvg[]): 
   // The script takes less room without them.
   owner.render();
   const waiting = new Set(blocks);
+  /** The blocks there's no room for. They go in one column, so that few scrolls show them all. */
+  const column: Blockly.BlockSvg[] = [];
   for (const block of blocks) {
     waiting.delete(block);
     const others = workspace
@@ -66,12 +68,27 @@ export function showLoose(owner: Blockly.BlockSvg, blocks: Blockly.BlockSvg[]): 
     const x = owner.getRootBlock().getBoundingRectangle().right + GAP;
     const { y } = block.getRelativeToSurfaceXY();
     const visible = visiblePlace(block, others, x, y);
-    const place = visible ?? { x: Math.max(...others.map(({ right }) => right)) + GAP, y };
+    const above = column.at(-1)?.getBoundingRectangle();
+    const place =
+      visible ??
+      (above
+        ? { x: above.left, y: above.bottom + GAP }
+        : { x: Math.max(...others.map(({ right }) => right)) + GAP, y });
     block.moveTo(new Blockly.utils.Coordinate(place.x, place.y));
-    if (visible) continue;
-    // Blockly doesn't scroll until the click that did this is over.
-    void Blockly.renderManagement.finishQueuedRenders().then(() => {
-      if (!block.isDeadOrDying()) workspace.scrollBoundsIntoView(block.getBoundingRectangle());
-    });
+    if (!visible) column.push(block);
   }
+  // Blockly doesn't scroll until the click that did this is over.
+  void Blockly.renderManagement.finishQueuedRenders().then(() => {
+    const [first] = column.filter((block) => !block.isDeadOrDying());
+    if (!first) return;
+    // All of the column, or its top if it's longer than the view.
+    const bounds = first.getBoundingRectangle();
+    for (const block of column) {
+      if (block.isDeadOrDying()) continue;
+      const { bottom, right } = block.getBoundingRectangle();
+      bounds.bottom = Math.max(bounds.bottom, bottom);
+      bounds.right = Math.max(bounds.right, right);
+    }
+    workspace.scrollBoundsIntoView(bounds);
+  });
 }

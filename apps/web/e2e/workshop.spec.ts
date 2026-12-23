@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { builtInPrograms, parseScript } from '../../../packages/script/src/index.ts';
-import { layoutProblems, open, textSmallerThan } from './page.ts';
+import { layoutProblems, open, textSmallerThan, watchLeaks } from './page.ts';
 
 const KEY = 'bot-arena:script:';
 const hunterLink = '/workshop?bot=hunter&editor=blocks';
@@ -159,7 +159,7 @@ test('a dialog opened right after another one closed stays open', async ({ page 
 });
 
 test('damaged and newer data is shown, kept and deleted only on request', async ({ page }) => {
-  const newer = JSON.stringify({ format: 2, name: 'Later' });
+  const newer = JSON.stringify({ format: 99, name: 'Later' });
   await elsewhere(page, { a: textScript('Fine', 'move'), bad: '{"format":1,', later: newer });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -322,19 +322,14 @@ test('a block script too big for a text file is exported whole, and the player i
 });
 
 test('scripts go nowhere but this browser', async ({ page }) => {
-  const sent: string[] = [];
-  page.on('request', (request) =>
-    sent.push(`${request.method()} ${request.url()} ${request.postData() ?? ''}`),
-  );
-  page.on('console', (message) => sent.push(message.text()));
+  const leaks = watchLeaks(page, ['/workshop', '/workshop?script=a']);
   await elsewhere(page, { a: textScript('Secret name', '# secret plan') });
   await open(page, '/workshop');
   await page.getByRole('link', { name: 'Secret name' }).click();
   await expect(page.getByText('# secret plan')).toBeVisible();
   await page.reload();
   await expect(page.getByText('# secret plan')).toBeVisible();
-  expect(sent.length).toBeGreaterThan(0);
-  expect(sent.filter((line) => /secret|plan/i.test(line))).toEqual([]);
+  expect(leaks).toEqual([]);
   expect(page.url()).not.toMatch(/secret|plan/i);
 });
 

@@ -1,4 +1,4 @@
-import { sameContent, type Content, type Script } from './content.ts';
+import { hasLostDraft, sameContent, type Content, type Script } from './content.ts';
 import { freeName } from './names.ts';
 import { readRecord, writeRecord } from './record.ts';
 
@@ -334,9 +334,10 @@ export class ScriptStore {
   }
 
   private store(id: string, entry: Entry): void {
-    const raw = writeRecord(current(entry));
+    const script = current(entry);
+    const raw = writeRecord(script);
     const record = readRecord(raw);
-    if (!record.ok) {
+    if (!record.ok || (hasLostDraft(record.script.content) && !hasLostDraft(script.content))) {
       entry.problem = 'too-big';
       return;
     }
