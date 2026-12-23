@@ -1,4 +1,4 @@
-// The replay player on a page of its own, until #33 gives the game matches to show.
+// The replay player with the 2D grid, on a page of its own that can show any match.
 import { expect, type Page } from '@playwright/test';
 import { matchFixtures } from '../../../packages/contracts/fixtures/index.ts';
 import type { EventLog } from '../../../packages/contracts/src/index.ts';
@@ -8,12 +8,13 @@ import {
   arena,
   arenaNames,
   button,
+  everyEffect,
   expectTurn,
   fight,
   goTo,
   names,
   part,
-  show,
+  showInGrid as show,
   test,
   timeline,
 } from './replayPage.ts';
@@ -336,67 +337,6 @@ test('the markers jump to the key moments', async ({ page }) => {
   expect(Math.abs(marker.x + marker.width / 2 - thumb)).toBeLessThan(1);
 });
 
-const energy = [
-  { x: 6, y: 7 },
-  { x: 2, y: 2 },
-  { x: 10, y: 9 },
-  { x: 9, y: 4 },
-];
-/** Turns that together have every effect, in several directions, with bot A's sensors. */
-const everyEffect = {
-  cast: { names, you: 'A' as const },
-  log: testLog({ A: at(3, 6, 'east'), B: at(6, 6, 'south'), pickups: energy }, [
-    {
-      events: [
-        { type: 'shot', bot: 'A', x: 6, y: 6 },
-        { type: 'hit', bot: 'B', health: 2 },
-        { type: 'move', bot: 'B', x: 6, y: 7 },
-        { type: 'pickup', bot: 'B', x: 6, y: 7, health: 3 },
-      ],
-      B: at(6, 7, 'south'),
-      pickups: energy.slice(1),
-    },
-    { events: [{ type: 'move-failed', bot: 'B', reason: 'wall' }] },
-    {
-      events: [
-        { type: 'turn', bot: 'A', facing: 'north' },
-        { type: 'turn', bot: 'B', facing: 'west' },
-      ],
-      A: at(3, 6, 'north'),
-      B: at(6, 7, 'west'),
-    },
-    {
-      events: [
-        { type: 'shot', bot: 'A', x: 3, y: 3 },
-        { type: 'move-failed', bot: 'B', reason: 'wall' },
-      ],
-      // Puts bot B below bot A for the next turn, which no real match would do.
-      B: at(3, 9, 'north'),
-    },
-    {
-      events: [
-        { type: 'shot', bot: 'B', x: 3, y: 6 },
-        { type: 'hit', bot: 'A', health: 2 },
-      ],
-      A: at(3, 6, 'north', 2),
-    },
-  ]),
-  traces: {
-    A: testTrace('A', [
-      [
-        { node: 1, sensor: 'radar', result: 'ahead' },
-        { node: 2, sensor: 'scan', result: 'enemy', x: 6, y: 6 },
-      ],
-      [{ node: 1, sensor: 'radar', result: 'right' }],
-      [],
-      [
-        { node: 1, sensor: 'radar', result: 'left' },
-        { node: 2, sensor: 'scan', result: 'empty', x: 3, y: 4 },
-      ],
-      [],
-    ]),
-  },
-};
 const EFFECTS = { 1: ['shot', 'hit', 'energy', 'scan', 'radar'], 2: ['move-failed'] };
 
 /**

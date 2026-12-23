@@ -71,7 +71,7 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
             </p>
           </div>
           <div className={styles.view}>
-            {!choice.is3D && Object.keys(replay.traces).length > 0 && (
+            {Object.keys(replay.traces).length > 0 && (
               <label className={styles.sensors}>
                 <input
                   type="checkbox"

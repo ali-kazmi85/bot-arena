@@ -1,3 +1,17 @@
+.viewers {
+  display: contents;
+}
+
+.opening > * {
+  animation: appear 0s 0.3s both;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
 .note {
   padding: 4px 32px 0;
   color: var(--color-text-muted);

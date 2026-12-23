@@ -19,7 +19,7 @@ import {
   expectTurn,
   goTo,
   part,
-  show,
+  showInGrid as show,
   test,
   timeline,
   type Shown,

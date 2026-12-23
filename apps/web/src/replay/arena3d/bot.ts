@@ -1,4 +1,4 @@
-import { MAX_HEALTH, type MatchState } from '@bot-arena/contracts';
+import { MAX_HEALTH } from '@bot-arena/contracts';
 import {
   Group,
   Mesh,
@@ -7,16 +7,17 @@ import {
   type Material,
   type Quaternion,
 } from 'three';
-import { angleOf } from '../grid.ts';
-import type { Kit } from './kit.ts';
+import type { DrawnBot } from '../picture.ts';
+import { LAYERS, setLayer } from './layers.ts';
+import { LINE, type Kit } from './kit.ts';
 import { placeOf } from './place.ts';
 import { arrow, block, BLOCK_HEIGHT, tile, triangle, TRIANGLE_HEIGHT } from './shapes.ts';
 
 /** A bot's health floats over it, as a row of bars. */
-const HEALTH = { height: 1.38, bar: 0.18, tall: 0.14, gap: 0.09 };
+const HEALTH = { height: 1.33, bar: 0.18, tall: 0.12, gap: 0.09 };
 
 /**
- * A bot, and a function that shows it as the log has it. `yellow` is the viewer's own, or the first
+ * A bot, and a function that puts it where it is at a moment. `yellow` is the viewer's own, or the first
  * one. The bars of its health face the camera.
  */
 export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
@@ -32,7 +33,7 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
     // Only an outline, as on the 2D grid.
     destroyed: {
       body: kit.solid('arena-floor', 'arena-floor', 'arena-floor'),
-      edges: kit.ink(color, 0.05, true),
+      edges: kit.ink(color, 0.05, { dashed: true, dashSize: 0.12, gapSize: 0.08 }),
       arrow: kit.flat(color),
     },
   };
@@ -53,16 +54,27 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
   health.name = 'health';
   health.position.y = HEALTH.height;
   health.quaternion.copy(toCamera);
-  const [full, empty] = [kit.flat(color), kit.flat('background')];
+  const [full, empty] = [kit.paint(color), kit.paint('background')];
   const barShape = kit.own(new PlaneGeometry(HEALTH.bar, HEALTH.tall));
-  const [barEdges, barInk] = [kit.edgesOf(barShape), kit.ink(color)];
+  const [barEdge, barInk] = [kit.lineShape(kit.edgesOf(barShape)), kit.mark(color, LINE)];
+  const step = HEALTH.bar + HEALTH.gap;
   const bars = Array.from({ length: MAX_HEALTH }, (_, index) => {
     const bar = new Mesh<BufferGeometry, Material>(barShape, full);
-    bar.position.x = (index - (MAX_HEALTH - 1) / 2) * (HEALTH.bar + HEALTH.gap);
-    bar.add(kit.lines(barEdges, barInk));
+    bar.name = 'bar';
+    bar.position.x = (index - (MAX_HEALTH - 1) / 2) * step;
     return bar;
   });
-  health.add(...bars);
+  const barEdges = bars.map(({ position }) => {
+    const edge = kit.line(barEdge, barInk);
+    edge.position.copy(position);
+    return edge;
+  });
+  // Keeps the bars apart from a bot behind them.
+  const plate = new Mesh(
+    kit.own(new PlaneGeometry(MAX_HEALTH * step - 0.03, HEALTH.tall + 0.06)),
+    empty,
+  );
+  health.add(plate, ...bars, ...barEdges);
 
   const cell = kit.own(tile(0.92).translate(0, 0.012, 0));
   const group = new Group();
@@ -72,10 +84,16 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
     new Mesh(cell, kit.glow(color)),
     kit.lines(kit.edgesOf(cell), kit.ink(color)),
   );
+  setLayer(group, LAYERS.bots);
+  // What happens around a bot doesn't hide it, and its parts are drawn as they're listed.
+  health.renderOrder = LAYERS.health;
+  health.children.forEach((part, order) => {
+    part.renderOrder = order;
+  });
 
-  const show = ({ x, y, facing, health: left }: MatchState['bots'][number]) => {
+  const show = ({ x, y, angle, health: left }: DrawnBot) => {
     group.position.copy(placeOf({ x, y }));
-    turning.rotation.y = (-angleOf(facing) * Math.PI) / 180;
+    turning.rotation.y = (-angle * Math.PI) / 180;
     const look = left > 0 ? looks.alive : looks.destroyed;
     body.material = look.body;
     edges.material = look.edges;

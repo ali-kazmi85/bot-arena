@@ -13,8 +13,8 @@ import { stateAt, type Replay } from './openReplay.ts';
 export type Effect =
   /** From the shooter's cell to the last one the shot reached, which can be the same. */
   | { type: 'shot'; bot: BotId; from: Cell; to: Cell; facing: Facing; isHit: boolean }
-  /** `bot` was hit, `by` the other one. */
-  | { type: 'hit'; bot: BotId; by: BotId }
+  /** `bot` was hit, `by` the other one, and had this much `health` left. */
+  | { type: 'hit'; bot: BotId; by: BotId; health: number }
   | { type: 'move-failed'; bot: BotId; facing: Facing }
   | { type: 'pickup'; bot: BotId; cell: Cell };
 
@@ -35,7 +35,9 @@ export interface TurnView {
 type Match = Pick<Replay, 'log' | 'traces'>;
 
 export const otherBot = (bot: BotId): BotId => (bot === 'A' ? 'B' : 'A');
-export const botIn = ({ bots }: MatchState, id: BotId) => bots[id === 'A' ? 0 : 1];
+/** One of the two bots, from a state or from anything else that lists both in order. */
+export const botIn = <A, B>({ bots }: { bots: readonly [A, B] }, id: BotId): A | B =>
+  bots[id === 'A' ? 0 : 1];
 
 const QUARTERS: Record<RadarResult, number> = { ahead: 0, right: 1, behind: 2, left: 3 };
 
@@ -75,7 +77,7 @@ export function turnView(replay: Match, turn: number): TurnView {
         return [{ type: 'shot', bot: event.bot, from: { x, y }, to, facing, isHit }];
       }
       case 'hit':
-        return [{ type: 'hit', bot: event.bot, by: otherBot(event.bot) }];
+        return [{ type: 'hit', bot: event.bot, by: otherBot(event.bot), health: event.health }];
       case 'move-failed':
         return [{ type: 'move-failed', bot: event.bot, facing: botIn(before, event.bot).facing }];
       case 'pickup':

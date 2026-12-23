@@ -161,10 +161,11 @@ for (const editor of ['blocks', 'text'] as const) {
       await page.keyboard.press('End');
       await expect(page.getByText(/^Turn (\d+) of \1$/)).toBeVisible();
       await page.keyboard.press('ArrowLeft');
-      if (word === 'energy') {
-        await view(page, '3D arena').click();
-      }
-      // The second replay opens in it.
+      // It opens in 3D, and the 2D grid is there too.
+      await expect(canvas(page)).toHaveCount(1);
+      await view(page, '2D grid').click();
+      await expect(page.locator('[data-part=floor]')).toBeVisible();
+      await view(page, '3D arena').click();
       await expect(canvas(page)).toHaveCount(1);
       await edit(page).click();
       await expect(seed(page)).toHaveValue('000004');
@@ -240,7 +241,7 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   // Asks for the file for the first time, since this page is new.
   await page.reload();
   await timeline(page).fill('5');
-  await view(page, '3D arena').click();
+  await expect(view(page, '3D arena')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('The 3D arena is loading…')).toBeVisible();
   await expect(page.locator('[data-part=floor]')).toBeVisible();
   await page.keyboard.press('ArrowRight');
@@ -278,9 +279,38 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   await page.goBack();
   await expect(canvas(page)).toHaveCount(1);
   await expect(page.getByText('Turn 6 of 27', { exact: true })).toBeVisible();
+  await view(page, '2D grid').click();
   await page.reload();
-  await expect(page.locator('[data-part=floor]')).toBeVisible();
+  await expect(canvas(page)).toHaveCount(1);
   await expect(page.getByText('Start of 27 turns')).toBeVisible();
+});
+
+test('a replay doesn’t show the 2D grid first if the 3D arena is there in a moment', async ({
+  page,
+}) => {
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await seed(page).fill('000004');
+  await run(page).click();
+  await expectReplay(page, '000004');
+  await expect(canvas(page)).toHaveCount(1);
+  await page.route(ARENA_FILE, async (route) => {
+    // Until the page has the grid, which it keeps hidden at first.
+    await page.locator('[data-part=floor]').waitFor({ state: 'attached' });
+    await route.fallback();
+  });
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const floor = document.querySelector('[data-part=floor]');
+      if (floor) seen.push(getComputedStyle(floor).visibility);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(canvas(page)).toHaveCount(1);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  // Later ones depend on how fast this computer is.
+  expect(seen[0]).toBe('hidden');
 });
 
 test('a text script with errors, or without commands, says why it can’t run', async ({ page }) => {

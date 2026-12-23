@@ -33,7 +33,7 @@ it('reads a turn’s effects from its events', () => {
       facing: 'west',
       isHit: true,
     },
-    { type: 'hit', bot: 'A', by: 'B' },
+    { type: 'hit', bot: 'A', by: 'B', health: 1 },
     { type: 'move-failed', bot: 'A', facing: 'east' },
   ]);
   const [miss] = turnView({ log, traces: {} }, 1).effects;

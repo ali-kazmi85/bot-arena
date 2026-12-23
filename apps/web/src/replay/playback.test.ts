@@ -158,3 +158,19 @@ it('tells its listeners about each change, until they leave', () => {
   playback.goTo(3);
   expect(listener).toHaveBeenCalledTimes(3);
 });
+
+it('keeps the speed that a turn began at until the next one', () => {
+  const { playback, frame } = start(5);
+  playback.setSpeed(4);
+  playback.play();
+  frame(0);
+  frame(20);
+  playback.setSpeed(0.5);
+  expect([playback.turn, playback.speed, playback.turnSpeed]).toEqual([1, 0.5, 4]);
+  while (playback.turn === 1) frame(90);
+  expect(playback.turnSpeed).toBe(0.5);
+  playback.pause();
+  playback.setSpeed(2);
+  playback.play();
+  expect(playback.turnSpeed).toBe(2);
+});

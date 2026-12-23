@@ -18,6 +18,8 @@ type Page = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> & {
  * - `turn` is the turn on the screen, from 0, the start, to `lastTurn`.
  * - `progress` is how much of that turn has been played, from 0 to 1. At 0 it shows the state
  *   before the turn. It's always 1 while paused, so a paused viewer shows the logged state after it.
+ * - `turnSpeed` is the speed that this turn began at. What depends on the speed uses this, so that a
+ *   change of speed never takes back something that was already on the screen.
  * - `subscribe` calls back after any change, and so on every frame while it plays. All the fields
  *   can be read at any time. In React, select one field with `useSyncExternalStore`.
  *
@@ -31,6 +33,7 @@ export class Playback {
   #turn = 0;
   #progress = 1;
   #speed: Speed = 1;
+  #turnSpeed: Speed = 1;
   #isPlaying = false;
   #frame: number | null = null;
   /** When the last frame was, or `null` before the first one. */
@@ -50,6 +53,9 @@ export class Playback {
   get speed() {
     return this.#speed;
   }
+  get turnSpeed() {
+    return this.#turnSpeed;
+  }
   get isPlaying() {
     return this.#isPlaying;
   }
@@ -65,6 +71,7 @@ export class Playback {
     this.#isPlaying = true;
     this.#turn = this.#turn === this.lastTurn ? 1 : this.#turn + 1;
     this.#progress = 0;
+    this.#turnSpeed = this.#speed;
     this.#page.document.addEventListener('visibilitychange', this.#watch);
     this.#watch();
     this.#notify();
@@ -127,6 +134,7 @@ export class Playback {
       if (this.#progress >= 1) {
         this.#turn += 1;
         this.#progress -= 1;
+        this.#turnSpeed = this.#speed;
       }
       this.#frame = this.#page.requestAnimationFrame(this.#advance);
     }

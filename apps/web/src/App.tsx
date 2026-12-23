@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
 import { HomePage } from './pages/home/HomePage.tsx';
-import { loadReplays, loadWorkshop } from './screens.ts';
+import { loadArena, loadReplays, loadWorkshop } from './screens.ts';
 import { ButtonLink } from './ui/ButtonLink.tsx';
 import { LoadBoundary } from './ui/LoadBoundary.tsx';
 import { MessagePage } from './ui/MessagePage.tsx';
@@ -10,9 +10,11 @@ import { MessagePage } from './ui/MessagePage.tsx';
 /** Scripts, their editors and replays are most of the app, and the home page needs none of it. */
 const WorkshopPage = lazy(async () => ({ default: (await loadWorkshop()).WorkshopPage }));
 const ReplaysPage = lazy(async () => ({ default: (await loadReplays()).ReplaysPage }));
-const PracticeReplayPage = lazy(async () => ({
-  default: (await loadReplays()).PracticeReplayPage,
-}));
+const PracticeReplayPage = lazy(async () => {
+  // At the same time, so that the arena is there with the page. If it fails, the replay tries again.
+  loadArena().catch(() => undefined);
+  return { default: (await loadReplays()).PracticeReplayPage };
+});
 
 /** Each `LoadBoundary` has a key, so that one that failed isn't taken over by the next screen. */
 export function App() {

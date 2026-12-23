@@ -3,26 +3,26 @@ import { useState } from 'react';
 /** Why the 3D arena isn't shown, though the player chose it. */
 export type ArenaProblem = 'not-loaded' | 'unavailable' | 'lost';
 
-/** What the player last watched in, for the next replay. A reload starts with the 2D grid again. */
-let was3D = false;
+/** What the player last chose, for the next replay. A reload starts with the 3D arena again. */
+export const lastChoice = { is3D: true };
 
-/** Which viewer the player chose. It's the 2D grid again after a problem, and 3D can be retried. */
+/**
+ * Which viewer to show. After a problem it's the 2D grid, but that isn't the player's choice: 3D can
+ * be tried again, and the next replay does so itself.
+ */
 export function useViewerChoice() {
   const [choice, setChoice] = useState<{ is3D: boolean; problem: ArenaProblem | null }>(() => ({
-    is3D: was3D,
+    is3D: lastChoice.is3D,
     problem: null,
   }));
-  const change = (is3D: boolean, problem: ArenaProblem | null) => {
-    was3D = is3D;
-    setChoice({ is3D, problem });
-  };
   return {
     ...choice,
     choose: (is3D: boolean) => {
-      change(is3D, null);
+      lastChoice.is3D = is3D;
+      setChoice({ is3D, problem: null });
     },
     fail: (problem: ArenaProblem) => {
-      change(false, problem);
+      setChoice({ is3D: false, problem });
     },
   };
 }

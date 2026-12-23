@@ -4,12 +4,14 @@ import {
   PICKUPS_PER_MATCH,
   type ArenaMap,
   type BotId,
-  type MatchState,
 } from '@bot-arena/contracts';
 import { Group, Mesh, Scene, type Quaternion } from 'three';
+import type { Picture } from '../picture.ts';
 import { createBot } from './bot.ts';
 import type { Colors } from './colors.ts';
+import { createEffects } from './effects.ts';
 import { createKit, type Kit } from './kit.ts';
+import { LAYERS, setLayer } from './layers.ts';
 import { placeOf } from './place.ts';
 import { gem, slab, tile, wall } from './shapes.ts';
 
@@ -56,6 +58,7 @@ function createPickups(kit: Kit) {
     floating.position.y = 0.52;
     floating.add(new Mesh(shape, body), kit.lines(edges, ink));
     pickup.add(floating, new Mesh(shadow, light));
+    setLayer(pickup, LAYERS.bots);
     return pickup;
   });
 }
@@ -71,7 +74,7 @@ interface Options {
 
 export type ArenaScene = ReturnType<typeof createScene>;
 
-/** The arena in three.js objects. It only has what a state of the match says, and draws nothing. */
+/** The arena in three.js objects. It only has what a picture of the match says, and draws nothing. */
 export function createScene({ map, yellow, colors, toCamera }: Options) {
   const kit = createKit(colors);
   const scene = new Scene();
@@ -84,14 +87,17 @@ export function createScene({ map, yellow, colors, toCamera }: Options) {
     scene.add(bot.group);
     return bot;
   });
+  const effects = createEffects(kit, yellow, toCamera);
+  scene.add(effects.group);
 
-  const show = (state: MatchState) => {
-    state.bots.forEach((bot, index) => bots[index]?.show(bot));
+  const show = (picture: Picture) => {
+    picture.bots.forEach((bot, index) => bots[index]?.show(bot));
     pickups.forEach((pickup, index) => {
-      const cell = state.pickups[index];
+      const cell = picture.pickups[index];
       pickup.visible = cell !== undefined;
       if (cell) pickup.position.copy(placeOf(cell));
     });
+    effects.show(picture);
     scene.updateMatrixWorld();
   };
   return { scene, show, setCell: kit.setCell, dispose: kit.dispose };
