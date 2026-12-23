@@ -2,6 +2,7 @@ import { MAX_LEVELS, MAX_LOOP_COUNT, MAX_NODES } from '@bot-arena/contracts';
 import type { Condition, Program, Statement } from '@bot-arena/contracts';
 import { closeBlock, neverRuns, openBlock } from './blocks.ts';
 import type { Block, Chain, If, Loop, Owner } from './blocks.ts';
+import { tooManyLevels, tooManyNodes } from './limits.ts';
 import { advice, inOrder, MAX_PROBLEMS, oneOf, quote } from './problems.ts';
 import type { Problem } from './problems.ts';
 import { Reader } from './reader.ts';
@@ -381,14 +382,10 @@ class Parser extends Reader {
     const errors: Problem[] = [];
     const add = ({ start, end }: Range, message: string) =>
       errors.push({ start, end, message, suggestion: null });
-    if (this.firstNodeOver) {
-      const message = `A script can have at most ${MAX_NODES} nodes, but this one has ${this.nodes}.`;
-      add(this.firstNodeOver, message);
-    }
+    if (this.firstNodeOver) add(this.firstNodeOver, tooManyNodes(this.nodes));
     // A missing “}” makes everything after it look deeper than it is.
     if (this.firstLevelOver && !this.unbalanced) {
-      const message = `A script can be at most ${MAX_LEVELS} levels deep, but this one has ${this.levels}.`;
-      add(this.firstLevelOver, message);
+      add(this.firstLevelOver, tooManyLevels(this.levels));
     }
     return errors;
   }
