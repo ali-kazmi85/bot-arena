@@ -1,10 +1,10 @@
-import { useCallback, useState, type CSSProperties } from 'react';
+import { useCallback, useState } from 'react';
 import type { Mark, Moment } from './moments.ts';
 import { placeInRow } from './moments.ts';
 import type { Playback } from './playback.ts';
 import styles from './Timeline.module.css';
 
-/** The timeline's thumb, in CSS pixels. Its middle is on a turn's place in the row. */
+/** The width of the timeline's thumb, as in the style sheet. Its middle is on a turn's place in the row. */
 const THUMB = 18;
 const MARK = 20;
 
@@ -72,23 +72,30 @@ export function Timeline({ playback, turn, moments }: Props) {
             </li>
           ))}
       </ul>
-      <input
-        className={styles.timeline}
-        style={{ '--played': turn / lastTurn } as CSSProperties}
-        type="range"
-        min={0}
-        max={lastTurn}
-        value={turn}
-        aria-label="Turn"
-        aria-valuetext={turn === 0 ? 'Start' : `Turn ${turn} of ${lastTurn}`}
-        // The thumb mustn't move away while it's held.
-        onPointerDown={() => {
-          playback.pause();
-        }}
-        onChange={(event) => {
-          playback.goTo(event.currentTarget.valueAsNumber);
-        }}
-      />
+      <div className={styles.timeline}>
+        <div className={styles.track}>
+          {/* Up to the middle of the thumb. */}
+          <div
+            className={styles.played}
+            style={{ width: `calc(${THUMB / 2}px + ${turn / lastTurn} * (100% - ${THUMB}px))` }}
+          />
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={lastTurn}
+          value={turn}
+          aria-label="Turn"
+          aria-valuetext={turn === 0 ? 'Start' : `Turn ${turn} of ${lastTurn}`}
+          // The thumb mustn't move away while it's held.
+          onPointerDown={() => {
+            playback.pause();
+          }}
+          onChange={(event) => {
+            playback.goTo(event.currentTarget.valueAsNumber);
+          }}
+        />
+      </div>
     </>
   );
 }

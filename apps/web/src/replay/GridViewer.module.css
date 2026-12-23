@@ -60,19 +60,24 @@
 }
 
 .you {
-  --bot: var(--color-you);
-  --bot-line: var(--color-you-line);
+  color: var(--color-you);
 }
 
 .opponent {
-  --bot: var(--color-opponent);
-  --bot-line: var(--color-opponent-line);
+  color: var(--color-opponent);
 }
 
 .body {
-  fill: var(--bot);
-  stroke: var(--bot-line);
+  fill: currentColor;
   stroke-width: 0.03;
+}
+
+.you .body {
+  stroke: var(--color-you-line);
+}
+
+.opponent .body {
+  stroke: var(--color-opponent-line);
 }
 
 .front {
@@ -82,15 +87,15 @@
 }
 
 /* A destroyed bot is only an outline. */
-[data-destroyed] .body {
+[data-destroyed] .body.body {
   fill: var(--color-arena-floor);
-  stroke: var(--bot);
+  stroke: currentColor;
   stroke-width: 0.06;
   stroke-dasharray: 0.12 0.08;
 }
 
 [data-destroyed] .front {
-  stroke: var(--bot);
+  stroke: currentColor;
 }
 
 .tag {
@@ -101,7 +106,6 @@
   gap: 2px;
   max-width: 150px;
   padding-block: 4px;
-  color: var(--bot);
   font: 600 16px/1.2 var(--font-display);
   pointer-events: none;
 }
@@ -125,10 +129,10 @@
 .pips span {
   width: 11px;
   height: 7px;
-  border: 1.5px solid var(--bot);
+  border: 1.5px solid currentColor;
   background: var(--color-background);
 }
 
 .pips .full {
-  background: var(--bot);
+  background: currentColor;
 }
