@@ -140,6 +140,24 @@ test('a player can export, rename and delete by keyboard', async ({ page }) => {
   await expect(scriptNames(page)).toHaveText(['<b>Hunter</b>', 'Hunter']);
 });
 
+test('a dialog opened right after another one closed stays open', async ({ page }) => {
+  await seed(page, { a: textScript('Mine', 'move') });
+  await open(page, '/workshop');
+  for (const name of ['Rename Mine', 'Delete Mine']) {
+    const button = page.getByRole('button', { name });
+    await button.click();
+    // Both before the browser tells the page that the first one closed.
+    await button.evaluate((element: HTMLElement) => {
+      document.querySelector('dialog')?.close();
+      element.click();
+    });
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+});
+
 test('damaged and newer data is shown, kept and deleted only on request', async ({ page }) => {
   const newer = JSON.stringify({ format: 2, name: 'Later' });
   await seed(page, { a: textScript('Fine', 'move'), bad: '{"format":1,', later: newer });

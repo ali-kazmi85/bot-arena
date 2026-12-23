@@ -26,7 +26,7 @@ export function ScriptList() {
   usePageTitle('Workshop');
   const { scripts, unreadable, available } = useScripts();
   const { warning, exportScript } = useExport();
-  const [asking, setAsking] = useState<Asking | null>(null);
+  const [asking, setAsking] = useState<(Asking & { turn: number }) | null>(null);
   const [deleted, setDeleted] = useState('');
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -35,7 +35,11 @@ export function ScriptList() {
 
   const ask = (next: Asking) => {
     setDeleted('');
-    setAsking(next);
+    setAsking((last) => ({ ...next, turn: (last?.turn ?? 0) + 1 }));
+  };
+  // A dialog hears that it closed a moment after it did, and the player may have opened another.
+  const stopAsking = () => {
+    setAsking((last) => (last === asking ? null : last));
   };
 
   return (
@@ -145,21 +149,17 @@ export function ScriptList() {
         )}
       </div>
       {asking?.to === 'rename' && (
-        <RenameDialog
-          script={asking.script}
-          onClose={() => {
-            setAsking(null);
-          }}
-        />
+        <RenameDialog key={asking.turn} script={asking.script} onClose={stopAsking} />
       )}
       {asking?.to === 'delete' && (
         <DeleteDialog
+          key={asking.turn}
           script={asking.script}
           onDeleted={() => {
             setDeleted(`Deleted “${asking.script.name ?? 'the data'}”.`);
           }}
           onClose={() => {
-            setAsking(null);
+            stopAsking();
             // The button that opened the dialog went with the script.
             if (document.activeElement === document.body) list.current?.focus();
           }}
