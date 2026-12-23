@@ -1,6 +1,6 @@
 # Execution rules, version 1
 
-How a script runs and how a turn resolves, in enough detail that two engines built from this page, given the same starting state, record the same events, states and traces. It doesn't cover how a seed becomes a starting state, which issue #8 (T06) will define, or how a log is written out byte for byte, which issue #10 (T08) will define. The [PRD](../../docs/Bot%20Arena%20PRD.md) has the rules and the language, and [architecture.md](../../docs/architecture.md) has the owner's clarifications. This page adds the details they leave open, marked **(new)**.
+How a script runs and how a turn resolves, in enough detail that two engines built from this page, given the same starting state, record the same events, states and traces. It doesn't cover how a seed becomes a starting state, which is under [Match setup](../../docs/architecture.md#match-setup), or how a log is written out byte for byte, which is under [Canonical event log](../../docs/architecture.md#canonical-event-log). The [PRD](../../docs/Bot%20Arena%20PRD.md) has the rules and the language, and [architecture.md](../../docs/architecture.md) has the owner's clarifications. This page adds the details they leave open, marked **(new)**.
 
 The schemas in `src` define the format. `fixtures` has whole matches that follow this page on every turn.
 
@@ -43,7 +43,7 @@ These are free: taking an `else`, leaving a block, finishing a counted loop and 
   | `empty`  | The last cell it could see: the fifth, or the last open one before a wall or the edge |
   | `wall`   | The bot's own, because the next cell is blocked                                       |
 
-  The cells to light run from the one after the bot up to this one. `08-design-system.png` leaves the enemy's own cell unlit.
+  The cells to light run from the one after the bot up to this one. A `wall` scan lights no cells. `08-design-system.png` leaves the enemy's own cell unlit.
 
 - `radar` compares the distances to the enemy along `x` and `y` and reports the longer one, relative to the bot's facing. On a tie it reports `ahead` or `behind`. Walls don't matter.
 
