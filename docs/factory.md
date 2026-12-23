@@ -64,7 +64,7 @@ claude                      # auto mode (or acceptEdits), so a loop isn't stalle
 ## When a merged change takes effect
 
 - **The skill** (`.claude/skills/next-task/SKILL.md`): from the next run. Step 0 pulls `main`, then rereads the skill if it changed or if the run can't tell, and follows the new version from there. The items of step 0 before that point still come from the copy the run started with, so a change to them can take one run more.
-- **The agent definitions** (`.claude/agents/`): from the next subagent launched after a run pulls the change. Claude Code watches that folder and picks up edits within a few seconds, [with no restart](https://code.claude.com/docs/en/sub-agents).
+- **The agent definitions** (`.claude/agents/`): from the next subagent launched after a run pulls the change. Claude Code watches that folder and picks up edits within a few seconds, [with no restart](https://code.claude.com/docs/en/sub-agents). It uses the definitions on the checked-out branch, so a resumed task has its branch's older ones until `main` is merged into it, and a task that edits them uses its own edits before you merge.
 
 ## Reflection
 

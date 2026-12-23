@@ -43,14 +43,19 @@ it.each([
   expect(named.filter((file) => !existsSync(join(root, file)))).toEqual([]);
 });
 
-it('finds the final decisions comment of an earlier attempt, and no other comment', () => {
+it('finds only the final decisions comments the owner’s account posted', () => {
   const [, heading] = /first line is the heading `([^`]+)`/.exec(skill) ?? [];
   expect(heading).toBeDefined();
   const comments = [
-    { id: 1, body: '**Decisions so far**\n\n1. A default.' },
-    { id: 2, body: 'The `## Decisions shipped` comment comes later.' },
-    { id: 3, body: `${heading}\n\n1. A default.` },
-    { id: 4, body: '## Proposed acceptance criteria\n\nAC1. Works.' },
+    { id: 1, body: '**Decisions so far**\n\n1. A default.', author_association: 'OWNER' },
+    { id: 2, body: 'The `## Decisions shipped` comment comes later.', author_association: 'OWNER' },
+    { id: 3, body: `${heading}\n\n1. A default.`, author_association: 'OWNER' },
+    { id: 4, body: '## Proposed acceptance criteria\n\nAC1. Works.', author_association: 'OWNER' },
+    ...['NONE', 'CONTRIBUTOR', 'COLLABORATOR'].map((author_association, i) => ({
+      id: 5 + i,
+      body: `${heading}\n\nNot from a run.`,
+      author_association,
+    })),
   ];
   // Answers `gh api … --jq=<expr>` from comments.json.
   const stub = `#!/bin/bash

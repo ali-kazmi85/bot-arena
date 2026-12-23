@@ -123,13 +123,14 @@ Then act on the verdict:
 - `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); a **Decisions** section with every default shipped in this task, each with its options, trade-off and cost to change; and a **Follow-ups** section with one line for each, plus its issue number if filed. Include those recorded on the issue. If the branch already has a PR, update it with `gh pr edit <pr> --body-file …` instead, and do the same whenever a later fix adds, changes or removes a decision or follow-up.
 - `gh pr checks --watch --fail-fast`. CI runs the full suite on the branch merged with `main`: no merge until it passes. On failure, get `gh run view --log-failed`, send it to the builder, push its fix and watch again. A failure that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder. Max 3 attempts, then **Blocked**.
 - **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), post no `## Decisions shipped` comment (the owner reads the decisions in the PR), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
-- **Comment the decisions on the task's issue**, once CI is green and just before merging. Of the decisions in the PR, list only those a player or the owner would notice; internal details stay in the PR. If there are none to list and no earlier comment, post nothing and add no label.
-  1. Write the comment to a file. Its first line is the heading `## Decisions shipped`; then each decision with its options, trade-off, default shipped and cost to change.
-  2. Look for one from an earlier attempt at this task, whose progress comments don't count: `node scripts/gh-read.mjs 'repos/{owner}/{repo}/issues/<n>/comments?per_page=100' --paginate --jq '.[] | select(.body | startswith("## Decisions shipped")) | .id'`.
-  3. It printed nothing → `gh issue comment <n> --body-file <file>`. It printed an id → replace that comment: `gh api --method PATCH 'repos/{owner}/{repo}/issues/comments/<id>' -F body=@<file>`. Not `--edit-last`, which could overwrite a progress comment.
-  4. `gh issue edit <n> --add-label factory:decisions`. If an earlier comment's decisions no longer apply and there are none to list, say so in that comment and remove the label instead.
+- **Comment the decisions on the task's issue**, once CI is green and just before merging. Of the decisions in the PR, list only those a player or the owner would notice; internal details stay in the PR.
+  1. Look for this comment from an earlier attempt at the task: `node scripts/gh-read.mjs 'repos/{owner}/{repo}/issues/<n>/comments?per_page=100' --paginate --jq '.[] | select(.author_association == "OWNER" and (.body | startswith("## Decisions shipped"))) | .id'`. Anyone can comment on a public repo, so only the owner's account counts. If it prints several ids, use the last. If it fails twice, skip the comment and the label, and say so in the run report.
+  2. Nothing to list and no id → post nothing and add no label.
+  3. Otherwise write the comment to a file. Its first line is the heading `## Decisions shipped`, so that a later run finds it; then each decision with its options, trade-off, default shipped and cost to change, or a note that there are none any more.
+  4. No id → `gh issue comment <n> --body-file <file>`. An id → replace that comment: `gh api --method PATCH 'repos/{owner}/{repo}/issues/comments/<id>' -F body=@<file>`. Not `--edit-last`, which could overwrite a progress comment.
+  5. `gh issue edit <n> --add-label factory:decisions`, or `--remove-label` if there is nothing to list any more.
 
-  If the search fails, post nothing, since a comment may be there already. If any of these commands still fails on a second try, merge anyway and say in the run report what is missing.
+  If a command in 4 or 5 still fails on a second try, merge anyway and say in the run report what is missing.
 - `gh pr merge --squash --delete-branch`, then `gh issue edit <n> --remove-label factory:in-progress`, then `git checkout main && git pull --ff-only`.
 - **Watch main's CI** for the merge commit (`gh run list --branch main --limit 1`, then `gh run watch <id>`). A red main gets a `factory,factory:p1` issue with the failing log, and the loop ends.
 
@@ -144,7 +145,7 @@ Read `docs/production.md`.
 ## 5. Report
 Remove this run's verifier worktrees: only those for agent ids you launched, `git worktree remove -f -f .claude/worktrees/agent-<id>` and `git branch -D worktree-agent-<id>`. Never remove other worktrees.
 
-Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, the triage issues filed for follow-ups, and each decision in the `## Decisions shipped` comment, in a line or two.
+Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, the triage issues filed for follow-ups, and, if the PR merged on its own, each decision a player or the owner would notice, in a line or two.
 
 **Triage digest:** if 5 or more issues are labelled `factory:triage`, add one line per issue: what it is in plain words and your recommendation (promote with a priority, keep, or close). Don't change triage labels yourself.
 
