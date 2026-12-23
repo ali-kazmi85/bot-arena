@@ -7,8 +7,9 @@ const OWN_KEYS = [
   'textarea, select, dialog, [role=dialog], [role=textbox]',
   '[contenteditable]:not([contenteditable=false])',
 ].join();
-/** What Space presses. */
-const PRESSED_BY_SPACE = 'button, summary, input:not([type=range]), [role=button]';
+/** What Space presses. In a choice between buttons, the chosen one has nothing left to do. */
+const PRESSED_BY_SPACE =
+  'button:not([aria-pressed=true]), summary, input:not([type=range]), [role=button]';
 
 /** Around the player's own list and its label. Other lists on the page keep their keys. */
 const SPEED = '[data-replay-speed]';

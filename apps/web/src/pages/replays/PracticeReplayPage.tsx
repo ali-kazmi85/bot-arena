@@ -4,7 +4,7 @@ import { castOf, playAgain } from '../../practice/match.ts';
 import { KEPT, practiceStore, type FoundMatch } from '../../practice/store.ts';
 import { Replay } from '../../replay/Replay.tsx';
 import { useScripts } from '../../scripts/useScripts.ts';
-import { fetchAhead, loadWorkshop } from '../../screens.ts';
+import { fetchAhead, loadArena, loadWorkshop } from '../../screens.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { MessagePage } from '../../ui/MessagePage.tsx';
 import { Notice } from '../../ui/Notice.tsx';
@@ -81,7 +81,7 @@ function Found({ match, problem, visit }: FoundProps) {
   usePageTitle(`${cast.names.A} against ${cast.names.B}`);
   const { type } = script.content;
   useEffect(() => {
-    fetchAhead(loadWorkshop, type === 'blocks' ? loadBlockEditor : loadTextEditor);
+    fetchAhead(loadArena, loadWorkshop, type === 'blocks' ? loadBlockEditor : loadTextEditor);
   }, [type]);
 
   if (!played) {

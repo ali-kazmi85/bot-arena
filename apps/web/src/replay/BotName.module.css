@@ -1,0 +1,27 @@
+.name {
+  position: absolute;
+  display: flex;
+  max-width: 150px;
+  padding-block: 4px;
+  font: 600 16px/1.2 var(--font-display);
+  pointer-events: none;
+}
+
+.name bdi {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 3px var(--color-background),
+    0 0 3px var(--color-background),
+    0 0 3px var(--color-background);
+  white-space: nowrap;
+}
+
+.you {
+  color: var(--color-you);
+}
+
+.opponent {
+  color: var(--color-opponent);
+}

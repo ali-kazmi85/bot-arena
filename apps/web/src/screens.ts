@@ -1,6 +1,7 @@
 // The parts of the app that are downloaded on their own.
 export const loadWorkshop = () => import('./pages/workshop/WorkshopPage.tsx');
 export const loadReplays = () => import('./pages/replays/index.ts');
+export { loadArena } from './replay/arena3d/load.ts';
 
 /**
  * Downloads what the player is likely to open next, and every font, so that practice matches go on

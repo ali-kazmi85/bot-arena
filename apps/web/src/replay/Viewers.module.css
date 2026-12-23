@@ -1,0 +1,15 @@
+.note {
+  padding: 4px 32px 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.problem {
+  color: var(--color-text);
+}
+
+@media (width < 800px) {
+  .note {
+    padding-inline: 16px;
+  }
+}

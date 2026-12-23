@@ -1,7 +1,6 @@
 import { useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button } from '../ui/Button.tsx';
 import { resultHeading } from './account.ts';
-import { GridViewer } from './GridViewer.tsx';
 import { Health } from './Health.tsx';
 import { keyMoments } from './moments.ts';
 import { SPEEDS } from './playback.ts';
@@ -11,6 +10,9 @@ import { Timeline } from './Timeline.tsx';
 import { TurnAccount } from './TurnAccount.tsx';
 import { TurnScript } from './TurnScript.tsx';
 import type { ViewerProps } from './viewer.ts';
+import { Viewers } from './Viewers.tsx';
+import { ViewerSwitch } from './ViewerSwitch.tsx';
+import { useViewerChoice } from './useViewerChoice.ts';
 import { Words } from './Words.tsx';
 
 export const MATCH_KINDS = { practice: 'Practice match', ranked: 'Ranked match' };
@@ -34,7 +36,7 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
   );
 }
 
-/** The result, the 2D grid and the controls, with an account of each turn beside them. */
+/** The result, the arena and the controls, with an account of each turn beside them. */
 export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
   const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
   const isPlaying = useSyncExternalStore(playback.subscribe, () => playback.isPlaying);
@@ -42,6 +44,7 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
   const [showSensors, setShowSensors] = useState(true);
   const moments = useMemo(() => keyMoments(replay.log, cast), [replay, cast]);
   const speedId = useId();
+  const choice = useViewerChoice();
   useShortcuts(playback);
   const { lastTurn } = playback;
 
@@ -67,21 +70,24 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
               {MATCH_KINDS[kind]}, seed <code>{replay.log.seed}</code>
             </p>
           </div>
-          {Object.keys(replay.traces).length > 0 && (
-            <label className={styles.sensors}>
-              <input
-                type="checkbox"
-                checked={showSensors}
-                onChange={(event) => {
-                  setShowSensors(event.currentTarget.checked);
-                }}
-              />
-              Show sensors
-            </label>
-          )}
+          <div className={styles.view}>
+            {!choice.is3D && Object.keys(replay.traces).length > 0 && (
+              <label className={styles.sensors}>
+                <input
+                  type="checkbox"
+                  checked={showSensors}
+                  onChange={(event) => {
+                    setShowSensors(event.currentTarget.checked);
+                  }}
+                />
+                Show sensors
+              </label>
+            )}
+            <ViewerSwitch choice={choice} />
+          </div>
         </div>
         <div className={styles.play}>
-          <GridViewer {...{ replay, playback, cast, showSensors }} />
+          <Viewers {...{ choice, replay, playback, cast, showSensors }} />
           <div className={styles.controls}>
             <Timeline {...{ playback, turn, moments }} />
             <div className={styles.row}>
