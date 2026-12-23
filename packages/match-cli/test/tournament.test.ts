@@ -184,10 +184,12 @@ describe('docs/balance.md', () => {
     expect(tables.split('\n')[0]).toBe(describeInputs('000000', seeds));
   });
 
-  // Playing all of them takes half a minute, so this plays two of the quickest.
+  // Playing all of them takes half a minute, so this plays three of the quickest. They also
+  // notice most rule changes that keep the engine's version. With Lookout, matches reach turn 200.
   it.each([
     ['Patrol', 'Flanker'],
     ['Sniper', 'Flanker'],
+    ['Hunter', 'Lookout'],
   ])('has what the command prints for %s and %s', (first, second) => {
     const tally = playPairing(botNamed(first), botNamed(second), seeds);
     expect(tables).toContain(`\n| ${pairingRow({ first, second, tally }).join(' | ')} |\n`);

@@ -66,7 +66,7 @@ pnpm match tournament                                         # play ten bots ag
 - **Errors.** A command that fails prints one line and exits with 1. A script with no commands is refused here, although the rules allow it.
 - **Check.** Matches between the built-in bots, on random seeds, each played in two processes. It prints the seed that repeats the same check. `pnpm check` runs it too.
 - **Benchmark.** Times `playMatch` on 200-turn matches between the built-in bots, and between scripts that use all 100 instructions every turn. It fails if a 95th percentile is 50 ms or more. That depends on how busy the machine is, so `pnpm check` only tests that the fastest of 20 runs is under 50 ms.
-- **Tournament.** Plays every pairing on the same 2,000 seeds from both positions, and prints the tables in `docs/balance.md`. The seeds aren't random, so it always prints the same. `pnpm check` only plays a small part of it. If a bot, the map or the engine version changes, `pnpm check` fails until the new tables are in `docs/balance.md`.
+- **Tournament.** Plays every pairing on the same 2,000 seeds from both positions, and prints the tables in `docs/balance.md`. The seeds aren't random, so it always prints the same. `pnpm check` only plays a small part of it. If a bot, the map or the engine version changes, `pnpm check` fails until the new tables are in `docs/balance.md`. A rule change that keeps the engine version is noticed only if it changes one of the three pairings that `pnpm check` plays, so run the command again after any rule change.
 
 The built-in bots are in `packages/script/src/bots.ts`, as text. `builtInPrograms` has their ASTs, read from that text.
 

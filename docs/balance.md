@@ -1,8 +1,12 @@
 # Balance tournament
 
+- **One bot dominates: yes, Guard**, which waits and never moves. Nothing here beats it. Its average share is 67%, just over the 65% limit, and that part depends on which bots play.
+- **Draws are too common: yes.** They are 43% of matches between different bots, against a limit of 25%.
+- **Recommendation:** break ties by energy taken, so that waiting has a cost. The owner decides. The options are under [Recommendations](#recommendations).
+
 ## What counts as a problem
 
-The PRD names two risks, one strategy always winning and too many draws, but gives no limits. These were set and committed before any tournament was played, and haven't moved since. The only results known at the time were the ones for the three built-in bots in issue #14, where 28% of matches between different bots were draws.
+The PRD names two risks, one strategy always winning and too many draws, but gives no limits. These were set and committed before any tournament was played, and haven't moved since. The bots did change while they were being written, which affects one verdict: see [What the results mean](#what-the-results-mean). The only results known at the time were the ones for the three built-in bots in issue #14, where 28% of matches between different bots were draws.
 
 - **Points.** A win is 1 point and a draw is half a point, as in ranked play. A bot's *share* is the points it won out of those it played for.
 - **Clearly.** A share is clearly above 50% if it is above by more than the margin of error.
@@ -128,13 +132,17 @@ This is what `pnpm match tournament` prints. A test fails if the bots, seeds, ma
 
 Everything above is measured. This section is interpretation.
 
-**One bot dominates: Guard.** It turns to face the enemy's side, fires, and never moves. It didn't lose any of its 36,000 matches against other bots, and its average share is above the 65% limit. That average depends on the field, and it is only just over the limit. By the table of pairings, Guard averages 77% against the five bots that go looking for the enemy (Charger, Hunter, Patrol, Collector and Flanker), but only 54% against the four others that mostly wait (Sentry, Lookout, Sniper and Ambusher). What doesn't depend on that average is that nothing here beats it.
+**One bot dominates: Guard.** It turns to face the enemy's side, fires, and never moves. It didn't lose any of its 36,000 matches against other bots, and its average share is above the 65% limit.
+
+**Guard is unbeaten in every version of the field, but whether it passes 65% depends on which bots are in it.** In four earlier versions it averaged 57%, 64%, 64% and 65% (64.9%), so the verdict would have been "no". In the first of them, Sniper led. The last of those had four near-copies of Ambusher. Dropping them, because they weren't different strategies, took Guard over the limit. The choice of seeds doesn't explain the difference: the final field gives 66.7% to 66.8% on three separate lists of 2,000 seeds (`000000`, `123456` and `c0ffee`). The four averages come from trial runs outside this repository, on 200 to 2,000 seeds, so nothing here can repeat them.
+
+By the table of pairings, Guard averages 77% against the five bots that go looking for the enemy (Charger, Hunter, Patrol, Collector and Flanker), but only 54% against the four others that mostly wait (Sentry, Lookout, Sniper and Ambusher).
 
 The probable reason: a bot that walks into Guard's line is already in its sights. Arriving from the side costs a turn to face Guard, and arriving head-on means both fire together and both are destroyed. Waiting costs nothing, because a match with no hits is a draw.
 
 **Draws are too common.** 43% of matches between different bots are draws, against a limit of 25%. There are two kinds:
 
-- **Nobody attacks** (24% of matches). When a match was drawn at turn 200, no shot had ever hit, with 76 exceptions in 43,952.
+- **Nobody attacks** (24% of matches). When a match was drawn at turn 200, no shot had ever hit, with 76 exceptions in 43,952. (The command prints percentages. These counts come from adding up its tallies for the same matches.)
 - **Both are destroyed together** (18%).
 
 Waiting is the cause of most of them. From the table of pairings, 24% of matches are draws when both bots go looking for the enemy, 34% when one does, and 83% when neither does.
@@ -143,7 +151,7 @@ Waiting is the cause of most of them. From the table of pairings, 24% of matches
 
 ## Experiments with changed rules
 
-These were played in a copy of the code outside this repository, so nothing here can repeat them. Each changes one thing and plays the same ten bots on 1,000 seeds (margin of error 3.1 points). `pnpm match tournament --seeds 1000 --seed aaaaaa` gives the first row.
+These were played in a copy of the code outside this repository, so nothing here can repeat them. Each changes one thing and plays the same ten bots on 1,000 seeds (margin of error 3.1 points). `pnpm match tournament --seeds 1000 --seed aaaaaa` gives the first row. That is the list the seven extra bots were tuned on, but the two energy rules gave the same picture on list `000000`: Guard 63% and draws 37% for the first, 58% and 29% for the second, with the same bots beating Guard.
 
 | Change | Guard's share | Draws | Guard clearly beaten by |
 | --- | --: | --: | --- |
@@ -168,15 +176,26 @@ So Guard can be beaten once waiting has a cost. The same kind of search easily f
 
 ## Recommendations
 
-1. **Break ties by energy taken.** If health is equal after turn 200, the bot that took more energy wins. If that is equal too, it stays a draw. Preferably use the same rule when both bots are destroyed on the same turn. It gives players a reason to move, gives energy a purpose, and is the only change tried that both lowered draws and gave Guard a counter. It doesn't reach the 25% limit by itself: 29% were still draws. These bots weren't written for the new rule, so play the tournament again with some that are.
-2. **Leave range, health, the turn limit and the number of walls as they are.** The PRD suggests tuning them, but range, health and turns made almost no difference. More walls made far more draws, and fewer walls made Guard stronger.
-3. **Don't add a sensor for the bot's own health yet** (ADR-010). It wasn't tested. Playing without energy hardly changed any result, so today there is little to gain from retreating to heal. Look at it again if the first recommendation is accepted.
+**Break ties by energy taken, before ranked play starts.** The owner decides. The options:
 
-A rule change is cheapest before the first ranked match in production. After that, ADR-004 requires a new engine version and keeping the old one.
+| Option | Guard's share | Draws | What it means |
+| --- | --: | --: | --- |
+| Change nothing | 67% | 43% | No work. Guard stays unbeaten among these bots, and waiting stays free. Real players' bots may differ |
+| Energy decides equal health after turn 200 | 63% | 37% | Guard gets a counter |
+| **Energy also decides when both are destroyed together** (recommended) | 58% | 29% | Guard gets three counters |
+| Fewer walls: 8, or none | 70% or 71% | 40% or 38% | About as few draws as the first energy rule, but Guard gets stronger and still has no counter |
+
+- **Why.** The energy rules give players a reason to move and energy a purpose. They are the only changes tried that both cut draws clearly and gave Guard a counter. If both bots took the same amount, it stays a draw.
+- **What it doesn't do.** Draws stay above the 25% limit. These bots weren't written for the new rule, so play the tournament again with some that are.
+- **What it costs.** It changes the PRD's rules for winning and `packages/contracts/RULES.md`, which both say these matches are draws, so the owner has to merge it. Players would also need to see why a bot won on equal health. After the first ranked match in production, ADR-004 would also require a new engine version and keeping the old one.
+
+**Leave range, health and the turn limit as they are.** The PRD suggests tuning range and health, or the turn limit, but they made almost no difference. More walls made far more draws. Of the changes to energy pickups, only removing them was tried. More pickups or other placements weren't tested.
+
+**Don't add a sensor for the bot's own health yet** (ADR-010). It wasn't tested. Playing without energy hardly changed any result, so today there is little to gain from retreating to heal. Look at it again if an energy rule is accepted.
 
 ## Limits
 
 - Ten bots written for this tournament aren't the bots players will submit. More bots that wait would mean more draws, and more bots that attack would mean fewer. The averages say how these ten did, and no more.
-- The seven extra bots were chosen and tuned by watching results on other seeds (list `aaaaaa`), then left alone. Bots that were too weak or too much like another were dropped. In two earlier versions of the field Guard averaged 64%, just under the limit, also without a counter. Some bots, such as Flanker, are still weak.
+- The seven extra bots were chosen and tuned by watching results on other seeds (list `aaaaaa`), then left alone. Bots that were too weak or too much like another were dropped. Some bots, such as Flanker, are still weak.
 - No search proves that Guard can't be beaten.
 - All pairings share the same seeds. The margin of error covers the choice of seeds, not the choice of bots.
