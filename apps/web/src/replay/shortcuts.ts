@@ -10,11 +10,34 @@ const OWN_KEYS = [
 /** What Space presses. */
 const PRESSED_BY_SPACE = 'button, summary, input:not([type=range]), [role=button]';
 
+/** The player's own list. Others on the page keep their keys. */
+const LIST = 'select[data-replay-speed]';
+
+/** Whether a list is open. A browser that can't tell gets `true`, so that it keeps the list's keys. */
+const isOpen = (list: HTMLSelectElement) =>
+  !CSS.supports('selector(:open)') || list.matches(':open');
+
 /** The design's keys, for the whole page as long as the replay is open. */
 export function useShortcuts(playback: Playback) {
   useEffect(() => {
+    // A list that the player used with the pointer keeps the focus, but gives the keys back once
+    // it's closed. For someone who uses the keyboard, it stays an ordinary list.
+    let clicked: HTMLSelectElement | null = null;
+    const onPointerDown = ({ target }: PointerEvent) => {
+      clicked = target instanceof Element ? target.closest<HTMLSelectElement>(LIST) : null;
+    };
+    const onChange = ({ target }: Event) => {
+      if (target === clicked) clicked?.blur();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      const { key, target } = event;
+      const { key } = event;
+      let { target } = event;
+      if (key === 'Tab') clicked = null;
+      if (clicked && target === clicked && !isOpen(clicked)) {
+        // These choose another speed.
+        if (key === 'ArrowUp' || key === 'ArrowDown') clicked = null;
+        else target = null;
+      }
       if (event.defaultPrevented || event.isComposing) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       const element = target instanceof Element ? target : null;
@@ -31,8 +54,12 @@ export function useShortcuts(playback: Playback) {
       // Otherwise the page scrolls, or the timeline moves once more.
       event.preventDefault();
     };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('change', onChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('change', onChange);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [playback]);

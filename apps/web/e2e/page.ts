@@ -118,9 +118,9 @@ export function layoutProblems(page: Page): Promise<string[]> {
       return area ? cut(rect, area) : rect;
     };
     for (const element of document.querySelectorAll('a, button, label, input, svg')) {
-      // Blockly draws its workspace, palette and scrollbars as pictures on top of each other. The
-      // texts in them are still checked.
-      if (element.matches('.injectionDiv svg')) continue;
+      // Blockly draws its workspace, palette and scrollbars as pictures on top of each other, and a
+      // replay has its bots' names over the arena. The texts in them are still checked.
+      if (element.matches('.injectionDiv svg, [role=img] svg')) continue;
       const name = `<${element.tagName.toLowerCase()}> ${element.textContent}`;
       things.push({ name, node: element, rect: shownOf(element.getBoundingClientRect(), element) });
     }

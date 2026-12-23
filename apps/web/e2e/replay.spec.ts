@@ -251,6 +251,74 @@ test('Space presses a button reached by keyboard, but plays after a click', asyn
   await expectTurn(page, 10);
 });
 
+test('the keys work after the speed was chosen with the pointer', async ({ page }) => {
+  await show(page);
+  const speed = page.getByRole('combobox', { name: 'Speed' });
+  const expectKeysWork = async () => {
+    await page.keyboard.press('End');
+    await expectTurn(page, 11);
+    await page.keyboard.press('ArrowLeft');
+    await expectTurn(page, 10);
+    await page.keyboard.press('Home');
+    await expectTurn(page, 0);
+    await page.keyboard.press('Space');
+    await expect(button(page, 'Pause')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(button(page, 'Play')).toBeVisible();
+    await page.keyboard.press('Home');
+    await expectTurn(page, 0);
+  };
+  // Tests can't click an option in the browser's own list, so this one is set while it's open.
+  await speed.click();
+  await speed.selectOption('2x');
+  await expectKeysWork();
+  await expect(speed).toHaveValue('2');
+
+  // Open, the list has its own keys. Closed again without a choice, or with the same one, it
+  // looks the same to the page.
+  await speed.click();
+  await expect(page.locator('select:open')).toHaveCount(1);
+  await page.keyboard.press('End');
+  await expectTurn(page, 0);
+  await speed.click();
+  await expect(page.locator('select:open')).toHaveCount(0);
+  await expect(speed).toBeFocused();
+  await expectKeysWork();
+
+  // Reached with Tab, it's an ordinary list, even if it was clicked before.
+  await speed.click();
+  await speed.click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(speed).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('End');
+  await expectTurn(page, 0);
+
+  // Another list on the page isn't the replay's.
+  await page.evaluate(() => {
+    const list = document.createElement('select');
+    list.id = 'other';
+    list.style.cssText = 'position: fixed; top: 0';
+    list.innerHTML = '<option>one<option>two';
+    document.body.append(list);
+  });
+  await page.locator('#other').click();
+  await page.locator('#other').click();
+  await page.keyboard.press('End');
+  await expectTurn(page, 0);
+
+  // The up and down arrows still choose a speed, and from then on the list has its keys again.
+  await speed.click();
+  await speed.click();
+  await page.keyboard.press('ArrowDown');
+  // Some systems open the list for that key, and others choose at once.
+  await speed.selectOption('4x');
+  await expect(speed).toBeFocused();
+  await page.keyboard.press('End');
+  await expectTurn(page, 0);
+});
+
 test('dragging the timeline while it plays pauses it where the player lets go', async ({
   page,
 }) => {
@@ -285,37 +353,50 @@ test('the markers jump to the key moments', async ({ page }) => {
   expect(Math.abs(marker.x + marker.width / 2 - thumb)).toBeLessThan(1);
 });
 
-/** Turns that together have every effect, with bot A's sensors. */
+const energy = [
+  { x: 6, y: 7 },
+  { x: 2, y: 2 },
+  { x: 10, y: 9 },
+  { x: 9, y: 4 },
+];
+/** Turns that together have every effect, in several directions, with bot A's sensors. */
 const everyEffect = {
-  log: testLog(
+  log: testLog({ A: at(3, 6, 'east'), B: at(6, 6, 'south'), pickups: energy }, [
     {
-      A: at(3, 6, 'east'),
-      B: at(6, 6, 'south'),
-      pickups: [
-        { x: 6, y: 7 },
-        { x: 2, y: 2 },
-        { x: 10, y: 9 },
-        { x: 9, y: 4 },
+      events: [
+        { type: 'shot', bot: 'A', x: 6, y: 6 },
+        { type: 'hit', bot: 'B', health: 2 },
+        { type: 'move', bot: 'B', x: 6, y: 7 },
+        { type: 'pickup', bot: 'B', x: 6, y: 7, health: 3 },
       ],
+      B: at(6, 7, 'south'),
+      pickups: energy.slice(1),
     },
-    [
-      {
-        events: [
-          { type: 'shot', bot: 'A', x: 6, y: 6 },
-          { type: 'hit', bot: 'B', health: 2 },
-          { type: 'move', bot: 'B', x: 6, y: 7 },
-          { type: 'pickup', bot: 'B', x: 6, y: 7, health: 3 },
-        ],
-        B: at(6, 7, 'south'),
-        pickups: [
-          { x: 2, y: 2 },
-          { x: 10, y: 9 },
-          { x: 9, y: 4 },
-        ],
-      },
-      { events: [{ type: 'move-failed', bot: 'B', reason: 'wall' }] },
-    ],
-  ),
+    { events: [{ type: 'move-failed', bot: 'B', reason: 'wall' }] },
+    {
+      events: [
+        { type: 'turn', bot: 'A', facing: 'north' },
+        { type: 'turn', bot: 'B', facing: 'west' },
+      ],
+      A: at(3, 6, 'north'),
+      B: at(6, 7, 'west'),
+    },
+    {
+      events: [
+        { type: 'shot', bot: 'A', x: 3, y: 3 },
+        { type: 'move-failed', bot: 'B', reason: 'wall' },
+      ],
+      // Puts bot B below bot A for the next turn, which no real match would do.
+      B: at(3, 9, 'north'),
+    },
+    {
+      events: [
+        { type: 'shot', bot: 'B', x: 3, y: 6 },
+        { type: 'hit', bot: 'A', health: 2 },
+      ],
+      A: at(3, 6, 'north', 2),
+    },
+  ]),
   traces: {
     A: testTrace('A', [
       [
@@ -323,10 +404,109 @@ const everyEffect = {
         { node: 2, sensor: 'scan', result: 'enemy', x: 6, y: 6 },
       ],
       [{ node: 1, sensor: 'radar', result: 'right' }],
+      [],
+      [
+        { node: 1, sensor: 'radar', result: 'left' },
+        { node: 2, sensor: 'scan', result: 'empty', x: 3, y: 4 },
+      ],
+      [],
     ]),
   },
 };
 const EFFECTS = { 1: ['shot', 'hit', 'energy', 'scan', 'radar'], 2: ['move-failed'] };
+
+/**
+ * An effect's box, the ends of its first line and that line's color. Places are in cells from the
+ * arena's corner, so the cell (3, 6) runs from 3 to 4 and from 6 to 7.
+ */
+const drawnEffect = (page: Page, name: string) =>
+  part(page, name).evaluate((element) => {
+    const floor = document.querySelector('[data-part=floor]')?.getBoundingClientRect();
+    if (!floor) throw new Error('There is no arena.');
+    const shapes = [element, ...element.querySelectorAll('*')].filter(
+      (shape) => shape instanceof SVGGeometryElement,
+    );
+    const lines = shapes.map((shape) => {
+      const matrix = shape.getScreenCTM();
+      if (!matrix) throw new Error('The effect is not drawn.');
+      return Array.from({ length: 41 }, (_, index) => {
+        const place = shape.getPointAtLength((shape.getTotalLength() * index) / 40);
+        const { x, y } = new DOMPoint(place.x, place.y).matrixTransform(matrix);
+        return [((x - floor.x) / floor.width) * 12, ((y - floor.y) / floor.height) * 12] as const;
+      });
+    });
+    const xs = lines.flat().map(([x]) => x);
+    const ys = lines.flat().map(([, y]) => y);
+    const [first] = shapes;
+    return {
+      box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      ends: [lines[0]?.[0], lines[0]?.at(-1)].flatMap((end) => [...(end ?? [])]),
+      color: first && getComputedStyle(first).stroke,
+    };
+  });
+
+/** Compares places to within an eighth of a cell, which leaves the exact sizes to the design. */
+function expectNear(found: readonly number[], expected: readonly number[], what: string) {
+  const isNear =
+    found.length === expected.length &&
+    found.every((value, index) => Math.abs(value - (expected[index] ?? NaN)) < 0.125);
+  const places = found.map((value) => value.toFixed(2)).join(', ');
+  expect(isNear, `${what}: ${places} instead of ${expected.join(', ')}`).toBe(true);
+}
+
+test('each effect is where it happened, in the color of who did it', async ({ page }) => {
+  await show(page, everyEffect);
+  const colorOf = (bot: string) =>
+    part(page, `bot-${bot}`)
+      .locator('path, rect')
+      .first()
+      .evaluate((shape) => getComputedStyle(shape).fill);
+  const [colorA, colorB] = [await colorOf('A'), await colorOf('B')];
+  expect(colorA).not.toBe(colorB);
+  /** Left, top, right and bottom. */
+  const boxes: [turn: number, effect: string, box: number[]][] = [
+    // Around bot B, where it is after its move.
+    [1, 'hit', [5.8, 6.8, 7.2, 8.2]],
+    // Beside bot B, on the energy's cell.
+    [1, 'energy', [6.8, 7, 7.3, 7.9]],
+    // The two cells between the bots.
+    [1, 'scan', [4.1, 6.1, 5.9, 6.9]],
+    // East of bot A, then south, then west.
+    [1, 'radar', [4, 5.75, 4.8, 7.25]],
+    [2, 'radar', [2.75, 7, 4.25, 7.8]],
+    [4, 'radar', [2.2, 5.75, 3, 7.25]],
+    // The south edge of bot B's cell, then the west edge of the cell it's in after the turn.
+    [2, 'move-failed', [6, 7.95, 7, 7.95]],
+    [4, 'move-failed', [3.05, 9, 3.05, 10]],
+    // Two cells to the north of bot A.
+    [4, 'scan', [3.1, 4.1, 3.9, 5.9]],
+    [5, 'hit', [2.8, 5.8, 4.2, 7.2]],
+  ];
+  for (const [turn, effect, box] of boxes) {
+    await goTo(page, turn);
+    expectNear((await drawnEffect(page, effect)).box, box, `${effect} on turn ${turn}`);
+  }
+
+  /** From the shooter's edge to the bot it hit, or to the far side of the last cell. */
+  const shots: [turn: number, ends: number[], color: string][] = [
+    [1, [3.85, 6.5, 6.15, 6.5], colorA],
+    [4, [3.5, 6.15, 3.5, 3], colorA],
+    [5, [3.5, 9.15, 3.5, 6.85], colorB],
+  ];
+  for (const [turn, ends, color] of shots) {
+    await goTo(page, turn);
+    const shot = await drawnEffect(page, 'shot');
+    expectNear(shot.ends, ends, `shot on turn ${turn}`);
+    expect(shot.color, `color of the shot on turn ${turn}`).toBe(color);
+    // Turn 4's shot hits nothing.
+    if (turn === 4) await expect(part(page, 'hit')).toHaveCount(0);
+    else {
+      expect((await drawnEffect(page, 'hit')).color, `color of the hit on turn ${turn}`).toBe(
+        color,
+      );
+    }
+  }
+});
 
 test('each effect has a shape of its own', async ({ page }) => {
   await show(page, everyEffect);
@@ -477,12 +657,12 @@ test('closing a replay while it plays leaves nothing running', async ({ page }) 
   await button(page, 'Play').click();
   await page.clock.runFor(1000);
   await expectTurn(page, 2);
-  // A frame, and listeners for the keys, the tab and the motion setting.
-  expect(await running()).toBe(4);
+  // A frame, and listeners for the keys, the pointer, a choice, the tab and the motion setting.
+  expect(await running()).toBe(6);
   await button(page, 'Pause').click();
-  await expect.poll(running).toBe(2);
-  await button(page, 'Play').click();
   await expect.poll(running).toBe(4);
+  await button(page, 'Play').click();
+  await expect.poll(running).toBe(6);
   await page.evaluate(() => {
     window.replay.close();
   });
@@ -537,9 +717,7 @@ for (const [width, height] of [
     await show(page, { log: corner, traces, cast });
     for (const turn of [0, 1, 2]) {
       await goTo(page, turn);
-      // The names lie over the arena on purpose.
-      const problems = await layoutProblems(page);
-      expect(problems.filter((problem) => !problem.includes('<svg>'))).toEqual([]);
+      expect(await layoutProblems(page)).toEqual([]);
       expect(await textSmallerThan(page, 15)).toEqual([]);
       const [a, b] = [
         await boxOf(page.locator('bdi').nth(0)),

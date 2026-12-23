@@ -98,6 +98,7 @@ export function ReplayPlayer({ replay, playback, cast }: Omit<ViewerProps, 'show
             <label htmlFor={speedId}>Speed</label>
             <select
               id={speedId}
+              data-replay-speed
               value={speed}
               onChange={({ currentTarget: { value } }) => {
                 const chosen = SPEEDS.find((option) => String(option) === value);
