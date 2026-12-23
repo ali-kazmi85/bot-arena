@@ -2,12 +2,20 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { builtInPrograms, builtInBots, formatProgram } from '../../../packages/script/src/index.ts';
-import { boxOf, layoutProblems, open, textSmallerThan, watchLeaks } from './page.ts';
+import {
+  boxOf,
+  KEY,
+  layoutProblems,
+  open,
+  store,
+  stored,
+  textSmallerThan,
+  watchLeaks,
+} from './page.ts';
 
 // The design's size.
 test.use({ viewport: { width: 1440, height: 1000 } });
 
-const KEY = 'bot-arena:script:';
 const text = (id: string) => builtInBots.find((bot) => bot.id === id)?.text ?? '';
 const move = { astVersion: 1, body: [{ id: 1, type: 'move' }] };
 const blockScript = (name: string, content: object = { program: move }) =>
@@ -16,20 +24,6 @@ const blockScript = (name: string, content: object = { program: move }) =>
     name,
     content: { type: 'blocks', ...content },
   });
-
-/** Stores scripts by ID before the game opens. */
-async function store(page: Page, scripts: Record<string, string>) {
-  await page.goto('/fonts/barlow-OFL.txt');
-  await page.evaluate(
-    ([prefix, entries]) => {
-      for (const [id, data] of entries) localStorage.setItem(prefix + id, data);
-    },
-    [KEY, Object.entries(scripts)] as const,
-  );
-}
-
-const stored = (page: Page) =>
-  page.evaluate(() => Object.fromEntries(Object.entries(localStorage)) as Record<string, string>);
 
 const workspace = (page: Page) => page.getByRole('region', { name: 'Blocks workspace' });
 const blocks = (page: Page, type: string) => workspace(page).locator(`.${type}.blocklyDraggable`);
@@ -528,6 +522,32 @@ test('a change made just before leaving the page is kept', async ({ page }) => {
   expect((await stored(page))[`${KEY}a`]).toContain('"body":[]');
 });
 
+test('a change made just before a refresh is kept', async ({ page }) => {
+  await store(page, { a: blockScript('Mine') });
+  await open(page, '/workshop?script=a');
+  await blocks(page, 'move').click();
+  const reloaded = page.waitForEvent('load');
+  await page.evaluate(() => {
+    const press = { key: 'Delete', keyCode: 46, bubbles: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', press));
+    location.reload();
+  });
+  await reloaded;
+  await expect(asText(page)).toHaveText('No blocks yet.');
+});
+
+test('the warning about an exported file goes away once the script changes', async ({ page }) => {
+  await open(page, '/workshop?bot=sentry&editor=blocks');
+  await drag(page, 'move', { x: 760, y: 200 });
+  await expect(problems(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Export file' }).click();
+  const warning = page.getByRole('alert').filter({ hasText: 'without your latest changes' });
+  await expect(warning).toBeVisible();
+  await undo(page).click();
+  await expect(problems(page)).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+});
+
 test('deleting everything asks first, in the game’s own dialog', async ({ page }) => {
   await open(page, '/workshop?bot=hunter&editor=blocks');
   const clear = async () => {
@@ -755,7 +775,9 @@ test('the editor is loaded only where it’s used, and a failure is explained', 
 
   await page.route(/BlockEditor.*\.js$/, (route) => route.abort());
   await page.goto('/workshop?bot=hunter&editor=blocks');
-  await expect(page.getByRole('alert')).toContainText('The block editor couldn’t be shown.');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('The block editor couldn’t be shown.');
+  await expect(alert).toContainText('If this one says “not saved”, export it first.');
   await expect(page.getByRole('button', { name: 'Export file' })).toBeVisible();
   await page.unroute(/BlockEditor.*\.js$/);
   await page.getByRole('button', { name: 'Refresh the page' }).click();

@@ -7,7 +7,7 @@ import {
   randomProgram,
   times,
 } from '../../../../packages/script/test/helpers.ts';
-import { sameContent, scriptFile } from './content.ts';
+import { programToRun, sameContent, scriptFile } from './content.ts';
 import { makeDraft } from './draft.ts';
 
 /** A program with `inner` inside `levels` loops. */
@@ -16,6 +16,27 @@ function nested(levels: number, inner: (firstId: number) => Statement[]): Progra
     id > levels ? inner(id) : [{ id, type: 'loop', count: null, body: wrap(id + 1) }];
   return programSchema.parse({ astVersion: 1, body: wrap(1) });
 }
+
+describe('whether a script can run', () => {
+  const program = builtInPrograms.sentry;
+
+  it('needs a text script without errors, whatever its warnings', () => {
+    const fixed = designScript.replace('mvoe', 'move');
+    expect(parseScript(fixed).warnings).toHaveLength(1);
+    expect(programToRun({ type: 'text', text: fixed })).toEqual(parseScript(fixed).program);
+    for (const text of [designScript, 'loop {', 'move\n'.repeat(501), '#'.repeat(10_241)]) {
+      expect(programToRun({ type: 'text', text })).toBeNull();
+    }
+  });
+
+  it('needs a block script without a draft', () => {
+    expect(programToRun({ type: 'blocks', program })).toBe(program);
+    const draft = makeDraft([{ x: 0, y: 0, body: [{ type: 'move' }] }]);
+    expect(programToRun({ type: 'blocks', program, draft })).toBeNull();
+    // Then the last finished version is what the screen shows.
+    expect(programToRun({ type: 'blocks', program, lostDraft: {} })).toBe(program);
+  });
+});
 
 describe('the exported file of a block script', () => {
   it.each(builtInBots)('of $name is its text', ({ id, text }) => {

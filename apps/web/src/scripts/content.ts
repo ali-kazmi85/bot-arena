@@ -1,5 +1,5 @@
 import type { Program } from '@bot-arena/contracts';
-import { formatProgram, MAX_TEXT_BYTES } from '@bot-arena/script';
+import { formatProgram, MAX_TEXT_BYTES, parseScript } from '@bot-arena/script';
 import type { Draft } from './draft.ts';
 
 /** A block script is kept as its AST, with a draft while the blocks aren't a finished script. */
@@ -24,6 +24,15 @@ export interface Script {
 /** The script as text: a block script's last finished version, or a text script with its errors. */
 export function textOf(content: Content): string {
   return content.type === 'text' ? content.text : formatProgram(content.program).text;
+}
+
+/**
+ * What a match runs, or `null` while the script has errors. Both editors pass on every change at
+ * once, so this is always about the script as it is on the screen.
+ */
+export function programToRun(content: Content): Program | null {
+  if (content.type === 'text') return parseScript(content.text).program;
+  return content.draft ? null : content.program;
 }
 
 export function sameContent(a: Content, b: Content): boolean {

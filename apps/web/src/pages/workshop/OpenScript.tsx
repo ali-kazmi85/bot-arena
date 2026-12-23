@@ -7,13 +7,14 @@ import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { CopyNotice } from './CopyNotice.tsx';
+import { LanguageReference } from './LanguageReference.tsx';
 import { LazyBlockEditor } from './LazyBlockEditor.tsx';
+import { LazyTextEditor } from './LazyTextEditor.tsx';
 import { lostDraft, typeName } from './messages.ts';
 import { SaveNotice } from './SaveNotice.tsx';
 import { ScriptName } from './ScriptName.tsx';
 import { ScriptPanel } from './ScriptPanel.tsx';
 import { ScriptText } from './ScriptText.tsx';
-import { TextEditor } from './TextEditor.tsx';
 import { useCopyToText } from './useCopyToText.ts';
 import { useExport } from './useExport.ts';
 import { WorkshopFrame } from './WorkshopFrame.tsx';
@@ -105,7 +106,7 @@ export function OpenScript({ id, script, saved }: Props) {
             onText={setText}
           />
         ) : (
-          <TextEditor
+          <LazyTextEditor
             key={`${id} ${version}`}
             initial={content.text}
             onChange={(typed) => {
@@ -116,7 +117,11 @@ export function OpenScript({ id, script, saved }: Props) {
       }
       panel={
         <>
-          {content.type === 'blocks' && <ScriptText text={text ?? textOf(content)} />}
+          {content.type === 'blocks' ? (
+            <ScriptText text={text ?? textOf(content)} />
+          ) : (
+            <LanguageReference />
+          )}
           <ScriptPanel openId={id} />
         </>
       }

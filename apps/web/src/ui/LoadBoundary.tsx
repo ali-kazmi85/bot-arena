@@ -23,7 +23,7 @@ export class LoadBoundary extends Component<Props, { failed: boolean }> {
     }
     return (
       <Notice
-        message={`${name} couldn’t be shown. Your scripts are safe. Check your connection, then refresh the page.`}
+        message={`${name} couldn’t be shown. Check your connection, then refresh the page. That keeps your saved scripts. If this one says “not saved”, export it first.`}
       >
         <Button
           variant="secondary"

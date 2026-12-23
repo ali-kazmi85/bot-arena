@@ -1,0 +1,92 @@
+/* The look of CodeMirror, which gives its own elements the names with “cm-”. `marks.ts` the others. */
+.cm-editor {
+  height: 100%;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.cm-editor.cm-focused {
+  outline: 3px solid var(--color-sensor);
+  outline-offset: -3px;
+}
+
+.cm-editor .cm-scroller {
+  font: 400 var(--text-body) / 28px var(--font-code);
+}
+
+.cm-editor .cm-content {
+  padding: 16px 0;
+  caret-color: var(--color-text);
+}
+
+.cm-editor .cm-line {
+  padding: 0 32px 0 0;
+}
+
+.cm-editor .cm-gutters {
+  border: 0;
+  background: var(--color-background);
+  color: var(--color-text-muted);
+}
+
+/* The numbers end where the design has them, and the text starts 20 px on. */
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 72px;
+  padding: 0 20px 0 12px;
+}
+
+.cm-editor .cm-placeholder {
+  color: var(--color-text-muted);
+}
+
+.cm-editor .cm-specialChar {
+  color: var(--color-opponent-top);
+}
+
+.cm-editor .action {
+  color: var(--color-action);
+}
+
+.cm-editor .sensor {
+  color: var(--color-sensor);
+}
+
+.cm-editor .logic {
+  color: var(--color-logic);
+}
+
+.cm-editor .comment {
+  color: var(--color-text-muted);
+}
+
+.cm-editor .error,
+.cm-editor .warning {
+  text-decoration: underline wavy 1.5px;
+  text-underline-offset: 5px;
+}
+
+.cm-editor .error {
+  text-decoration-color: var(--color-opponent-top);
+}
+
+.cm-editor .warning {
+  text-decoration-color: var(--color-warning);
+}
+
+.cm-editor .errorLine {
+  background: var(--color-error-line);
+}
+
+.cm-editor .warningLine {
+  background: var(--color-warning-line);
+}
+
+.cm-editor .cm-gutterElement.errorLine {
+  color: var(--color-opponent-top);
+  font-weight: 700;
+}
+
+.cm-editor .cm-gutterElement.warningLine {
+  color: var(--color-warning);
+  font-weight: 700;
+}

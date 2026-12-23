@@ -1,0 +1,86 @@
+import type { Problem } from '@bot-arena/script';
+import { history, historyKeymap, isolateHistory, standardKeymap } from '@codemirror/commands';
+import { EditorState } from '@codemirror/state';
+import {
+  EditorView,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  placeholder,
+} from '@codemirror/view';
+import { indentation } from './indentation.ts';
+import { marks } from './marks.ts';
+import './text.css';
+import { offsetOf, readScript, scriptIn, type ReadScript } from './script.ts';
+
+interface Listeners {
+  /** Called at once, and then after every change. */
+  onView: (script: ReadScript) => void;
+  /** Called with the whole text on every change, but not for opening it. */
+  onChange: (text: string) => void;
+}
+
+/** Room to keep between a problem and the sides of the editor when scrolling to it. */
+const MARGIN = 40;
+
+/** The text editor in an element of the page, without anything around it. */
+export class TextEditor {
+  private readonly view: EditorView;
+
+  constructor(parent: Element, text: string, { onView, onChange }: Listeners) {
+    this.view = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: text,
+        extensions: [
+          readScript(text),
+          marks,
+          lineNumbers(),
+          history(),
+          indentation,
+          // Without a key for Tab, which goes on to the next control, as anywhere else.
+          keymap.of([...standardKeymap, ...historyKeymap]),
+          highlightSpecialChars(),
+          placeholder('Type commands here to build your bot.'),
+          EditorView.darkTheme.of(true),
+          EditorView.contentAttributes.of({ 'aria-label': 'Script' }),
+          EditorView.updateListener.of(({ docChanged, state }) => {
+            if (!docChanged) return;
+            onView(scriptIn(state));
+            onChange(scriptIn(state).text);
+          }),
+        ],
+      }),
+    });
+    onView(scriptIn(this.view.state));
+  }
+
+  /** Puts the cursor where a problem starts, and scrolls there. */
+  show({ start }: Problem): void {
+    const position = offsetOf(this.view.state.doc, start);
+    this.view.dispatch({
+      selection: { anchor: position },
+      effects: EditorView.scrollIntoView(position, { y: 'center', xMargin: MARGIN }),
+    });
+    this.view.focus();
+  }
+
+  /** Puts a problem's suggestion in the text, as one step to undo. */
+  fix({ start, end, suggestion }: Problem): void {
+    if (suggestion === null) return;
+    const { doc } = this.view.state;
+    const from = offsetOf(doc, start);
+    this.view.dispatch({
+      changes: { from, to: offsetOf(doc, end), insert: suggestion },
+      selection: { anchor: from + suggestion.length },
+      annotations: isolateHistory.of('full'),
+      effects: EditorView.scrollIntoView(from, { xMargin: MARGIN }),
+      userEvent: 'input.fix',
+    });
+    this.view.focus();
+  }
+
+  close(): void {
+    this.view.destroy();
+  }
+}
