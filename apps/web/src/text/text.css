@@ -22,6 +22,8 @@
 
 .cm-editor .cm-scroller {
   font: 400 var(--text-body) / 28px var(--font-code);
+  /* An error quotes “!=” as it was typed, so it has to look like that here too. */
+  font-variant-ligatures: none;
 }
 
 .cm-editor .cm-content {
