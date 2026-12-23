@@ -1,7 +1,7 @@
 // The 3D arena in the replay player. What it shows is read from the scene that three.js draws.
 import { expect, type Page } from '@playwright/test';
 import { matchFixtures } from '../../../packages/contracts/fixtures/index.ts';
-import { at, testLog } from '../src/replay/testMatch.ts';
+import { at, testLog, testTrace } from '../src/replay/testMatch.ts';
 import { boxOf, colorsAt, distance, layoutProblems, textSmallerThan } from './page.ts';
 import {
   arena,
@@ -590,6 +590,7 @@ const tight = testLog({ A: at(10, 11, 'east'), B: at(11, 11, 'west') }, [
 for (const [width, height] of [
   [1440, 950],
   [1280, 720],
+  [1000, 700],
   [800, 1000],
   [360, 740],
 ] as const) {
@@ -597,7 +598,8 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     // The site's header isn't made for phones yet.
     if (width < 500) await page.addStyleTag({ content: 'header { display: none !important }' });
-    await open3D(page, { log: tight, cast: { names: longNames, you: 'B' } });
+    const traces = { B: testTrace('B', [[], [], []]) };
+    await open3D(page, { log: tight, traces, cast: { names: longNames, you: 'B' } });
     await expect(arenaNames(page)).toHaveText([longNames.A, 'You']);
     for (const turn of [0, 1, 2, 3]) {
       await goTo(page, turn);
@@ -624,16 +626,17 @@ for (const [width, height] of [
         expect(Math.max(name.y - y, y - name.bottom)).toBeLessThan(90);
       });
     }
-    // On a computer, the arena and the controls are on the screen together.
-    if (width > height) {
+    // On most computers, the arena and the controls are on the screen together.
+    if (width >= 1280) {
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     }
     // With an explanation there too.
     await loseGraphics(page);
     await expect(problem(page)).toBeVisible();
+    await expect(page.getByLabel('Show sensors')).toBeVisible();
     expect(await layoutProblems(page)).toEqual([]);
     expect((await boxOf(grid(page))).width).toBeGreaterThan(250);
-    if (width > height) {
+    if (width >= 1280) {
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     }
   });
