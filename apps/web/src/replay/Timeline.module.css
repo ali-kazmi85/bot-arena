@@ -1,0 +1,110 @@
+.caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.moments {
+  position: relative;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moments li {
+  position: absolute;
+  height: 100%;
+}
+
+.moments button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.moments button:hover,
+.moments button[aria-current] {
+  background: var(--color-control);
+}
+
+.moments svg {
+  flex: 0 1 16px;
+  min-width: 0;
+  height: 16px;
+  fill: currentColor;
+}
+
+.moments path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.moments .line {
+  stroke-width: 2.5;
+}
+
+.you {
+  color: var(--color-you);
+}
+
+.opponent {
+  color: var(--color-opponent);
+}
+
+.energy {
+  color: var(--color-energy);
+}
+
+.neutral {
+  color: var(--color-text);
+}
+
+/* The thumb is 18 px wide, as in Timeline.tsx, and the played part ends under its middle. */
+.timeline {
+  --end: calc(9px + var(--played) * (100% - 18px));
+  --track: linear-gradient(var(--color-you) 0 0) 0 / var(--end) 100% no-repeat var(--color-line);
+
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0 0 8px;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.timeline::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--track);
+}
+
+.timeline::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--track);
+}
+
+.timeline::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--color-you);
+  appearance: none;
+}
+
+.timeline::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-you);
+}

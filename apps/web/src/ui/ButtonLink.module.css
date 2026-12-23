@@ -1,5 +1,6 @@
 .main,
 .secondary,
+.solid,
 .outline {
   display: inline-flex;
   align-items: center;
@@ -28,6 +29,7 @@
 }
 
 .secondary,
+.solid,
 .outline {
   min-height: 48px;
   padding: 0 18px;
@@ -36,6 +38,18 @@
   color: var(--color-text);
   font: 600 var(--text-body) / 1.5 var(--font-body);
   cursor: pointer;
+}
+
+.solid {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-text-on-main);
+}
+
+.secondary[aria-disabled='true'] {
+  border-color: var(--color-line);
+  color: var(--color-line-control);
+  cursor: default;
 }
 
 /* In a bar or a row, where several stand side by side. */

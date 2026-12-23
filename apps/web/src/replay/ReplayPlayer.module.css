@@ -1,0 +1,107 @@
+/* As tall as the place it's in, but never too low to see the arena. */
+.player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 560px;
+}
+
+.sensors {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 10px;
+  height: 44px;
+  margin: 4px 32px 0;
+  cursor: pointer;
+}
+
+/* Here the arena is far from the sides, so it can use the height beside the switch too. */
+@media (aspect-ratio > 1.3) {
+  .sensors {
+    z-index: 1;
+    margin-bottom: -44px;
+  }
+}
+
+.sensors input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-sensor);
+}
+
+.controls {
+  display: grid;
+  gap: 6px;
+  margin: 0 32px 24px;
+  padding: 12px 20px;
+  background: var(--color-surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.row button,
+.toggle {
+  gap: 9px;
+}
+
+/* As wide for "Pause" as for "Play", so that the others stay in place. */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.speed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 8px;
+}
+
+.speed select {
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line-control);
+  background: var(--color-control);
+  color: inherit;
+  font: inherit;
+}
+
+.turn {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font: 600 21px/1.3 var(--font-display);
+}
+
+.turn strong {
+  color: var(--color-text);
+}
+
+.keys {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+@media (width < 800px) {
+  .controls {
+    margin: 0 16px 16px;
+    padding: 12px;
+  }
+}
