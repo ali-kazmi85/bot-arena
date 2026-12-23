@@ -5,7 +5,7 @@ import { CountField } from './fields.ts';
 import { ifDefinition } from './ifBlock.ts';
 import { drawTile } from './tile.ts';
 
-/** The names of the fields and inputs. A saved workspace has them, so don't rename them. */
+/** The names of the fields and inputs. */
 export const VALUE = 'VALUE';
 export const REPEAT = 'REPEAT';
 export const COUNT = 'COUNT';
@@ -79,7 +79,7 @@ Blockly.setLocale(english as unknown as Record<string, string>);
 const { registry } = Blockly.ContextMenuRegistry;
 if (registry.getItem('blockInline')) registry.unregister('blockInline');
 
-/** One type of block for each word of the language. A saved workspace has the types too. */
+/** One type of block for each word of the language. */
 Blockly.common.defineBlocks({
   move: action('move'),
   shoot: action('shoot'),

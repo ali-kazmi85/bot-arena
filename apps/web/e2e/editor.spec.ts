@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { builtInPrograms, builtInBots, formatProgram } from '../../../packages/script/src/index.ts';
-import { boxOf, layoutProblems, open, textSmallerThan } from './page.ts';
+import { boxOf, layoutProblems, open, textSmallerThan, watchLeaks } from './page.ts';
 
 // The design's size.
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -279,6 +279,61 @@ test('a block inside a collapsed one is shown when its problem is', async ({ pag
   await expect(blocks(page, 'if')).toHaveClass(/blocklySelected/);
 });
 
+test('“Show block” scrolls to a block that is out of view', async ({ page }) => {
+  const empty = { type: 'if', branches: [{ condition: null, body: [] }], else: null };
+  const moves = (count: number) => Array.from({ length: count }, () => ({ type: 'move' }));
+  const scan = { sensor: 'scan', value: 'wall' };
+  const tall = {
+    type: 'if',
+    branches: [
+      { condition: scan, body: moves(25) },
+      { condition: null, body: [] },
+    ],
+    else: null,
+  };
+  const pieces = [
+    { x: 36, y: 28, body: [empty, ...moves(20), empty, tall] },
+    { x: 3000, y: 3000, body: [{ type: 'shoot' }] },
+    { x: -900, y: 300, condition: scan },
+  ];
+  const draft = { version: 1, pieces };
+  await store(page, { a: blockScript('Mine', { program: move, draft }) });
+  await open(page, '/workshop?script=a');
+  const show = problems(page).getByRole('button', { name: 'Show block' });
+  await expect(show).toHaveCount(5);
+  const area = await boxOf(page.locator('.injectionDiv'));
+  const palette = await boxOf(page.locator('.blocklyFlyout'));
+  const expectInView = (part: Locator) =>
+    expect
+      .poll(async () => {
+        const { x, y, right, bottom } = await boxOf(part);
+        const across = x >= palette.right && right <= area.right;
+        return across && y >= area.y && bottom <= area.bottom;
+      })
+      .toBe(true);
+
+  const ifs = workspace(page).locator('.if.hasProblem');
+  const hole = (index: number) => ifs.nth(index).locator('> .blocklyOutlinePath');
+  // The order leaves each one out of view until its own turn. The first is scrolled past again.
+  for (const index of [1, 2, 0]) {
+    await show.nth(index).click();
+    await expectInView(hole(index));
+  }
+  for (const [type, message] of [
+    ['scan', '“scan is wall”'],
+    ['shoot', '“shoot”'],
+  ] as const) {
+    const block = workspace(page).locator(`.${type}.hasProblem`);
+    await problems(page)
+      .getByRole('listitem')
+      .filter({ hasText: message })
+      .getByRole('button')
+      .click();
+    await expectInView(block.locator('> .blocklyPath').first());
+    await expect(block).toHaveClass(/blocklySelected/);
+  }
+});
+
 test('a draft that can’t be read falls back to the last finished script, with a message', async ({
   page,
 }) => {
@@ -422,19 +477,31 @@ test('the editor is loaded only where it’s used, and a failure is explained', 
 });
 
 test('blocks go nowhere but this browser', async ({ page }) => {
-  const sent: string[] = [];
-  page.on('request', (request) =>
-    sent.push(`${request.method()} ${request.url()} ${request.postData() ?? ''}`),
-  );
-  page.on('console', (message) => sent.push(message.text()));
   await store(page, { a: blockScript('Secret name') });
-  sent.length = 0;
+  const leaks = watchLeaks(page, ['/workshop?script=a']);
   await open(page, '/workshop?script=a');
   await drag(page, 'loop', { x: 700, y: 200 });
   await expect(problems(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Show block' }).click();
+  await undo(page).click();
+  await page.getByRole('button', { name: 'Copy to a text script' }).click();
+  await expect(page.getByRole('alert')).toContainText('Copied to the text script');
   await page.waitForLoadState('networkidle');
-  expect(sent.filter((line) => !/^GET \S+ $/.test(line))).toEqual([]);
-  expect(sent.filter((line) => /secret|astVersion|pieces|\/api\//i.test(line))).toEqual([]);
+  expect(leaks).toEqual([]);
+});
+
+test('the check for leaks finds a script in any part of a request', async ({ page }) => {
+  await open(page, '/');
+  const leaks = watchLeaks(page, []);
+  const requests = ['/?q=loop%20move', '/fonts/barlow-OFL.txt?q=move', '/assets/move.js'];
+  requests.push('/loop%20move', 'http://localhost:9/fonts/barlow-OFL.txt');
+  await page.evaluate(async (urls) => {
+    for (const url of urls) await fetch(url).catch(() => null);
+    await fetch('/fonts/barlow-OFL.txt', { method: 'POST', body: 'move' }).catch(() => null);
+    await fetch('/fonts/barlow-OFL.txt');
+  }, requests);
+  const found = leaks.filter((leak) => /^(GET|POST) /.test(leak));
+  expect(found).toHaveLength(requests.length + 1);
 });
 
 test('the screen fits with problems and a long name, also on a phone', async ({ page }) => {

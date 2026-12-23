@@ -28,6 +28,9 @@ interface Listeners {
 
 const { BLOCK_DRAG } = Blockly.Events;
 
+/** Room around the start of an empty place, enough to see all of it. */
+const HOLE = 50;
+
 /** The block editor in an element of the page, without anything around it. */
 export class BlocksEditor {
   private readonly workspace: Blockly.WorkspaceSvg;
@@ -81,7 +84,7 @@ export class BlocksEditor {
   }
 
   /** Scrolls to the block that a problem is about and selects it. */
-  show({ blockId }: BlockProblem): void {
+  show({ blockId, input }: BlockProblem): void {
     const block = this.workspace.getBlockById(blockId);
     if (!block) return;
     // Undo is for the player's own steps.
@@ -91,7 +94,17 @@ export class BlocksEditor {
     }
     Blockly.Events.setRecordUndo(true);
     void Blockly.renderManagement.finishQueuedRenders().then(() => {
-      if (!block.isDeadOrDying()) Blockly.getFocusManager().focusNode(block);
+      if (block.isDeadOrDying()) return;
+      Blockly.getFocusManager().focusNode(block);
+      // Blockly scrolls only to a block that the keyboard moves to.
+      this.workspace.scrollBoundsIntoView(block.getBoundingRectangleWithoutChildren());
+      const hole = input === null ? null : block.getInput(input)?.connection;
+      if (!hole) return;
+      // An `if` can be taller than the view, with the empty place far below its top.
+      const { x, y } = hole;
+      this.workspace.scrollBoundsIntoView(
+        new Blockly.utils.Rect(y - HOLE, y + HOLE, x - HOLE, x + HOLE),
+      );
     });
   }
 

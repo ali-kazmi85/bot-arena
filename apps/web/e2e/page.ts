@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { e2ePorts } from './ports.ts';
 
 /** Every kind of screen the app can show. */
 export const screens = [
@@ -18,6 +21,31 @@ export async function open(page: Page, path: string) {
   await page.getByRole('heading', { level: 1 }).waitFor();
   await page.getByText('is loading…').waitFor({ state: 'detached' });
   await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Lists everything from now on that could carry a script out of the page: console messages, and
+ * requests for anything but a file of the game or a screen in `opened`. The list grows as they come.
+ */
+export function watchLeaks(page: Page, opened: string[]): string[] {
+  const { WEB_PORT } = e2ePorts();
+  // What the server under test serves, as `playwright.config.ts` builds it.
+  const site = resolve(import.meta.dirname, `../node_modules/.cache/e2e/${WEB_PORT}`);
+  const leaks: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    // A picture inside a style sheet, which nothing sends.
+    if (url.startsWith('data:')) return;
+    const { origin, pathname, search } = new URL(url);
+    const isOwn = origin === `http://127.0.0.1:${WEB_PORT}`;
+    const isFile = search === '' && /\.\w+$/.test(pathname) && existsSync(site + pathname);
+    const isScreen = request.isNavigationRequest() && opened.includes(pathname + search);
+    const isPlain = request.method() === 'GET' && request.postData() === null;
+    if (!isOwn || !isPlain || !(isFile || isScreen)) leaks.push(`${request.method()} ${url}`);
+  });
+  page.on('websocket', (socket) => leaks.push(socket.url()));
+  page.on('console', (message) => leaks.push(message.text()));
+  return leaks;
 }
 
 export type Point = readonly [x: number, y: number];
