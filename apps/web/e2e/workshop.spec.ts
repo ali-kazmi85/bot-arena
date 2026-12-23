@@ -7,6 +7,8 @@ const KEY = 'bot-arena:script:';
 const hunterLink = '/workshop?bot=hunter&editor=blocks';
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+/** The words beside the open script's name. The list beside the editor says similar things. */
+const description = (page: Page) => page.locator('h1 + p');
 const scriptNames = (page: Page) =>
   page.getByRole('list', { name: 'Your scripts' }).getByRole('link');
 
@@ -38,7 +40,7 @@ test('scripts survive a refresh and a new visit, and a link doesn’t pile up co
   await page.goto(hunterLink);
   await expect(heading(page)).toHaveText('Hunter');
   await page.goto('/workshop?bot=hunter&editor=text');
-  await expect(page.getByText('Text script, saved in this browser')).toBeVisible();
+  await expect(description(page)).toHaveText('Text script, saved in this browser');
 
   const visit = await page.context().newPage();
   await page.close();
@@ -202,14 +204,14 @@ test('full storage is reported, and the script is saved once there is room', asy
   await expect(page.getByRole('alert')).toContainText(
     'no room left for the game, so your changes aren’t being saved',
   );
-  await expect(page.getByRole('main').getByText('Block script, not saved').first()).toBeVisible();
+  await expect(description(page)).toHaveText('Block script, not saved');
 
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
       if (key.startsWith('fill')) localStorage.removeItem(key);
   });
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Block script, saved in this browser')).toBeVisible();
+  await expect(description(page)).toHaveText('Block script, saved in this browser');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.goto('/workshop');
   await expect(scriptNames(page)).toHaveText(['Hunter']);
@@ -239,9 +241,10 @@ test('a script deleted in another tab stays on screen and can be saved again', a
   await open(page, '/workshop?script=a');
   await elsewhere(page, { a: null });
   await expect(page.getByRole('alert')).toContainText('deleted or damaged outside this tab');
+  await expect(description(page)).toHaveText('Text script, not saved');
   await expect(page.getByText('shoot', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save it again' }).click();
-  await expect(page.getByText('Text script, saved in this browser')).toBeVisible();
+  await expect(description(page)).toHaveText('Text script, saved in this browser');
   await page.reload();
   await expect(heading(page)).toHaveText('Mine');
 
@@ -263,7 +266,7 @@ test('if two tabs change a script, the player hears where their version is, and 
     });
   });
   await open(page, '/workshop?bot=sentry&editor=text');
-  await expect(page.getByRole('main').getByText('Text script, not saved').first()).toBeVisible();
+  await expect(description(page)).toHaveText('Text script, not saved');
   const id = await page.evaluate(() => {
     const { usr } = history.state as { usr: { script: string } };
     return usr.script;
@@ -284,7 +287,7 @@ test('if two tabs change a script, the player hears where their version is, and 
   await expect(panel).toHaveText(['SentryText script', 'Sentry 2Text script']);
   await page.getByRole('link', { name: 'Open your version' }).click();
   await expect(heading(page)).toHaveText('Sentry 2');
-  await expect(page.getByText('Text script, saved in this browser')).toBeVisible();
+  await expect(description(page)).toHaveText('Text script, saved in this browser');
   await expect(page.getByText('turn right')).toBeVisible();
 
   // Without the copy, there is nothing left to say about it.
