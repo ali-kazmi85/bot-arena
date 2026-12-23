@@ -3,11 +3,18 @@
  * and Blockly's other ones are for a white page.
  */
 .injectionDiv {
-  /* Menus and lists are in here, but can be longer than the room that is left. The blocks and the
-     palette are pictures that cut off what is outside them. */
+  /* Menus and lists are in here, but can be longer than the room that is left. */
   overflow: visible;
   --blockly-active-node-color: var(--color-sensor);
   --blockly-active-tree-color: var(--color-sensor);
+}
+
+/*
+ * The blocks and the palette cut off what is outside them by themselves. A block that is being moved
+ * or deleted is in a layer of its own, which doesn't. Menus are closed then.
+ */
+.injectionDiv:has(> :is(.blocklyBlockDragSurface, .blocklyAnimationLayer) > g > *) {
+  overflow: clip;
 }
 
 .injectionDiv .blocklySvg {

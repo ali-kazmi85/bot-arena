@@ -626,6 +626,109 @@ test('menus, lists and hints show whole at the edges of the workspace', async ({
   await expect(page.locator('.blocklyWidgetDiv')).toHaveCount(1);
 });
 
+test('a block that is being moved is cut off at the edges of the workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const body = Array.from({ length: 40 }, (_, index) => ({ id: index + 1, type: 'move' }));
+  await store(page, { a: blockScript('Mine', { program: { astVersion: 1, body } }) });
+  await open(page, '/workshop?script=a');
+  let area = await boxOf(page.locator('.injectionDiv'));
+  const held = page.locator('.blocklyBlockDragSurface .blocklyDraggable');
+
+  /** Whether a held block shows at each of these points of the window. */
+  const heldAt = (points: { x: number; y: number }[]) =>
+    page.evaluate((all) => {
+      const style = document.createElement('style');
+      // The layer lets the pointer through, which would hide it from this check.
+      style.textContent = '.blocklyBlockDragSurface * { pointer-events: auto !important }';
+      document.head.append(style);
+      const found = all.map(({ x, y }) =>
+        Boolean(document.elementFromPoint(x, y)?.closest('.blocklyBlockDragSurface')),
+      );
+      style.remove();
+      return found;
+    }, points);
+  const items = page.getByRole('menuitem');
+  const expectWholeMenu = async () => {
+    await page.mouse.click(area.right - 30, area.bottom - 20, { button: 'right' });
+    await expect(items).toHaveCount(6);
+    const last = await boxOf(items.last());
+    const first = await boxOf(items.first());
+    for (const { x, y, right, bottom } of [first, last]) {
+      for (const at of [x + 4, right - 4]) {
+        const isShown = await page.evaluate(
+          ([left, top]) =>
+            Boolean(document.elementFromPoint(left, top)?.closest('[role=menuitem]')),
+          [at, (y + bottom) / 2] as const,
+        );
+        expect(isShown).toBe(true);
+      }
+    }
+    await page.keyboard.press('Escape');
+    await expect(items).toHaveCount(0);
+  };
+
+  const edges = () => [
+    { to: { x: area.right - 40, y: 300 }, inside: [-20, 0], outside: [20, 0] },
+    { to: { x: 500, y: area.y + 10 }, inside: [0, 6], outside: [0, -6] },
+    { to: { x: 500, y: area.bottom - 20 }, inside: [0, -10], outside: [0, 10] },
+  ];
+  const tile = page.locator('.blocklyFlyout').getByText('shoot', { exact: true });
+  const blockAt = (index: number) =>
+    blocks(page, 'move').nth(index).locator('> .blocklyPath').first();
+  for (const from of ['palette', 'script']) {
+    const part = from === 'palette' ? tile : blockAt(2);
+    const start = await boxOf(part);
+    const grab = { x: start.x + 6, y: start.y + (from === 'palette' ? 8 : 24) };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    if (from === 'palette') {
+      // It shows all the way, also over the palette.
+      await page.mouse.move(grab.x + 60, grab.y + 20, { steps: 5 });
+      const over = await boxOf(held.first());
+      expect(await heldAt([{ x: over.x + 20, y: over.y + 24 }])).toEqual([true]);
+    }
+    for (const { to, inside, outside } of edges()) {
+      await page.mouse.move(to.x, to.y, { steps: 8 });
+      const isRight = to.x > 500;
+      const at = ([x = 0, y = 0]: number[]) => ({
+        x: isRight ? area.right + x : to.x + 60 + x,
+        y: isRight ? to.y : (to.y < 300 ? area.y : area.bottom) + y,
+      });
+      const box = await boxOf(held.first());
+      // The block does go past the edge.
+      const past = at(outside);
+      expect(past.x > box.x && past.x < box.right && past.y > box.y && past.y < box.bottom).toBe(
+        true,
+      );
+      expect(await heldAt([at(inside), past])).toEqual([true, false]);
+    }
+    await page.mouse.up();
+    await expect(held).toHaveCount(0);
+    // The list of problems takes room from the workspace.
+    await expect(problems(page)).toBeVisible();
+    area = await boxOf(page.locator('.injectionDiv'));
+    await expectWholeMenu();
+  }
+
+  // By keyboard, with the view scrolled while the block is held.
+  await undo(page).click();
+  await expect(blockAt(2)).toBeVisible();
+  await blockAt(0).click({ position: { x: 110, y: 24 } });
+  await page.keyboard.press('m');
+  await expect(held).not.toHaveCount(0);
+  await page.mouse.move(700, 400);
+  await expect(async () => {
+    await page.mouse.wheel(0, 20);
+    expect((await boxOf(held.first())).y).toBeLessThan(area.y - 10);
+  }).toPass({ intervals: [100] });
+  const { x } = await boxOf(held.first());
+  const points = [-6, 6].map((y) => ({ x: x + 60, y: area.y + y }));
+  expect(await heldAt(points)).toEqual([false, true]);
+  await page.keyboard.press('Escape');
+  await expect(held).toHaveCount(0);
+  await expectWholeMenu();
+});
+
 test('the editor is loaded only where it’s used, and a failure is explained', async ({ page }) => {
   const files: string[] = [];
   page.on('request', (request) => files.push(request.url()));
