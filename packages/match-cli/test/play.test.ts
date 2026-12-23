@@ -132,7 +132,11 @@ describe('the process', () => {
       '--seed must be six lowercase hexadecimal digits, like 8f3a2c, not “8F3A2C”.',
     ],
     ['a wrong option', [...playBots, '--seed'], "Option '--seed <value>' argument missing"],
-    ['no command', [], 'A command is missing. Use play, check or benchmark, or --help for more.'],
+    [
+      'no command',
+      [],
+      'A command is missing. Use play, check, benchmark or tournament, or --help for more.',
+    ],
   ])('fails with one clear line after %s', (_, args, error) => {
     const folder = folderWithBots();
     writeFileSync(join(folder, 'broken.txt'), 'mvoe');
@@ -231,11 +235,14 @@ describe('bad arguments', () => {
     `--seed must be six lowercase hexadecimal digits, like 8f3a2c, not “${text}”.`;
 
   it.each<[args: string[], error: string]>([
-    [[], 'A command is missing. Use play, check or benchmark, or --help for more.'],
-    [['fight'], '“fight” isn’t a command. Use play, check or benchmark, or --help for more.'],
+    [[], 'A command is missing. Use play, check, benchmark or tournament, or --help for more.'],
+    [
+      ['fight'],
+      '“fight” isn’t a command. Use play, check, benchmark or tournament, or --help for more.',
+    ],
     [
       ['constructor'],
-      '“constructor” isn’t a command. Use play, check or benchmark, or --help for more.',
+      '“constructor” isn’t a command. Use play, check, benchmark or tournament, or --help for more.',
     ],
     [['play', '--seed', seed], 'This command takes 2 script files, but got 0.'],
     [['play', 'hunter.txt', '--seed', seed], 'This command takes 2 script files, but got 1.'],
@@ -259,6 +266,13 @@ describe('bad arguments', () => {
     ],
     [['check', '--matches', '1e3'], '--matches must be a whole number from 1 to 10000, not “1e3”.'],
     [['benchmark', '--runs', '19'], '--runs must be a whole number from 20 to 20000, not “19”.'],
+    ...['0', '10001', '-1', '1e3', '2.5', '', '२'].map((text): [string[], string] => [
+      ['tournament', `--seeds=${text}`],
+      `--seeds must be a whole number from 1 to 10000, not “${text}”.`,
+    ]),
+    [['tournament', '--seed', '8F3A2C'], badSeed('8F3A2C')],
+    [['tournament', '--seeds', '1', '--seeds', '2'], '--seeds is given more than once.'],
+    [['tournament', 'hunter.txt'], 'This command takes no files, but got 1.'],
     [['benchmark', '--runs', ''], '--runs must be a whole number from 20 to 20000, not “”.'],
   ])('%j', async (args, error) => {
     expect(await errorFrom(args, folderWithBots())).toBe(error);
@@ -270,6 +284,7 @@ describe('bad arguments', () => {
     [[...playBots, '--force=yes'], /'--force' does not take an argument/],
     [[...playBots, '--log', '--force'], /^Option '--log' argument is ambiguous/],
     [['check', '--force'], /^Unknown option '--force'/],
+    [['tournament', '--matches', '1'], /^Unknown option '--matches'/],
   ])('%j', async (args, error) => {
     expect(await errorFrom(args, folderWithBots())).toMatch(error);
   });

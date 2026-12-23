@@ -59,12 +59,14 @@ pnpm match play mine.txt other.txt --seed 8f3a2c              # play one match a
 pnpm match play mine.txt other.txt --seed 8f3a2c --log log.json --trace-a mine.json
 pnpm match check                                              # play 1,000 matches twice and compare the logs
 pnpm match benchmark                                          # time 200-turn matches
+pnpm match tournament                                         # play ten bots against each other, in about half a minute
 ```
 
 - **Files.** A log is written as its canonical bytes, so the file's SHA-256 is the match's hash. A trace is private to its bot's owner, so each has a file of its own and is never printed. A file that exists is replaced only with `--force`, and a script never is.
 - **Errors.** A command that fails prints one line and exits with 1. A script with no commands is refused here, although the rules allow it.
 - **Check.** Matches between the built-in bots, on random seeds, each played in two processes. It prints the seed that repeats the same check. `pnpm check` runs it too.
 - **Benchmark.** Times `playMatch` on 200-turn matches between the built-in bots, and between scripts that use all 100 instructions every turn. It fails if a 95th percentile is 50 ms or more. That depends on how busy the machine is, so `pnpm check` only tests that the fastest of 20 runs is under 50 ms.
+- **Tournament.** Plays every pairing on the same 2,000 seeds from both positions, and prints the tables in `docs/balance.md`. The seeds aren't random, so it always prints the same. `pnpm check` only plays a small part of it. If a bot, the map or the engine version changes, `pnpm check` fails until the new tables are in `docs/balance.md`. A rule change that keeps the engine version is noticed only if it changes one of the three pairings that `pnpm check` plays, so run the command again after any rule change.
 
 The built-in bots are in `packages/script/src/bots.ts`, as text. `builtInPrograms` has their ASTs, read from that text.
 
