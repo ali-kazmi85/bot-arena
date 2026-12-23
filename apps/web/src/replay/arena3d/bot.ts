@@ -7,13 +7,18 @@ import {
   type Material,
   type Quaternion,
 } from 'three';
+import { OVERHEAD } from '../cameraModel.ts';
 import type { DrawnBot } from '../picture.ts';
+import { NOT_ASIDE } from './aside.ts';
 import { LAYERS, setLayer } from './layers.ts';
 import { LINE, type Kit } from './kit.ts';
 import { placeOf } from './place.ts';
 import { arrow, block, BLOCK_HEIGHT, tile, triangle, TRIANGLE_HEIGHT } from './shapes.ts';
 
-/** A bot's health floats over it, as a row of bars. */
+/**
+ * A bot's health floats over it, as a row of bars. `height` is from the overhead camera. From others
+ * it's as far up the screen from the bot, where it's never on the bot itself.
+ */
 const HEALTH = { height: 1.33, bar: 0.18, tall: 0.12, gap: 0.09 };
 
 /**
@@ -54,8 +59,6 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
 
   const health = new Group();
   health.name = 'health';
-  health.position.y = HEALTH.height;
-  health.quaternion.copy(toCamera);
   const [full, empty] = [kit.paint(color), kit.paint('background')];
   const barShape = kit.own(new PlaneGeometry(HEALTH.bar, HEALTH.tall));
   const [barEdge, barInk] = [kit.lineShape(kit.edgesOf(barShape)), kit.mark(color, LINE)];
@@ -94,8 +97,13 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
     part.renderOrder = order;
   });
 
-  const show = ({ x, y, angle, health: left }: DrawnBot) => {
+  const [up, near] = [Math.cos(OVERHEAD.tilt), Math.sin(OVERHEAD.tilt)];
+  const show = ({ x, y, angle, health: left }: DrawnBot, aside = NOT_ASIDE) => {
     group.position.copy(placeOf({ x, y }));
+    health.quaternion.copy(toCamera);
+    health.position
+      .set(aside.health, HEALTH.height * up, HEALTH.height * near)
+      .applyQuaternion(toCamera);
     turning.rotation.y = (-angle * Math.PI) / 180;
     const look = left > 0 ? looks.alive : looks.destroyed;
     body.material = look.body;

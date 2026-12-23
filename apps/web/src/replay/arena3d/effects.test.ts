@@ -21,7 +21,7 @@ import { turnView } from '../turnView.ts';
 import { phaseOf } from '../viewer.ts';
 import { fit, project } from './camera.ts';
 import { linesOf, readArena } from './readArena.ts';
-import { named, testArena, token as valueOf } from './testArena.ts';
+import { named, ORBITS, testArena, token as valueOf } from './testArena.ts';
 
 /*
  * What an effect in the scene says, measured from its shapes, against the log and the trace
@@ -338,54 +338,58 @@ it('changes the health when the hit lands, and again when the energy is taken', 
   expect(health(chase, 1)).toEqual([3, 3, 2, 2, 3, 3]);
 });
 
-it('shows all of an effect in every corner, in a place of any size', () => {
-  const corners = [0, GRID_SIZE - 1].flatMap((x) => [0, GRID_SIZE - 1].map((y) => ({ x, y })));
-  const arena = testArena();
-  for (const size of [
-    { width: 1180, height: 660 },
-    { width: 1000, height: 1200 },
-    { width: 796, height: 380 },
-    { width: 640, height: 320 },
-    { width: 360, height: 388 },
-  ]) {
-    const cell = fit(arena.camera, size);
-    for (const { x, y } of corners) {
-      for (const facing of facings) {
-        // The other bot is always on a side where there are cells.
-        const beside = along({ x, y }, facing, 1);
-        const side = cellSchema.safeParse(beside).success ? facing : turned(facing, 'behind');
-        const view = turnView(
-          { log: testLog({ A: at(x, y), B: at(5, 5) }, [idle]), traces: {} },
-          1,
-        );
-        const picture = pictureOf(
-          {
-            ...view,
-            effects: [
-              { type: 'hit', bot: 'A', by: 'B', health: 2 },
-              { type: 'move-failed', bot: 'A', facing },
-              { type: 'pickup', bot: 'A', cell: { x, y } },
-            ],
-            sensors: [{ type: 'radar', bot: 'A', from: { x, y }, side }],
-          },
-          phaseOf(1, 1),
-        );
-        arena.draw(picture);
-        const points = linePoints(arena.scene.getObjectByName('effects'));
-        expect(points.length).toBeGreaterThan(100);
-        // Lines are wider than their points.
-        const edge = 0.09 * cell;
-        for (const point of points) {
-          const seen = project(arena.camera, point, size);
-          expect(seen.x).toBeGreaterThan(edge);
-          expect(seen.x).toBeLessThan(size.width - edge);
-          expect(seen.y).toBeGreaterThan(edge);
-          expect(seen.y).toBeLessThan(size.height - edge);
+for (const angle of [undefined, ...ORBITS]) {
+  const from = angle ? `at ${angle.turn.toFixed(1)} and ${angle.tilt.toFixed(1)}` : 'overhead';
+  it(`shows all of an effect in every corner, in a place of any size, from ${from}`, () => {
+    const corners = [0, GRID_SIZE - 1].flatMap((x) => [0, GRID_SIZE - 1].map((y) => ({ x, y })));
+    const arena = testArena();
+    if (angle) arena.orbit(angle);
+    for (const size of [
+      { width: 1180, height: 660 },
+      { width: 1000, height: 1200 },
+      { width: 796, height: 380 },
+      { width: 640, height: 320 },
+      { width: 360, height: 388 },
+    ]) {
+      const cell = fit(arena.camera, size, angle?.tilt);
+      for (const { x, y } of corners) {
+        for (const facing of facings) {
+          // The other bot is always on a side where there are cells.
+          const beside = along({ x, y }, facing, 1);
+          const side = cellSchema.safeParse(beside).success ? facing : turned(facing, 'behind');
+          const view = turnView(
+            { log: testLog({ A: at(x, y), B: at(5, 5) }, [idle]), traces: {} },
+            1,
+          );
+          const picture = pictureOf(
+            {
+              ...view,
+              effects: [
+                { type: 'hit', bot: 'A', by: 'B', health: 2 },
+                { type: 'move-failed', bot: 'A', facing },
+                { type: 'pickup', bot: 'A', cell: { x, y } },
+              ],
+              sensors: [{ type: 'radar', bot: 'A', from: { x, y }, side }],
+            },
+            phaseOf(1, 1),
+          );
+          arena.draw(picture);
+          const points = linePoints(arena.scene.getObjectByName('effects'));
+          expect(points.length).toBeGreaterThan(100);
+          // Lines are wider than their points.
+          const edge = 0.09 * cell;
+          for (const point of points) {
+            const seen = project(arena.camera, point, size);
+            expect(seen.x).toBeGreaterThan(edge);
+            expect(seen.x).toBeLessThan(size.width - edge);
+            expect(seen.y).toBeGreaterThan(edge);
+            expect(seen.y).toBeLessThan(size.height - edge);
+          }
         }
       }
     }
-  }
-});
+  });
+}
 
 it('draws the rays of a hit under the bots, a shot over them, and arrows and health on top', () => {
   const arena = testArena();

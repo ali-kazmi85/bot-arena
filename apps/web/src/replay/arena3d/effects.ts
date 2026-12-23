@@ -8,6 +8,7 @@ import {
   type DrawnSensor,
   type Picture,
 } from '../picture.ts';
+import type { Aside } from './aside.ts';
 import type { Kit } from './kit.ts';
 import { LAYERS } from './layers.ts';
 import { placeOf } from './place.ts';
@@ -130,10 +131,10 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
     const rays = kit.line(rayShape, rayInks.you);
     rays.name = 'tone';
     const object = make('hit', LAYERS.hits, kit.line(rayShape, rayInks.dark), rays);
-    object.quaternion.copy(toCamera);
     return {
       object,
       place: ({ by, at }) => {
+        object.quaternion.copy(toCamera);
         object.position.copy(placeOf(at, MIDDLE));
         rays.material = rayInks[toneOf(by)];
       },
@@ -160,7 +161,7 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
   const [gemDark, gemInk] = [kit.mark('background', EDGE), kit.mark('energy-line', 0.03)];
   const arrowShape = kit.lineShape(ARROW);
   const arrowInks = [kit.mark('background', 0.08 + EDGE), kit.mark('energy', 0.08)];
-  const pickups = pool<Drawn<'pickup'>>(() => {
+  const pickups = pool<Drawn<'pickup'> & { side: Aside['energy'] }>(() => {
     const arrow = arrowInks.map((ink) => kit.line(arrowShape, ink));
     const gem = new Mesh(gemShape, gemBody);
     gem.name = 'gem';
@@ -172,12 +173,12 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
       gem,
       kit.line(gemEdge, gemInk),
     );
-    object.quaternion.copy(toCamera);
     return {
       object,
-      place: ({ cell, rise }) => {
+      place: ({ cell, rise, side }) => {
+        object.quaternion.copy(toCamera);
         object.position.copy(placeOf(cell, MIDDLE));
-        object.translateX(0.78);
+        object.translateX(0.78 * side);
         object.translateY(0.35 * rise - 0.1);
       },
     };
@@ -210,12 +211,19 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
     };
   });
 
-  const show = ({ effects, sensors }: Pick<Picture, 'effects' | 'sensors'>) => {
+  const show = (
+    { effects, sensors }: Pick<Picture, 'effects' | 'sensors'>,
+    asides: Record<BotId, Aside>,
+  ) => {
     // Without any length, a beam has no direction either.
     shots(effects.filter((effect) => effect.type === 'shot').filter(({ length }) => length > 0));
     hits(effects.filter((effect) => effect.type === 'hit'));
     bars(effects.filter((effect) => effect.type === 'move-failed'));
-    pickups(effects.filter((effect) => effect.type === 'pickup'));
+    pickups(
+      effects
+        .filter((effect) => effect.type === 'pickup')
+        .map((effect) => ({ ...effect, side: asides[effect.bot].energy })),
+    );
     scans(sensors.flatMap((effect) => (effect.type === 'scan' ? effect.cells : [])));
     radars(sensors.filter((effect) => effect.type === 'radar'));
   };

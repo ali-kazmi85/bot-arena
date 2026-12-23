@@ -13,12 +13,16 @@ import type { ColorName, Colors } from './colors.ts';
 
 /*
  * There are no lights. As in the design, a face's color only depends on whether it faces up, the
- * left of the screen or the right of it, and it's exactly the token's color.
+ * left of the screen or the right of it, and it's exactly the token's color. So the two sides that
+ * can be seen never look the same, wherever the camera is.
  */
 const VERTEX = `
   varying vec3 side;
+  varying vec3 across;
   void main() {
     side = normalize(mat3(modelMatrix) * normal);
+    // The way to the right of the screen, in the arena.
+    across = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const FRAGMENT = `
@@ -26,9 +30,9 @@ const FRAGMENT = `
   uniform vec3 left;
   uniform vec3 right;
   varying vec3 side;
+  varying vec3 across;
   void main() {
-    // The camera is over the south-east corner, so east is to the right and south to the left.
-    float turned = smoothstep(-0.7, 0.7, side.x - side.z);
+    float turned = smoothstep(-0.7, 0.7, sqrt(2.0) * dot(side, across));
     gl_FragColor = vec4(mix(mix(left, right, turned), up, step(0.9, side.y)), 1.0);
     #include <colorspace_fragment>
   }`;

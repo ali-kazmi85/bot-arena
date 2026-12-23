@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { KEY_STEP, type CameraModel } from './cameraModel.ts';
 import type { Playback } from './playback.ts';
 
 /** Where keys are for writing or choosing something, or belong to an open dialog. */
@@ -18,8 +19,20 @@ const SPEED = '[data-replay-speed]';
 const isOpen = (list: HTMLSelectElement) =>
   CSS.supports('selector(:open)') && list.matches(':open');
 
-/** The design's keys, for the whole page as long as the replay is open. */
-export function useShortcuts(playback: Playback) {
+/** Where a key with Shift moves the orbit camera: around the arena and up, in steps. */
+const ORBIT_KEYS = new Map([
+  ['ArrowLeft', [-1, 0]],
+  ['ArrowRight', [1, 0]],
+  ['ArrowUp', [0, 1]],
+  ['ArrowDown', [0, -1]],
+] as const);
+
+/**
+ * The design's keys, for the whole page as long as the replay is open. The cameras have only keys
+ * that playback doesn't use, and no letters, which people who speak to their computer could press
+ * by accident.
+ */
+export function useShortcuts(playback: Playback, camera: CameraModel) {
   useEffect(() => {
     // The speed list, from when the player uses it with a pointer until they press Tab. It keeps the
     // focus, but has its own keys only while it's open. Reached by Tab, it has them all the time.
@@ -32,10 +45,26 @@ export function useShortcuts(playback: Playback) {
       const { key, target } = event;
       if (key === 'Tab') clicked = null;
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const isLeft = clicked !== null && target === clicked && !isOpen(clicked);
       const element = target instanceof Element && !isLeft ? target : null;
+      if (key === 'Escape' && !event.shiftKey) {
+        // A closed list has no use for this key.
+        const isUsed = element?.closest(OWN_KEYS);
+        if (isUsed && !(isUsed instanceof HTMLSelectElement && !isOpen(isUsed))) return;
+        if (camera.name === 'overhead') return;
+        camera.choose('overhead');
+        event.preventDefault();
+        return;
+      }
       if (element?.closest(OWN_KEYS)) return;
+      if (event.shiftKey) {
+        const step = ORBIT_KEYS.get(key as 'ArrowUp');
+        if (!step || camera.name !== 'orbit') return;
+        camera.orbit(step[0] * KEY_STEP, step[1] * KEY_STEP);
+        event.preventDefault();
+        return;
+      }
       if (key === ' ') {
         if (element?.closest(PRESSED_BY_SPACE)) return;
         // Holding it down isn't pressing it many times.
@@ -54,5 +83,5 @@ export function useShortcuts(playback: Playback) {
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [playback]);
+  }, [playback, camera]);
 }

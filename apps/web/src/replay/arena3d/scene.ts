@@ -7,6 +7,7 @@ import {
 } from '@bot-arena/contracts';
 import { Group, Mesh, Scene, type Quaternion } from 'three';
 import type { Picture } from '../picture.ts';
+import { asideOf, NOT_ASIDE } from './aside.ts';
 import { createBot } from './bot.ts';
 import type { Colors } from './colors.ts';
 import { createEffects } from './effects.ts';
@@ -68,7 +69,7 @@ interface Options {
   /** The bot that is the yellow triangle. The other is the pink block. */
   yellow: BotId;
   colors: Colors;
-  /** The camera's rotation, for what has to face it. */
+  /** The camera's rotation, for what has to face it. Read again for each picture. */
   toCamera: Quaternion;
 }
 
@@ -90,14 +91,19 @@ export function createScene({ map, yellow, colors, toCamera }: Options) {
   const effects = createEffects(kit, yellow, toCamera);
   scene.add(effects.group);
 
-  const show = (picture: Picture) => {
-    picture.bots.forEach((bot, index) => bots[index]?.show(bot));
+  /** `isOrbit` is whether the picture is for the orbit camera, which can be at any angle. */
+  const show = (picture: Picture, isOrbit = false) => {
+    const [a, b] = picture.bots;
+    const asides = isOrbit
+      ? { A: asideOf(a, b, toCamera), B: asideOf(b, a, toCamera) }
+      : { A: NOT_ASIDE, B: NOT_ASIDE };
+    picture.bots.forEach((bot, index) => bots[index]?.show(bot, asides[bot.id]));
     pickups.forEach((pickup, index) => {
       const cell = picture.pickups[index];
       pickup.visible = cell !== undefined;
       if (cell) pickup.position.copy(placeOf(cell));
     });
-    effects.show(picture);
+    effects.show(picture, asides);
     scene.updateMatrixWorld();
   };
   return { scene, show, setCell: kit.setCell, dispose: kit.dispose };

@@ -1,10 +1,11 @@
 import { arena1, facingSchema, GRID_SIZE } from '@bot-arena/contracts';
 import { expect, it } from 'vitest';
 import { at } from '../testMatch.ts';
-import { createCamera, fit, project } from './camera.ts';
+import type { Angle } from '../cameraModel.ts';
+import { fit, project } from './camera.ts';
 import { placeNames, type Box } from './labels.ts';
 import { placeOf } from './place.ts';
-import { named, solids, testArena } from './testArena.ts';
+import { named, ORBITS, solids, testArena } from './testArena.ts';
 
 const HEIGHT = 27;
 /** The arena's place in the smallest window that the player fits in, in others, and in the design. */
@@ -27,48 +28,89 @@ const open = Array.from({ length: GRID_SIZE ** 2 }, (_, index) => ({
   y: Math.floor(index / GRID_SIZE),
 })).filter(({ x, y }) => !arena1.walls.some((wall) => wall.x === x && wall.y === y));
 
-/** The box on the screen around everything solid that belongs to bot A in a cell. */
-const boxes = (() => {
-  const { camera, scene, show } = testArena();
+type Offset = (typeof open)[number];
+
+/**
+ * An arena at an angle, or from overhead, and the boxes on the screen around everything solid that
+ * belongs to each bot, in cells from the middle of its own. `offset` is from bot A to bot B.
+ */
+function measure(angle?: Angle) {
+  const arena = testArena();
+  if (angle) arena.orbit(angle);
+  const { camera, scene, show } = arena;
   const stage = { width: 1000, height: 1000 };
-  const cell = fit(camera, stage);
-  const shapes = facingSchema.options.map((facing) => {
-    show({
-      bots: [
-        { id: 'A', ...at(5, 5, facing) },
-        { id: 'B', ...at(5, 5, facing) },
-      ],
-      pickups: [],
-    });
-    const middle = project(camera, placeOf({ x: 5, y: 5 }), stage);
-    return [named(scene, 'bot-A'), named(scene, 'bot-B')].flatMap(solids).flatMap((mesh) => {
-      const position = mesh.geometry.getAttribute('position');
-      return Array.from({ length: position.count }, (_, index) => {
-        const corner = placeOf({ x: 0, y: 0 }).fromBufferAttribute(position, index);
-        const { x, y } = project(camera, corner.applyMatrix4(mesh.matrixWorld), stage);
-        return { x: (x - middle.x) / cell, y: (y - middle.y) / cell };
+  const known = new Map<string, [Box, Box]>();
+  const boxesFor = (offset: Offset): [Box, Box] => {
+    // Only orbit moves a bot's health aside for the other one.
+    const { x, y } = angle ? offset : { x: 0, y: 0 };
+    const key = `${x} ${y}`;
+    const found = known.get(key);
+    if (found) return found;
+    const cell = fit(camera, stage, angle?.tilt);
+    const cells = [
+      { x: 5, y: 5 },
+      { x: 5 + x, y: 5 + y },
+    ];
+    const seen = cells.map(() => ({ xs: [] as number[], ys: [] as number[] }));
+    for (const facing of facingSchema.options) {
+      const [a, b] = cells.map((place) => at(place.x, place.y, facing));
+      if (!a || !b) throw new Error('There are two bots.');
+      show({
+        bots: [
+          { id: 'A', ...a },
+          { id: 'B', ...b },
+        ],
+        pickups: [],
       });
-    });
-  });
-  const [xs, ys] = [shapes.flat().map(({ x }) => x), shapes.flat().map(({ y }) => y)];
-  return {
-    left: Math.min(...xs),
-    right: Math.max(...xs),
-    top: Math.min(...ys),
-    bottom: Math.max(...ys),
+      cells.forEach((place, index) => {
+        // Either shape, since each bot can have either.
+        const middle = project(camera, placeOf(place), stage);
+        for (const mesh of solids(named(scene, index === 0 ? 'bot-A' : 'bot-B'))) {
+          const position = mesh.geometry.getAttribute('position');
+          for (let vertex = 0; vertex < position.count; vertex += 1) {
+            const corner = placeOf(place).fromBufferAttribute(position, vertex);
+            const { x: left, y: top } = project(
+              camera,
+              corner.applyMatrix4(mesh.matrixWorld),
+              stage,
+            );
+            seen[index]?.xs.push((left - middle.x) / cell);
+            seen[index]?.ys.push((top - middle.y) / cell);
+          }
+        }
+      });
+    }
+    const boxes = seen.map(({ xs, ys }) => ({
+      left: Math.min(...xs),
+      right: Math.max(...xs),
+      top: Math.min(...ys),
+      bottom: Math.max(...ys),
+    })) as [Box, Box];
+    known.set(key, boxes);
+    return boxes;
   };
-})();
+  return { camera, boxesFor };
+}
 
 const overlaps = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-for (const stage of STAGES) {
-  it(`keeps names apart, inside and off the bots at ${stage.width}x${stage.height}, for every pair of cells`, () => {
-    const camera = createCamera();
-    const cell = fit(camera, stage);
-    const boxOf = (place: (typeof open)[number]): Box => {
+const overhead = STAGES.map((stage) => ({ stage, angle: undefined, reach: GRID_SIZE }));
+/** From other angles only bots near each other, which are those that can be in the way. */
+const orbits = ORBITS.map((angle, index) => ({
+  stage: STAGES[index % STAGES.length] ?? { width: 360, height: 388 },
+  angle,
+  reach: 2,
+}));
+
+for (const { stage, angle, reach } of [...overhead, ...orbits]) {
+  const degrees = (radians: number) => Math.round((radians * 180) / Math.PI);
+  const from = angle ? `${degrees(angle.turn)}° around and ${degrees(angle.tilt)}° up` : 'overhead';
+  it(`keeps names apart, inside and off the bots at ${stage.width}x${stage.height}, for every pair of cells, from ${from}`, () => {
+    const { camera, boxesFor } = measure(angle);
+    const cell = fit(camera, stage, angle?.tilt);
+    const boxOf = (place: Offset, { left, right, top, bottom }: Box): Box => {
       const { x, y } = project(camera, placeOf(place), stage);
-      const { left, right, top, bottom } = boxes;
       return {
         left: x + left * cell,
         right: x + right * cell,
@@ -76,12 +118,14 @@ for (const stage of STAGES) {
         bottom: y + bottom * cell,
       };
     };
-    const around = new Map(open.map((place) => [place, boxOf(place)]));
     const wrong: string[] = [];
     let far = 0;
-    for (const [a, boxA] of around) {
-      for (const [b, boxB] of around) {
-        if (a === b) continue;
+    for (const a of open) {
+      for (const b of open) {
+        const offset = { x: b.x - a.x, y: b.y - a.y };
+        if (a === b || Math.max(Math.abs(offset.x), Math.abs(offset.y)) > reach) continue;
+        const [bodyA, bodyB] = boxesFor(offset);
+        const [boxA, boxB] = [boxOf(a, bodyA), boxOf(b, bodyB)];
         for (const [first, second] of WIDTHS) {
           const names = placeNames(
             {
@@ -95,7 +139,7 @@ for (const stage of STAGES) {
               { width: first, height: HEIGHT },
               { width: second, height: HEIGHT },
             ],
-            { camera, stage, cell },
+            { camera, stage, cell, orbit: angle?.tilt },
           );
           const [nameA, nameB] = names;
           const isFine =

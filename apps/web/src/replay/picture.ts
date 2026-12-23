@@ -22,8 +22,8 @@ export type DrawnEffect =
   | { type: 'hit'; by: BotId; at: Cell }
   /** Along the edge of the bot's cell that it couldn't cross. */
   | { type: 'move-failed'; at: Cell; facing: Facing }
-  /** `rise` is how far up it is, from 0 to 1. */
-  | { type: 'pickup'; cell: Cell; rise: number };
+  /** `bot` took it. `rise` is how far up it is, from 0 to 1. */
+  | { type: 'pickup'; bot: BotId; cell: Cell; rise: number };
 
 export type DrawnSensor =
   | { type: 'scan'; cells: Cell[] }
@@ -97,7 +97,9 @@ function drawEffect(effect: Effect, view: TurnView, phase: Phase): DrawnEffect[]
       return [{ type: 'move-failed', at, facing: effect.facing }];
     }
     case 'pickup':
-      return phase.rise > 0 ? [{ type: 'pickup', cell: effect.cell, rise: phase.rise }] : [];
+      return phase.rise > 0
+        ? [{ type: 'pickup', bot: effect.bot, cell: effect.cell, rise: phase.rise }]
+        : [];
   }
 }
 
