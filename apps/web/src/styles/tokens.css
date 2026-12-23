@@ -40,6 +40,11 @@
   --color-energy-line: #ccffe2;
   --color-beam: #fff8ca;
 
+  /* From docs/design/03-text-editor.png. */
+  --color-warning: #ffb76a;
+  --color-error-line: #331828;
+  --color-warning-line: #2e2418;
+
   /* Headings, bot names and main buttons only. */
   --font-display: 'Chakra Petch', sans-serif;
   /* Everything people read. 15 px at the smallest. */

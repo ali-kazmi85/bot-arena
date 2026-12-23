@@ -6,8 +6,9 @@ import { tooManyLevels, tooManyNodes } from './limits.ts';
 import { advice, inOrder, MAX_PROBLEMS, oneOf, quote } from './problems.ts';
 import type { Problem } from './problems.ts';
 import { Reader } from './reader.ts';
+import type { Word } from './reader.ts';
 import { suggest } from './suggest.ts';
-import { measureText } from './tokens.ts';
+import { endOf, measureText } from './tokens.ts';
 import type { Range, Token } from './tokens.ts';
 import { COMMANDS, DIRECTIONS, SENSOR_NAMES, SENSORS } from './words.ts';
 
@@ -23,6 +24,8 @@ export interface ParseResult {
   errors: Problem[];
   /** In the order of the text. A script with only warnings can run. */
   warnings: Problem[];
+  /** What to color, in the order of the text. Text that is too long has them up to the limit. */
+  words: Word[];
   /** Nodes that could be read, even if there are errors. `null` if the text is too long to read. */
   nodes: number | null;
   /** The size of the text in UTF-8. */
@@ -79,6 +82,7 @@ class Parser extends Reader {
       errors: inOrder(errors),
       // With unmatched braces, it isn't clear what comes after what.
       warnings: this.unbalanced ? [] : inOrder(this.warnings).slice(0, MAX_PROBLEMS),
+      words: inOrder(this.words),
       nodes: this.nodes,
     };
   }
@@ -91,6 +95,7 @@ class Parser extends Reader {
       this.unknownCommand(token);
       return;
     }
+    this.mark(known === 'if' || known === 'loop' ? 'logic' : 'action', token);
     const { block } = this;
     block.chain = null;
     block.afterElse = false;
@@ -119,10 +124,13 @@ class Parser extends Reader {
       this.block.statements.push({ id, type: token.text === 'move' ? 'move' : 'shoot' });
       return;
     }
-    const direction = find(DIRECTIONS, this.peek()?.text);
-    if (direction) {
+    const next = this.peek();
+    const direction = find(DIRECTIONS, next?.text);
+    if (next && direction) {
+      this.index += 1;
+      this.mark('action', next);
       this.block.statements.push({ id, type: 'turn', direction });
-      this.endNode(id, this.take());
+      this.endNode(id, next);
       return;
     }
     const wrong = this.takeWrongWord();
@@ -188,6 +196,7 @@ class Parser extends Reader {
     let name = 'loop';
     if (next && isCount(next.text)) {
       this.index += 1;
+      this.mark('logic', next);
       node.count = Number(next.text);
       name = `loop ${next.text}`;
     } else {
@@ -239,9 +248,11 @@ class Parser extends Reader {
       return null;
     }
     this.index += 1;
+    this.mark('sensor', token);
     const values: readonly string[] = SENSORS[sensor];
 
-    if (!this.takeIf('is')) {
+    const is = this.takeIf('is');
+    if (!is) {
       const wrong = this.takeWrongWord();
       const rule = `“${sensor}” needs “is” after it, as in “${sensor} is ${SENSORS[sensor][0]}”.`;
       if (!wrong) this.failMissing(rule);
@@ -254,11 +265,14 @@ class Parser extends Reader {
       return null;
     }
 
+    this.mark('sensor', is);
+
     const last = this.peek();
     const scanned = sensor === 'scan' ? find(SENSORS.scan, last?.text) : undefined;
     const direction = sensor === 'radar' ? find(SENSORS.radar, last?.text) : undefined;
     if (last && (scanned ?? direction)) {
       this.index += 1;
+      this.mark('sensor', last);
       const id = this.node(token, last.end);
       if (scanned) return { id, sensor: 'scan', value: scanned };
       if (direction) return { id, sensor: 'radar', value: direction };
@@ -275,6 +289,7 @@ class Parser extends Reader {
   }
 
   private elsePart(token: Token): void {
+    this.mark('logic', token);
     if (!this.block.chain && !this.block.afterElse && this.block.owner.type === 'branch') {
       this.failBraces(() => {
         this.fail(token, '“else” needs a “}” before it, to close the block above.');
@@ -293,7 +308,9 @@ class Parser extends Reader {
       return;
     }
     this.block.chain = null;
-    if (this.takeIf('if')) {
+    const second = this.takeIf('if');
+    if (second) {
+      this.mark('logic', second);
       this.branch(chain);
       return;
     }
@@ -393,18 +410,20 @@ class Parser extends Reader {
 
 /**
  * Reads a text script. It never throws and never runs any of the text. The size is checked first,
- * and longer text isn't read any further.
+ * and nothing past the limit is read.
  */
 export function parseScript(text: string): ParseResult {
   const { bytes, past } = measureText(text, MAX_TEXT_BYTES);
-  if (!past) return { ...new Parser(text).parse(), bytes };
+  if (past === null) return { ...new Parser(text).parse(), bytes };
   const [limit, size] = [MAX_TEXT_BYTES, bytes].map((count) => count.toLocaleString('en-US'));
   const message = `A script can have at most 10 KB of text (${limit} bytes), but this one has ${size} bytes.`;
+  const start = endOf(text.slice(0, past));
   return {
     program: null,
     positions: new Map(),
-    errors: [{ start: past, end: past, message, suggestion: null }],
+    errors: [{ start, end: start, message, suggestion: null }],
     warnings: [],
+    words: new Parser(text.slice(0, past)).parse().words,
     nodes: null,
     bytes,
   };

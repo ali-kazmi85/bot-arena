@@ -35,5 +35,5 @@ export const advice = (suggestion: string | null, choices: readonly string[]) =>
 
 const compare = (a: Point, b: Point) => a.line - b.line || a.column - b.column;
 
-export const inOrder = (problems: Problem[]) =>
-  problems.toSorted((a, b) => compare(a.start, b.start));
+export const inOrder = <T extends Range>(ranges: T[]): T[] =>
+  ranges.toSorted((a, b) => compare(a.start, b.start));

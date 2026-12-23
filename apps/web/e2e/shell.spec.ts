@@ -37,8 +37,8 @@ for (const path of screens) {
         const odd = corners.filter((color) => corners.filter((c) => c === color).length === 1);
         if (odd.length > 0) cut.push(await control.innerText());
       }
-      // The editors aren't built yet, so an opened bot has nothing to make the main button.
-      const main = path.includes('editor=blocks')
+      // The practice panel isn't built yet (#33), so an opened bot has nothing to make the main button.
+      const main = path.includes('bot=hunter&editor=')
         ? []
         : [/^(Build with blocks|Choose a bot|Go to the home page)$/];
       expect(cut).toHaveLength(main.length);

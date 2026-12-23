@@ -1,6 +1,6 @@
 /**
  * What an editor in the workshop's slot is given. `Value` is a `BlockContent` for blocks and the
- * player's text for text (#19).
+ * player's text for text. `programToRun` tells whether what it passed on can run.
  */
 export interface EditorProps<Value> {
   /**

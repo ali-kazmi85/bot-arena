@@ -70,6 +70,7 @@ export class BlocksEditor {
       Blockly.svgResize(this.workspace);
     });
     this.resizes.observe(container);
+    window.addEventListener('pagehide', this.passOn);
   }
 
   undo(): void {
@@ -112,12 +113,18 @@ export class BlocksEditor {
 
   /** Removes the editor. Changes that Blockly hasn't told of yet are still passed on. */
   close(): void {
-    Blockly.hideChaff();
-    this.update();
+    window.removeEventListener('pagehide', this.passOn);
+    this.passOn();
     this.resizes.disconnect();
     Blockly.dialog.setConfirm();
     this.workspace.dispose();
   }
+
+  /** Blockly tells of a change a moment later, which can be too late. */
+  private readonly passOn = (): void => {
+    Blockly.hideChaff();
+    this.update();
+  };
 
   private update(): void {
     // The block in the player's hand would count as loose.

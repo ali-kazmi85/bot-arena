@@ -242,7 +242,7 @@ test('a script deleted in another tab stays on screen and can be saved again', a
   await elsewhere(page, { a: null });
   await expect(page.getByRole('alert')).toContainText('deleted or damaged outside this tab');
   await expect(description(page)).toHaveText('Text script, not saved');
-  await expect(page.getByText('shoot', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Script' })).toHaveText('shoot');
   await page.getByRole('button', { name: 'Save it again' }).click();
   await expect(description(page)).toHaveText('Text script, saved in this browser');
   await page.reload();
@@ -288,7 +288,7 @@ test('if two tabs change a script, the player hears where their version is, and 
   await page.getByRole('link', { name: 'Open your version' }).click();
   await expect(heading(page)).toHaveText('Sentry 2');
   await expect(description(page)).toHaveText('Text script, saved in this browser');
-  await expect(page.getByText('turn right')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Script' })).toContainText('turn right');
 
   // Without the copy, there is nothing left to say about it.
   await page.getByRole('link', { name: 'Manage your scripts' }).click();
