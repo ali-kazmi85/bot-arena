@@ -334,9 +334,8 @@ test('“Show block” scrolls to a block that is out of view', async ({ page })
   }
 });
 
-test('“Show block” finds blocks that are collapsed, in collapsed ones and below them', async ({
-  page,
-}) => {
+/** Collapses the blocks of a script, and checks that “Show block” finds one with a problem. */
+async function expectFound(page: Page, id: 'small' | 'big', index: number, isNested: boolean) {
   const moves = (count: number) => Array.from({ length: count }, () => ({ type: 'move' }));
   const scan = { sensor: 'scan', value: 'wall' };
   const full = { type: 'if', branches: [{ condition: scan, body: moves(10) }], else: null };
@@ -368,40 +367,58 @@ test('“Show block” finds blocks that are collapsed, in collapsed ones and be
 
   const items = problems(page).getByRole('listitem');
   const selected = workspace(page).locator('.blocklyDraggable.blocklySelected');
-  // Two empty places, two loose pieces, a level too many, and then a block too many.
-  const cases = [0, 1, 2, 3, 4].map((index) => ['small', index, 5] as const);
-  for (const [id, index, count] of [...cases, ['big', 0, 1] as const]) {
-    await open(page, `/workshop?script=${id}`);
-    await expect(items).toHaveCount(count);
-    const message = await items.nth(index).locator('p').innerText();
-    await page.mouse.click(1000, 200, { button: 'right' });
-    await page.getByRole('menuitem', { name: 'Collapse Blocks' }).click();
-    // The two at the top, whose bodies aren't shown any more.
-    const ifs = blocks(page, 'if');
-    await expect(ifs.first().locator('.move').first()).toBeHidden();
+  await open(page, `/workshop?script=${id}`);
+  await expect(items).toHaveCount(id === 'small' ? 5 : 1);
+  const message = await items.nth(index).locator('p').innerText();
+  const ifs = blocks(page, 'if');
+  const collapsed = workspace(page).locator('.blocklyDraggable.blocklyCollapsed');
+  if (isNested) {
     await items.nth(index).getByRole('button').click();
-
-    await expect(selected, message).toHaveCount(1);
-    await expect(selected, message).toBeVisible();
-    const isMissing = message.includes('needs a condition');
-    const part = isMissing
-      ? selected.locator('> .blocklyOutlinePath')
-      : selected.locator('> .blocklyPath').first();
-    await expect
-      .poll(async () => {
-        const box = await boxOf(part);
-        const area = await boxOf(page.locator('.injectionDiv'));
-        // A block can be taller than the workspace. Then its top is what shows.
-        const bottom = Math.min(box.bottom, box.y + 60);
-        return box.x >= 223 && box.right <= area.right && box.y >= area.y && bottom <= area.bottom;
-      }, message)
-      .toBe(true);
-    // Those above it have nothing to do with it.
-    for (const above of [0, 1]) {
-      await expect(ifs.nth(above).locator('.move').first(), message).toBeHidden();
-    }
+    await expect(selected).toBeVisible();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Collapse Block', exact: true }).click();
+    await expect(collapsed).toHaveCount(1);
   }
-});
+  await page.mouse.click(1000, 200, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Collapse Blocks' }).click();
+  // Blockly collapses the blocks of each stack one after another. The menu leaves the ones in them.
+  const outer = id === 'small' ? 7 : 3;
+  await expect(collapsed).toHaveCount(outer + (isNested ? 1 : 0));
+  await items.nth(index).getByRole('button').click();
+
+  await expect(selected, message).toHaveCount(1);
+  await expect(selected, message).toBeVisible();
+  const isMissing = message.includes('needs a condition');
+  const part = isMissing
+    ? selected.locator('> .blocklyOutlinePath')
+    : selected.locator('> .blocklyPath').first();
+  await expect
+    .poll(async () => {
+      const box = await boxOf(part);
+      const area = await boxOf(page.locator('.injectionDiv'));
+      // A block can be taller than the workspace. Then its top is what shows.
+      const bottom = Math.min(box.bottom, box.y + 60);
+      return box.x >= 223 && box.right <= area.right && box.y >= area.y && bottom <= area.bottom;
+    }, message)
+    .toBe(true);
+  // Those above it have nothing to do with it.
+  for (const above of [0, 1]) {
+    await expect(ifs.nth(above).locator('.move').first(), message).toBeHidden();
+  }
+}
+
+for (const [name, id, index, isNested] of [
+  ['an empty place', 'small', 0, false],
+  ['an empty place in a collapsed block in another', 'small', 1, true],
+  ['a loose stack', 'small', 2, false],
+  ['a loose condition', 'small', 3, false],
+  ['a level too many', 'small', 4, false],
+  ['a block too many', 'big', 0, false],
+] as const) {
+  test(`“Show block” finds a problem after “Collapse Blocks”: ${name}`, async ({ page }) => {
+    await expectFound(page, id, index, isNested);
+  });
+}
 
 test('a draft that can’t be read falls back to the last finished script, with a message', async ({
   page,
