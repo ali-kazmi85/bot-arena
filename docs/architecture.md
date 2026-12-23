@@ -10,7 +10,7 @@ Decisions already made, and clarifications of rules the PRD leaves open. Builder
 | `packages/engine` | `@bot-arena/engine` | Pure simulation: AST in, event log and traces out |
 | `packages/script` | `@bot-arena/script` | Text parser, formatter, warnings and the built-in bots |
 | `packages/match-cli` | `@bot-arena/match-cli` | Command-line match runner, determinism check, benchmark and tournament |
-| `apps/web` | `@bot-arena/web` | React app: workshop, viewers, ranked screens. Playwright tests live in `apps/web/e2e` |
+| `apps/web` | `@bot-arena/web` | React app: workshop, viewers, ranked screens. The blocks are in `src/blocks`, loaded only where they're shown. Playwright tests live in `apps/web/e2e` |
 | `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard. A plain Node app on standard Postgres. Its database migrations are in `migrations` |
 | `apps/vercel` | `@bot-arena/vercel` | The only code that knows about Vercel: the production build, the API's function and the migration step |
 
@@ -196,4 +196,7 @@ Each is reversible. Change one by editing this list.
 - **Display names.** 3 to 20 letters (A to Z), digits, underscores or hyphens, with at least one letter. Unique without regard to case.
 - **Text scripts.** 10 KB is 10,240 bytes of UTF-8. Lines and columns count from 1, and a column is one UTF-16 code unit, as in CodeMirror. Something missing is reported just after the last word before it. The first 20 errors are listed.
 - **Blocks as text.** Laid out like the PRD's Hunter script, with two spaces for each level. A very large block script can need more than 10 KB. It still runs, and its text and line numbers are still shown in full, but it can't be copied to a text script. The player is told its size and the limit.
+- **Which blocks are the script.** The blocks joined in one stack, from the top, as in the design. There is no start block. With several stacks, the biggest is taken as the script and the others are reported as loose. A script with loose blocks, or an `if` without a condition, can't run until that is fixed, so a bot never does something the player didn't mean.
+- **`else if` and `else` in blocks.** The `if` block has buttons for them: “+ else if” and “+ else” at the bottom, and “−” beside each part. Blocks inside a removed part stay in the workspace, loose. Undo puts everything back in one step.
+- **Loop count in blocks.** A dropdown says “forever” or “times”, and a new loop is “forever”. A count that isn't a whole number from 1 to 99 shows as wrong while it's typed, and the last good one comes back afterwards.
 - **Text into blocks.** Players can't convert text to blocks. Built-in bots can still open as blocks, because the app ships them as ASTs.
