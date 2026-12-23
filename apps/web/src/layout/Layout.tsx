@@ -15,7 +15,8 @@ export function Layout() {
   useEffect(() => {
     if (shown.current === address) return;
     shown.current = address;
-    main.current?.focus();
+    // An editor that opened at once may have put the player at a line already.
+    if (!main.current?.contains(document.activeElement)) main.current?.focus();
   }, [address]);
 
   return (

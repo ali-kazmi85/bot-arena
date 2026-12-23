@@ -18,7 +18,7 @@ interface Question {
 }
 
 /** The palette, the blocks, and what is wrong with them. Blockly comes with it, so load it lazily. */
-export default function BlockEditor({ initial, onChange, onText }: Props) {
+export default function BlockEditor({ initial, start, onChange, onText }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<BlocksEditor>(null);
   const [view, setView] = useState<BlocksView | null>(null);
@@ -33,7 +33,9 @@ export default function BlockEditor({ initial, onChange, onText }: Props) {
     const onConfirm = (text: string, answer: Question['answer']) => {
       setQuestion({ text, answer });
     };
-    return new BlocksEditor(element, initial, { onView, onChange, onConfirm });
+    const opened = new BlocksEditor(element, initial, { onView, onChange, onConfirm });
+    if (start) opened.showNode(start.node);
+    return opened;
   });
   useEffect(() => {
     if (!container.current) return;

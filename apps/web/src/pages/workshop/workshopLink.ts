@@ -39,6 +39,35 @@ export function readBotLinkState(state: unknown): string | null {
   return typeof id === 'string' ? id : null;
 }
 
+/**
+ * What “Edit line N” in a replay asks the script to open at. It's in the history entry, not in the
+ * address, because it's only about that one visit.
+ */
+export interface EditRequest {
+  /** The node, by the ID it had in the match. */
+  node: number;
+  /** Where it was in the text of the match, both counted from 1. */
+  line: number;
+  column: number;
+  /** What that line said. */
+  was: string;
+  /** Whether the script was different by the time the player followed the link. */
+  hasChanged: boolean;
+}
+
+const isPlace = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0;
+
+/** Reads a history entry, like `readBotLinkState`. */
+export function readEditRequest(state: unknown): EditRequest | null {
+  const edit = typeof state === 'object' && state && 'edit' in state ? state.edit : null;
+  if (typeof edit !== 'object' || edit === null) return null;
+  const { node, line, column, was, hasChanged } = edit as Partial<Record<string, unknown>>;
+  if (!isPlace(node) || !isPlace(line) || !isPlace(column)) return null;
+  if (typeof was !== 'string' || typeof hasChanged !== 'boolean') return null;
+  return { node, line, column, was, hasChanged };
+}
+
 export function readWorkshopLink(search: URLSearchParams): WorkshopRequest {
   const id = search.get('script');
   if (id !== null) return { kind: 'script', id };

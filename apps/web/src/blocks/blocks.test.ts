@@ -376,7 +376,10 @@ describe('arrangements', () => {
   ])('%s', (_, stacks, expected) => {
     for (const [index, stack] of stacks.entries()) first(build(workspace, stack)).moveBy(0, index);
     expect(problems()).toEqual(expected);
-    expect(readProgram(workspace)).toMatchObject({ program: null, blockIds: new Map() });
+    const { program, nodes, blockIds } = readProgram(workspace);
+    expect(program).toBeNull();
+    // Without the loose ones.
+    expect(blockIds.size).toBe(nodes);
   });
 
   it('the place of a stack doesn’t decide which is the script', () => {

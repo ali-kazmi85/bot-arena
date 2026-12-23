@@ -8,7 +8,7 @@ import { ProblemMark } from './ProblemMark.tsx';
 import styles from './TextEditor.module.css';
 
 /** The script's text and what is wrong with it. CodeMirror comes with it, so load it lazily. */
-export default function TextEditor({ initial, onChange }: EditorProps<string>) {
+export default function TextEditor({ initial, start, onChange }: EditorProps<string>) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
   const [result, setResult] = useState<ParseResult | null>(null);
@@ -18,7 +18,9 @@ export default function TextEditor({ initial, onChange }: EditorProps<string>) {
     const onView = (script: { result: ParseResult }) => {
       setResult(script.result);
     };
-    return new Editor(element, initial, { onView, onChange });
+    const opened = new Editor(element, initial, { onView, onChange });
+    if (start) opened.show({ start });
+    return opened;
   });
   useEffect(() => {
     if (!container.current) return;

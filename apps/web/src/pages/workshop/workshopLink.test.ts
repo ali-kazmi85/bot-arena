@@ -1,6 +1,12 @@
 import { builtInBots } from '@bot-arena/script/bots';
 import { describe, expect, it } from 'vitest';
-import { readBotLinkState, readWorkshopLink, scriptLink, workshopLink } from './workshopLink.ts';
+import {
+  readBotLinkState,
+  readEditRequest,
+  readWorkshopLink,
+  scriptLink,
+  workshopLink,
+} from './workshopLink.ts';
 
 const read = (search: string) => {
   const request = readWorkshopLink(new URLSearchParams(search));
@@ -72,4 +78,23 @@ it.each([
   [undefined, null],
 ])('reads the history entry %j', (state, id) => {
   expect(readBotLinkState(state)).toBe(id);
+});
+
+describe('what “Edit line N” asks for', () => {
+  const edit = { node: 6, line: 3, column: 5, was: 'turn “é🤖” <b>', hasChanged: true };
+  it('is read as it was written, and nothing else with it', () => {
+    expect(readEditRequest({ edit: { ...edit, more: 1 }, script: 'x' })).toEqual(edit);
+  });
+
+  const wrong = [undefined, null, 0, -1, 1.5, NaN, Infinity, '', '3', [], {}];
+  const states: unknown[] = [undefined, null, 'x', 7, [], {}, { script: 'x' }, { edit: null }];
+  for (const key of Object.keys(edit)) {
+    for (const value of wrong) {
+      if (key === 'was' && typeof value === 'string') continue;
+      states.push({ edit: { ...edit, [key]: value } });
+    }
+  }
+  it.each(states)('is nothing in the history entry %j', (state) => {
+    expect(readEditRequest(state)).toBeNull();
+  });
 });
