@@ -1,6 +1,6 @@
 import { builtInBots } from '@bot-arena/script/bots';
 import { describe, expect, it } from 'vitest';
-import { readWorkshopLink, workshopLink } from './workshopLink.ts';
+import { readBotLinkState, readWorkshopLink, scriptLink, workshopLink } from './workshopLink.ts';
 
 const read = (search: string) => {
   const request = readWorkshopLink(new URLSearchParams(search));
@@ -20,21 +20,21 @@ describe('a link the app makes', () => {
 });
 
 it.each([
-  ['', { kind: 'choose-bot', unknown: false }],
-  ['?bot=&editor=blocks', { kind: 'choose-bot', unknown: false }],
-  ['?editor=text', { kind: 'choose-bot', unknown: false }],
-  ['?Bot=hunter&editor=text', { kind: 'choose-bot', unknown: false }],
-  ['?bot=Hunter&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=hunter%20&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=%20&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=constructor&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=__proto__&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=0&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=..%2Fhunter&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=%3Cscript%3E&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=%E2%98%83&editor=text', { kind: 'choose-bot', unknown: true }],
-  ['?bot=%E0%A4%A&editor=text', { kind: 'choose-bot', unknown: true }],
-  [`?bot=${'x'.repeat(100_000)}&editor=text`, { kind: 'choose-bot', unknown: true }],
+  ['', { kind: 'list' }],
+  ['?bot=&editor=blocks', { kind: 'list' }],
+  ['?editor=text', { kind: 'list' }],
+  ['?Bot=hunter&editor=text', { kind: 'list' }],
+  ['?bot=Hunter&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=hunter%20&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=%20&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=constructor&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=__proto__&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=0&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=..%2Fhunter&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=%3Cscript%3E&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=%E2%98%83&editor=text', { kind: 'unknown-bot' }],
+  ['?bot=%E0%A4%A&editor=text', { kind: 'unknown-bot' }],
+  [`?bot=${'x'.repeat(100_000)}&editor=text`, { kind: 'unknown-bot' }],
   ['?bot=hunter', { kind: 'choose-editor', bot: 'hunter' }],
   ['?bot=hunter&editor=', { kind: 'choose-editor', bot: 'hunter' }],
   ['?bot=hunter&editor=Blocks', { kind: 'choose-editor', bot: 'hunter' }],
@@ -45,4 +45,31 @@ it.each([
   ['?bot=hunter&bot=sentry&editor=text&editor=x', { kind: 'open', bot: 'hunter', editor: 'text' }],
 ])('reads %.60s', (search, expected) => {
   expect(read(search)).toEqual(expected);
+});
+
+describe('a link to one of the player’s scripts', () => {
+  it.each(['3f9a0c1b2d4e5f60', '', 'a b&bot=hunter', '../é🤖#?'])('keeps the ID %j', (id) => {
+    const url = new URL(scriptLink(id), 'http://localhost');
+    expect(url.pathname).toBe('/workshop');
+    expect(read(url.search)).toEqual({ kind: 'script', id });
+  });
+
+  it('wins over a bot in the same address', () => {
+    expect(read('?bot=hunter&editor=text&script=x')).toEqual({ kind: 'script', id: 'x' });
+  });
+});
+
+it.each([
+  [{ script: 'x' }, 'x'],
+  [{ script: '' }, ''],
+  [{ script: 1 }, null],
+  [{ script: ['x'] }, null],
+  [{ bot: 'hunter' }, null],
+  [{}, null],
+  [[], null],
+  ['x', null],
+  [null, null],
+  [undefined, null],
+])('reads the history entry %j', (state, id) => {
+  expect(readBotLinkState(state)).toBe(id);
 });

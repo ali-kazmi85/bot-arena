@@ -80,8 +80,8 @@ test('a change of screen inside the workshop moves the focus too', async ({ page
   await expect(page.getByRole('main')).toBeFocused();
 
   for (const [name, script] of [
-    ['Build with blocks', 'Block script.'],
-    ['Write it as text', 'Text script.'],
+    ['Build with blocks', 'Block script, saved in this browser'],
+    ['Write it as text', 'Text script, saved in this browser'],
   ] as const) {
     await open(page, '/workshop?bot=sentry&editor=voice');
     await page.getByRole('link', { name }).focus();

@@ -8,8 +8,8 @@ const bots = [
   { name: 'Hunter', description: 'Uses radar to track the enemy down.' },
 ];
 const buttons = [
-  { button: 'Build with blocks', editor: 'blocks', script: 'Block script.' },
-  { button: 'Write it as text', editor: 'text', script: 'Text script.' },
+  { button: 'Build with blocks', editor: 'blocks', script: 'Block script, saved in this browser' },
+  { button: 'Write it as text', editor: 'text', script: 'Text script, saved in this browser' },
 ];
 
 test('the page loads without errors', async ({ page }) => {
