@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { loadArena, loadedArena } from './arena3d/load.ts';
+import type { CameraModel } from './cameraModel.ts';
 import { GridViewer } from './GridViewer.tsx';
 import type { ArenaProblem, ViewerChoice } from './useViewerChoice.ts';
 import type { ViewerProps } from './viewer.ts';
@@ -14,10 +15,12 @@ const PROBLEMS: Record<ArenaProblem, string> = {
 
 interface Props extends ViewerProps {
   choice: ViewerChoice;
+  /** Of the 3D arena. */
+  camera: CameraModel;
 }
 
 /** The arena that the player chose. The 2D grid stays while the other loads, or if it can't be shown. */
-export function Viewers({ choice: { is3D, problem, fail }, ...match }: Props) {
+export function Viewers({ choice: { is3D, problem, fail }, camera, ...match }: Props) {
   const [Arena, setArena] = useState(loadedArena);
   const onNotLoaded = useEffectEvent(() => {
     fail('not-loaded');
@@ -54,7 +57,11 @@ export function Viewers({ choice: { is3D, problem, fail }, ...match }: Props) {
           {PROBLEMS[problem]}
         </p>
       )}
-      {is3D && Arena ? <Arena {...match} onProblem={fail} /> : <GridViewer {...match} />}
+      {is3D && Arena ? (
+        <Arena {...match} camera={camera} onProblem={fail} />
+      ) : (
+        <GridViewer {...match} />
+      )}
     </div>
   );
 }

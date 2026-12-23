@@ -150,6 +150,17 @@ export function readArena(scene: Object3D, camera: Camera, token: (name: string)
       };
     }),
   };
+  const { x: eastward, y: up, z: southward } = camera.getWorldPosition(new Vector3()).normalize();
+  const toDegrees = (radians: number) => Math.round((radians * 180) / Math.PI);
+  /** How far from the middle of the screen the farthest corner of the floor is. At 1 it's at the edge. */
+  const reach = [floor.min.x, floor.max.x].flatMap((x) =>
+    [floor.min.z, floor.max.z].flatMap((z) =>
+      [floor.min.y, 0].map((y) => {
+        const seen = new Vector3(x, y, z).project(camera);
+        return Math.max(Math.abs(seen.x), Math.abs(seen.y));
+      }),
+    ),
+  );
   const pickups = scene.children.filter(({ name, visible }) => name === 'pickup' && visible);
   const walls = scene.children.filter(({ name }) => name === 'wall');
   return {
@@ -157,5 +168,11 @@ export function readArena(scene: Object3D, camera: Camera, token: (name: string)
     walls: walls.map(cellOf),
     bots,
     effects,
+    camera: {
+      /** In degrees: from the south over the east, and up from the floor. */
+      turn: toDegrees(Math.atan2(eastward, southward)),
+      tilt: toDegrees(Math.asin(up)),
+      reach: round(Math.max(...reach)),
+    },
   };
 }

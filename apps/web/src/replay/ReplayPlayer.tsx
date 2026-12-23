@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button } from '../ui/Button.tsx';
 import { resultHeading } from './account.ts';
+import { CameraModel, type CameraName } from './cameraModel.ts';
 import { Health } from './Health.tsx';
 import { keyMoments } from './moments.ts';
 import { SPEEDS } from './playback.ts';
@@ -20,6 +21,16 @@ export const MATCH_KINDS = { practice: 'Practice match', ranked: 'Ranked match' 
 interface Props extends Omit<ViewerProps, 'showSensors'> {
   kind: keyof typeof MATCH_KINDS;
 }
+
+/** What the keyboard does. Each fits in one line at 1280 pixels, so that the arena keeps its size. */
+const KEYS: Record<CameraName, string> = {
+  overhead:
+    'Space plays or pauses, left and right arrows step, Home and End jump to the start or finish.',
+  orbit:
+    'Space plays or pauses, arrows step, Home and End jump, Shift+arrows orbit, Escape ends orbit.',
+  follow:
+    'Space plays or pauses, left and right arrows step, Home and End jump, Escape goes overhead.',
+};
 
 const ICONS = {
   back: 'M1.5 2v12M14 2L5 8l9 6z',
@@ -45,7 +56,9 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
   const moments = useMemo(() => keyMoments(replay.log, cast), [replay, cast]);
   const speedId = useId();
   const choice = useViewerChoice();
-  useShortcuts(playback);
+  const [camera] = useState(() => new CameraModel());
+  const cameraName = useSyncExternalStore(camera.subscribe, () => camera.name);
+  useShortcuts(playback, camera);
   const { lastTurn } = playback;
 
   return (
@@ -87,7 +100,7 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
           </div>
         </div>
         <div className={styles.play}>
-          <Viewers {...{ choice, replay, playback, cast, showSensors }} />
+          <Viewers {...{ choice, camera, replay, playback, cast, showSensors }} />
           <div className={styles.controls}>
             <Timeline {...{ playback, turn, moments }} />
             <div className={styles.row}>
@@ -147,10 +160,7 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
                   : `of ${lastTurn}`}
               </p>
             </div>
-            <p className={styles.keys}>
-              Keyboard: Space plays or pauses, left and right arrows step, Home and End jump to the
-              start or finish.
-            </p>
+            <p className={styles.keys}>Keyboard: {KEYS[cameraName]}</p>
           </div>
         </div>
       </div>

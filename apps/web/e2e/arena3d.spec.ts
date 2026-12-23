@@ -677,6 +677,25 @@ test('opening 20 replays and switching 20 times leaves nothing behind', async ({
     await show(page);
     await expect3D(page);
     if (time % 2 === 0) await page.keyboard.press('Space');
+    // With another camera now and then, and closed while it's being turned.
+    if (time % 5 === 1) {
+      // Without a locator, for which Playwright would leave listeners of its own on the page.
+      const { x, y } = await page.evaluate(
+        (name) => {
+          [...document.querySelectorAll('button')]
+            .find(({ textContent }) => textContent === name)
+            ?.click();
+          return document.querySelector('canvas')?.getBoundingClientRect() ?? { x: 0, y: 0 };
+        },
+        time === 11 ? 'Follow Hunter' : 'Orbit',
+      );
+      await page.mouse.move(x + 50, y + 50);
+      await page.mouse.down();
+      const { drawn } = await read(page);
+      await page.mouse.move(x + 90, y + 70);
+      const isTurned = (await read(page)).drawn?.camera.turn !== drawn?.camera.turn;
+      expect(isTurned).toBe(time !== 11);
+    }
     if (time === 0) {
       const open = (await held()).at(-1);
       expect(open).toMatchObject({ hasContext: true, isOnPage: true });
@@ -684,6 +703,7 @@ test('opening 20 replays and switching 20 times leaves nothing behind', async ({
       expect((await running()).length).toBeGreaterThan(before.length);
     }
     await close();
+    await page.mouse.up();
     await expect(page.locator('canvas')).toHaveCount(0);
   }
   expect(await running()).toEqual(before);
