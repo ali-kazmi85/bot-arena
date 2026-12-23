@@ -24,6 +24,8 @@ const NAMES = [
   'energy',
   'energy-line',
   'text-on-main',
+  'text',
+  'beam',
 ] as const;
 
 export type ColorName = (typeof NAMES)[number];

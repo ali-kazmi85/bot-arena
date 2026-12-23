@@ -8,6 +8,8 @@ const DISTANCE = 40;
 /** How far the picture goes over the middle of a corner's cell and under the floor, in cells. */
 const HEADROOM = 1.5;
 const FOOTROOM = 0.45;
+/** What happens beside a bot in the left or right corner goes this far over the floor's, in cells. */
+const SIDEROOM = 0.35;
 /** Around all that, in pixels. A name fits above the highest bot. */
 const SIDE = 16;
 const ABOVE = 32;
@@ -37,7 +39,10 @@ export function fit(camera: OrthographicCamera, { width, height }: Size): number
   const top = down / 2 - Math.SQRT1_2 * Math.sin(TILT) + HEADROOM * Math.cos(TILT);
   const bottom = down / 2 + FOOTROOM * Math.cos(TILT);
   const [roomAcross, roomDown] = [width - 2 * SIDE, height - ABOVE - BELOW];
-  const cell = Math.max(Math.min(roomAcross / across, roomDown / (top + bottom)), 1);
+  const cell = Math.max(
+    Math.min(roomAcross / (across + 2 * SIDEROOM), roomDown / (top + bottom)),
+    1,
+  );
   const spare = (roomDown / cell - top - bottom) / 2;
   camera.right = width / 2 / cell;
   camera.left = -camera.right;

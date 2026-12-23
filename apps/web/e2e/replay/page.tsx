@@ -7,6 +7,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from '../../src/layout/Layout.tsx';
 import { WorkshopPage } from '../../src/pages/workshop/WorkshopPage.tsx';
 import { Replay } from '../../src/replay/Replay.tsx';
+import { lastChoice } from '../../src/replay/useViewerChoice.ts';
 import '../../src/styles/global.css';
 import { drawnArena } from './drawnArena.ts';
 
@@ -42,8 +43,9 @@ function render(match: Shown | null) {
 render(null);
 
 const replay = {
-  /** Shows a match in place of the one before it. */
-  show: (match: Shown) => {
+  /** Shows a match in place of the one before it, in the view that the player is said to have chosen. */
+  show: (match: Shown, view?: '3D arena' | '2D grid') => {
+    if (view) lastChoice.is3D = view === '3D arena';
     render(match);
   },
   close: () => {

@@ -55,13 +55,13 @@ export function triangle(): BufferGeometry {
   );
 }
 
-/** The arrow on top of a bot, which shows where its front is. */
+/** The arrow on top of a bot, which shows where its front is. A shot starts in front of it. */
 export function arrow(height: number): BufferGeometry {
   const y = height + 0.01;
-  const tip: Point = [0, y, -0.26];
-  const inside: Point = [0, y, 0.13];
+  const tip: Point = [0, y, -0.21];
+  const inside: Point = [0, y, 0.18];
   return faceted(
-    ...([tip, [-0.19, y, 0.24], inside] as Point[]),
-    ...([tip, inside, [0.19, y, 0.24]] as Point[]),
+    ...([tip, [-0.19, y, 0.29], inside] as Point[]),
+    ...([tip, inside, [0.19, y, 0.29]] as Point[]),
   );
 }

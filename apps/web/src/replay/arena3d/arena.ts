@@ -1,5 +1,8 @@
-import type { ArenaMap, BotId, MatchState } from '@bot-arena/contracts';
+import type { ArenaMap, BotId } from '@bot-arena/contracts';
 import { WebGLRenderer } from 'three';
+import { pictureOf } from '../picture.ts';
+import type { TurnView } from '../turnView.ts';
+import type { Phase } from '../viewer.ts';
 import { createCamera, fit } from './camera.ts';
 import { colorsFrom } from './colors.ts';
 import { placeNames } from './labels.ts';
@@ -37,8 +40,7 @@ function watchPixelRatio(onChange: () => void): () => void {
 }
 
 /**
- * Draws the arena in `host`, only when what it shows or its size changes, so it needs no frame
- * loop. Throws if the browser can't, and leaves nothing behind then.
+ * Draws the arena in `host`, only when it's told to or its size changes, so it has no frame loop. Throws if the browser can't, and leaves nothing behind then.
  */
 export function openArena({ host, names, map, yellow, onLost }: Options) {
   // A canvas never gets a second context, so each arena has a new one.
@@ -67,7 +69,8 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
     const arena = createScene({ map, yellow, colors, toCamera: camera.quaternion });
     cleanups.push(arena.dispose);
 
-    let shown: MatchState | null = null;
+    let shown: { view: TurnView; phase: Phase } | null = null;
+    let placesFor: ReturnType<typeof placesIn> | null = null;
     let cell = 0;
     const size = () => ({ width: host.clientWidth, height: host.clientHeight });
     const sizeOf = (name: HTMLElement) => ({
@@ -75,18 +78,29 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
       height: name.offsetHeight,
     });
 
+    /** Where the names are before and after a turn. They move with the bots, in a straight line. */
+    const placesIn = ({ before, after, effects }: TurnView) => {
+      const sizes = [sizeOf(names[0]), sizeOf(names[1])] as const;
+      const picture = { camera, cell, stage: size() };
+      const taken = effects.flatMap((effect) => (effect.type === 'pickup' ? [effect.cell] : []));
+      const end = placeNames(after, sizes, picture, taken);
+      return { start: before === after ? end : placeNames(before, sizes, picture), end };
+    };
+
     const draw = () => {
       if (!shown || cell === 0) return;
       renderer.render(arena.scene, camera);
-      const [a, b] = names;
-      const places = placeNames(shown, [sizeOf(a), sizeOf(b)], { camera, cell, stage: size() });
+      const { view, phase } = shown;
+      const { start, end } = (placesFor ??= placesIn(view));
       names.forEach((name, index) => {
-        const { left, top } = places[index as 0 | 1];
-        name.style.transform = `translate(${left}px, ${top}px)`;
+        const [from, to] = [start[index as 0 | 1], end[index as 0 | 1]];
+        const between = (a: number, b: number) => b - (b - a) * (1 - phase.move);
+        name.style.transform = `translate(${between(from.left, to.left)}px, ${between(from.top, to.top)}px)`;
       });
     };
 
     const resize = () => {
+      placesFor = null;
       const { width, height } = size();
       cell = width > 0 && height > 0 ? fit(camera, { width, height }) : 0;
       if (cell === 0) return;
@@ -114,9 +128,10 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
     for (const element of [host, ...names]) observer.observe(element);
 
     return {
-      show(state: MatchState) {
-        shown = state;
-        arena.show(state);
+      show(view: TurnView, phase: Phase) {
+        if (view !== shown?.view) placesFor = null;
+        shown = { view, phase };
+        arena.show(pictureOf(view, phase));
         draw();
       },
       close,

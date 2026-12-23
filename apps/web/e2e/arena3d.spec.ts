@@ -7,12 +7,14 @@ import {
   arena,
   arenaNames,
   button,
+  everyEffect,
   expectTurn,
   fight,
   goTo,
   names,
   part,
   show,
+  showInGrid,
   test,
 } from './replayPage.ts';
 
@@ -37,7 +39,6 @@ async function expect2D(page: Page) {
 }
 async function open3D(page: Page, shown: Parameters<typeof show>[1] = {}) {
   await show(page, shown);
-  await switchTo(page, '3D arena').click();
   await expect3D(page);
 }
 
@@ -147,7 +148,7 @@ test.describe('the switch', () => {
     test(`keeps the turn, the speed and the play state, and leaves the keys alone, after ${way}`, async ({
       page,
     }) => {
-      await show(page);
+      await showInGrid(page);
       await expect2D(page);
       await speed(page).selectOption('2x');
       const last = fight.log.turns.length;
@@ -192,50 +193,242 @@ test.describe('the switch', () => {
   }
 });
 
-test('while it plays, bots jump when the 2D grid’s arrive, and it isn’t drawn in between', async ({
+/** Plays for this long with few frames, since drawing is slow without a graphics card. */
+async function play(page: Page, ms: number) {
+  // The first frame only starts the clock, and a frame never counts for more than 100 ms.
+  await page.clock.fastForward(16);
+  for (let left = ms; left > 0; left -= 90) await page.clock.fastForward(Math.min(left, 90));
+}
+
+/** What the last picture was, with where the names are. */
+const picture = async (page: Page) => ({
+  drawn: (await read(page)).drawn,
+  names: await arenaNames(page).evaluateAll((all) =>
+    all.map((name) => name.parentElement?.style.transform),
+  ),
+});
+/** The effects in a picture, by how many there are. */
+const count = ({ drawn }: Awaited<ReturnType<typeof picture>>) => {
+  const { shots, hits, bars, energy, lit, radars } = drawn?.effects ?? {};
+  return [shots, hits, bars, energy, lit, radars].map((effect) => effect?.length);
+};
+
+test('a pause, a step or a jump at any moment of an effect shows exactly the logged state', async ({
   page,
 }) => {
-  // Bot A is hit by bot B, moves, and takes energy.
-  const energy = [
-    { x: 5, y: 7 },
-    { x: 0, y: 0 },
-    { x: 11, y: 11 },
-    { x: 0, y: 11 },
-  ];
-  const log = testLog({ A: at(5, 6, 'south', 3), B: at(5, 2, 'south'), pickups: energy }, [
-    {
-      events: [
-        { type: 'shot', bot: 'B', x: 5, y: 6 },
-        { type: 'hit', bot: 'A', health: 2 },
-        { type: 'turn', bot: 'A', facing: 'west' },
-      ],
-      A: at(5, 6, 'west', 2),
-    },
-    { events: [{ type: 'idle', bot: 'A', reason: 'script-ended' }] },
+  await page.setViewportSize({ width: 400, height: 500 });
+  await open3D(page, everyEffect);
+  const last = everyEffect.log.turns.length;
+  const settled = [];
+  for (let turn = 0; turn <= last; turn += 1) {
+    await goTo(page, turn);
+    settled.push(await picture(page));
+  }
+  expect(settled.map(({ drawn }) => drawn?.state)).toEqual([
+    everyEffect.log.initialState,
+    ...everyEffect.log.turns.map(({ state }) => state),
   ]);
-  await open3D(page, { log });
-  await button(page, 'Play').click();
-  const botA = async () => (await read(page)).drawn?.state.bots[0];
-  await page.clock.runFor(150);
-  expect(await botA()).toMatchObject({ facing: 'south', health: 3 });
-  await page.clock.runFor(250);
-  expect(await botA()).toMatchObject({ facing: 'south', health: 2 });
-  await page.clock.runFor(250);
-  expect(await botA()).toMatchObject({ facing: 'west', health: 2 });
-  const { draws } = await read(page);
-  await page.clock.runFor(100);
-  expect((await read(page)).draws).toBe(draws);
+  // Shots, hits, bars, risen energy, lit cells and radars.
+  expect(settled.map(count)).toEqual([
+    [0, 0, 0, 0, 0, 0],
+    [1, 1, 0, 1, 2, 1],
+    [0, 0, 1, 0, 0, 1],
+    [0, 0, 0, 0, 0, 0],
+    [1, 0, 1, 0, 2, 1],
+    [1, 1, 0, 0, 0, 0],
+  ]);
 
-  // With reduced motion, a turn is there at once.
+  const differ = new Set<string>();
+  const ways: [key: string, change: number][] = [
+    ['Space', 0],
+    ['ArrowRight', 1],
+    ['ArrowLeft', -1],
+    ['Home', -last],
+    ['End', last],
+  ];
+  let way = 0;
+  for (const [chosen, turnMs] of [
+    ['1x', 800],
+    ['4x', 200],
+  ] as const) {
+    await speed(page).selectOption(chosen);
+    for (const turn of [1, 2, 4]) {
+      for (const part of [0.1, 0.25, 0.45, 0.65, 0.9]) {
+        await goTo(page, turn - 1);
+        await page.keyboard.press('Space');
+        await play(page, part * turnMs);
+        await expectTurn(page, turn, last);
+        const moving = await picture(page);
+        const [key, change] = ways[way % ways.length] ?? ['Space', 0];
+        way += 1;
+        await page.keyboard.press(key);
+        await expect(button(page, 'Play')).toBeVisible();
+        const reached = Math.min(Math.max(turn + change, 0), last);
+        await expectTurn(page, reached, last);
+        expect(await picture(page), `${key} at ${part} of turn ${turn}`).toEqual(settled[reached]);
+        if (JSON.stringify(moving) !== JSON.stringify(settled[turn])) differ.add(`${turn} ${part}`);
+      }
+    }
+  }
+  // It was stopped in the middle of something.
+  expect(differ.size).toBeGreaterThan(8);
+
+  // Playing to the end shows the end, and then it starts again.
   await page.keyboard.press('Home');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (let time = 0; time < 2; time += 1) {
+    await page.keyboard.press('Space');
+    await play(page, 200 * last + 300);
+    await expect(button(page, 'Play')).toBeVisible();
+    expect(await picture(page)).toEqual(settled[last]);
+  }
+});
+
+test('changing the view, the speed or the tab in the middle of an effect takes nothing back', async ({
+  page,
+}) => {
+  await open3D(page, everyEffect);
   await page.keyboard.press('Space');
-  await page.clock.runFor(20);
-  await expectTurn(page, 1, 2);
-  expect(await botA()).toMatchObject({ facing: 'west', health: 2 });
+  await play(page, 400);
+  const moving = await picture(page);
+  // Bot B is on its way from (6, 6) to (6, 7), with the burst around it.
+  const y = moving.drawn?.state.bots[1]?.y ?? 0;
+  expect(y).toBeGreaterThan(6.1);
+  expect(y).toBeLessThan(6.9);
+  expect(moving.drawn?.effects.hits[0]?.at).toEqual({ x: 6, y });
+
+  const { draws } = await read(page);
+  await setHidden(page, true);
+  await page.clock.runFor(5000);
+  await setHidden(page, false);
+  expect((await read(page)).draws).toBe(draws);
+  expect(await picture(page)).toEqual(moving);
+
+  await switchTo(page, '2D grid').click();
+  await expect2D(page);
+  const transform = await part(page, 'bot-B').getAttribute('transform');
+  expect(Number(/translate\(\S+ (\S+)\)/.exec(transform ?? '')?.[1])).toBeCloseTo(y + 0.5, 1);
+  await switchTo(page, '3D arena').click();
+  await expect3D(page);
+  expect(await picture(page)).toEqual(moving);
+
+  // At 4x a shot is whole from the start of its turn. It stays so if the speed is changed then.
+  await page.keyboard.press('Home');
+  await speed(page).selectOption('4x');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(32);
+  const quick = await picture(page);
+  expect(count(quick)).toEqual([1, 1, 0, 0, 2, 1]);
+  await speed(page).selectOption('0.5x');
+  await page.clock.runFor(48);
+  await expectTurn(page, 1, 5);
+  expect((await picture(page)).drawn?.effects.shots).toEqual(quick.drawn?.effects.shots);
+  expect((await picture(page)).drawn?.state.bots[1]?.health).toBe(2);
+});
+
+test('changing the size of the window in the middle of an effect keeps the moment', async ({
+  page,
+}) => {
+  await open3D(page, everyEffect);
+  await page.keyboard.press('Space');
+  await play(page, 400);
+  const moving = await picture(page);
+  const { draws } = await read(page);
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect.poll(async () => (await read(page)).draws).toBeGreaterThan(draws);
+  // The clock stands still, so only the size has changed.
+  const smaller = await picture(page);
+  expect(smaller.drawn?.state).toEqual(moving.drawn?.state);
+  expect(smaller.drawn?.effects).toEqual(moving.drawn?.effects);
+  // Names and all, it's what a new arena of this size shows.
+  await switchTo(page, '2D grid').click();
+  await expect2D(page);
+  await switchTo(page, '3D arena').click();
+  await expect3D(page);
+  expect(await picture(page)).toEqual(smaller);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(async () => await picture(page)).toEqual(moving);
+  await play(page, 400);
+  await expectTurn(page, 2, everyEffect.log.turns.length);
+});
+
+test('with reduced motion, bots jump, a hit is a still burst and nothing moves', async ({
+  page,
+}) => {
+  await open3D(page, everyEffect);
+  await goTo(page, 1);
+  const settled = await picture(page);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Space');
+  await play(page, 400);
+  expect(await picture(page)).not.toEqual(settled);
+
+  // The setting is changed in the middle of the turn.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => picture(page)).toEqual(settled);
+  expect(count(settled)).toEqual([1, 1, 0, 1, 2, 1]);
+  const { draws } = await read(page);
+  await page.clock.runFor(300);
+  await expectTurn(page, 1, 5);
+  expect((await read(page)).draws).toBe(draws);
+  await page.clock.runFor(200);
+  await expectTurn(page, 2, 5);
+  expect((await read(page)).draws).toBe(draws + 1);
+  expect((await picture(page)).drawn?.state).toEqual(everyEffect.log.turns[1]?.state);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.clock.runFor(1100);
+  await expectTurn(page, 3, 5);
+  await expect
+    .poll(async () => (await picture(page)).drawn?.bots.map(({ angle }) => angle % 90))
+    .not.toEqual([0, 0]);
+});
+
+test('playing a match again and again keeps no more than playing it once', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 500 });
+  await open3D(page, everyEffect);
+  await speed(page).selectOption('4x');
+  const held = () => page.evaluate(() => window.replay.arena.held().at(-1));
+  const playAll = async () => {
+    await page.keyboard.press('Space');
+    await play(page, 1300);
+    await expect(button(page, 'Play')).toBeVisible();
+    return held();
+  };
+  // Nothing has to be compiled while it plays.
+  const programs = (await held())?.programs;
+  const once = await playAll();
+  expect(once?.programs).toBe(programs);
+  expect(once?.geometries).toBeGreaterThan(20);
+  await playAll();
+  expect(await playAll()).toEqual(once);
 });
 
 test.describe('without graphics', () => {
+  /** Keeps every context that the page gets, also of an arena that never came to be. */
+  const watchContexts = (page: Page) =>
+    page.evaluate(() => {
+      const contexts: WebGL2RenderingContext[] = [];
+      const real = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (
+        this: HTMLCanvasElement,
+        ...args: unknown[]
+      ) => RenderingContext | null;
+      Object.assign(HTMLCanvasElement.prototype, {
+        getContext(this: HTMLCanvasElement, ...args: unknown[]) {
+          const context = real.apply(this, args);
+          if (context instanceof WebGL2RenderingContext) contexts.push(context);
+          return context;
+        },
+      });
+      Object.assign(window, { contexts });
+    });
+  /** Whether each of them has been given back. */
+  const areLost = (page: Page) =>
+    page.evaluate(() =>
+      (window as unknown as { contexts: WebGL2RenderingContext[] }).contexts.map((context) =>
+        context.isContextLost(),
+      ),
+    );
+
   const failures: [string, (page: Page) => Promise<void>][] = [
     [
       'the browser has no WebGL',
@@ -281,31 +474,45 @@ test.describe('without graphics', () => {
     ],
   ];
   for (const [when, sabotage] of failures) {
-    test(`the 2D grid stays, with an explanation, if ${when}`, async ({ page }) => {
+    test(`a replay opens in 2D, with an explanation, if ${when}`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', ({ message }) => errors.push(message));
+      await watchContexts(page);
       await sabotage(page);
+      const expectProblem = async () => {
+        await expect(problem(page)).toHaveText(
+          'This browser can’t show 3D graphics right now, so this is the 2D grid.',
+        );
+        await expect2D(page);
+      };
       await show(page);
+      await expectProblem();
       await speed(page).selectOption('4x');
       await button(page, 'Play').click();
       await page.clock.runFor(500);
       await expectTurn(page, 3);
       for (let time = 0; time < 2; time += 1) {
         await switchTo(page, '3D arena').click();
-        await expect(problem(page)).toHaveText(
-          'This browser can’t show 3D graphics right now, so this is the 2D grid.',
-        );
-        await expect2D(page);
+        await expectProblem();
         await expectTurn(page, 3);
         await expect(button(page, 'Pause')).toBeVisible();
         await expect(speed(page)).toHaveValue('4');
       }
       await page.clock.runFor(200);
       await expectTurn(page, 4);
+      // The next replay tries again, until the player chooses the 2D grid.
+      await show(page);
+      await expectProblem();
       await switchTo(page, '2D grid').click();
       await expect(problem(page)).toHaveCount(0);
-      const held = await page.evaluate(() => window.replay.arena.held());
-      expect(held.filter(({ hasContext }) => hasContext)).toEqual([]);
+      await show(page);
+      await expect2D(page);
+      await expect(problem(page)).toHaveCount(0);
+      const lost = await areLost(page);
+      if (when.includes('at once') || when.includes('three.js')) {
+        expect(lost.length).toBeGreaterThan(3);
+      }
+      expect(lost).toEqual(lost.map(() => true));
       expect(errors).toEqual([]);
     });
   }
@@ -466,7 +673,6 @@ test('opening 20 replays and switching 20 times leaves nothing behind', async ({
   await expect(page.locator('canvas')).toHaveCount(0);
   const before = await running();
 
-  // It opens in 3D from now on.
   for (let time = 0; time < 20; time += 1) {
     await show(page);
     await expect3D(page);
@@ -642,26 +848,68 @@ for (const [width, height] of [
   });
 }
 
-test('it has the same words as the 2D grid, and says what it doesn’t show', async ({ page }) => {
-  await show(page, { traces: fight.traces, cast: { names, you: 'A' } });
-  await goTo(page, 6);
-  const words = (await arena(page).getAttribute('aria-label')) ?? '';
-  expect(words).toContain('You: column 6, row 7');
-  const sensors = page.getByLabel('Show sensors');
-  await sensors.uncheck();
-  await expect(page.getByText(/aren’t drawn in 3D yet/)).toHaveCount(0);
-  await switchTo(page, '3D arena').click();
+test('a replay opens in 3D, and “Show sensors” works there as in 2D', async ({ page }) => {
+  await show(page, everyEffect);
   await expect3D(page);
-  await expect(page.getByRole('status').getByText('Shots, hits and sensors')).toBeVisible();
-  await expect(arena(page)).toHaveAccessibleName(words);
-  await expect(page.getByRole('group', { name: 'View' }).getByRole('button')).toHaveCount(2);
-  // There is nothing for it to switch in 3D. In 2D it's as it was left.
-  await expect(sensors).toHaveCount(0);
+  await expect(problem(page)).toHaveCount(0);
+  await expect(page.getByText(/loading|aren’t drawn/)).toHaveCount(0);
+  await goTo(page, 1);
+  const words = (await arena(page).getAttribute('aria-label')) ?? '';
+  expect(words).toContain('You: column 4, row 7');
+  const sensors = page.getByLabel('Show sensors');
+  const drawnSensors = page.locator('[data-part=scan], [data-part=radar]');
+  expect(count(await picture(page))).toEqual([1, 1, 0, 1, 2, 1]);
+  await sensors.uncheck();
+  expect(count(await picture(page))).toEqual([1, 1, 0, 1, 0, 0]);
+
   await switchTo(page, '2D grid').click();
+  await expect2D(page);
+  await expect(arena(page)).toHaveAccessibleName(words);
   await expect(sensors).not.toBeChecked();
+  await expect(drawnSensors).toHaveCount(0);
+  await sensors.check();
+  await expect(drawnSensors).toHaveCount(2);
+  await switchTo(page, '3D arena').click();
+  expect(count(await picture(page))).toEqual([1, 1, 0, 1, 2, 1]);
+  // After a change, only the new way to draw is left.
+  await sensors.uncheck();
+  const { draws } = await read(page);
+  await page.keyboard.press('ArrowRight');
+  expect((await read(page)).draws).toBe(draws + 1);
 });
 
-test('the next replay opens in the view that was used last', async ({ page }) => {
+test('sensors are drawn only from a trace that the viewer may see, and nothing says so', async ({
+  page,
+}) => {
+  const { log, cast, traces } = everyEffect;
+  const expectNone = async (about: string) => {
+    await expect3D(page);
+    for (const turn of [1, 2, 4]) {
+      await goTo(page, turn);
+      expect(count(await picture(page)).slice(4), `${about}, turn ${turn}`).toEqual([0, 0]);
+    }
+    // In the middle of a turn too.
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Space');
+    await page.clock.runFor(200);
+    expect(count(await picture(page))).toEqual([1, 0, 0, 0, 0, 0]);
+    await page.keyboard.press('Space');
+    await expect(page.locator('main')).not.toContainText(/sensor|script/i);
+    await expect(page.getByLabel('Show sensors')).toHaveCount(0);
+    await expect(problem(page)).toHaveCount(0);
+  };
+  await show(page, { log, cast });
+  await expectNone('no trace');
+  // The trace of a bot that isn't the viewer's, which was passed in by mistake.
+  await show(page, { log, cast: { names, you: 'B' }, traces });
+  await expectNone('the other player’s');
+  await show(page, { log, cast: { names }, traces });
+  await expectNone('watching others');
+  await show(page, { log, cast: { names, builtIn: { A: 'sentry' } }, traces });
+  await expectNone('wrongly marked as built-in');
+});
+
+test('the next replay opens in the view that was chosen last', async ({ page }) => {
   await open3D(page);
   await show(page, { log: matchFixtures['full-match'].log });
   await expect3D(page);
@@ -675,7 +923,16 @@ test('the next replay opens in the view that was used last', async ({ page }) =>
   await show(page);
   await expect3D(page);
 
+  // Losing the graphics isn't the player's choice.
+  await loseGraphics(page);
+  await expect2D(page);
+  await show(page);
+  await expect3D(page);
+
   await switchTo(page, '2D grid').click();
   await show(page);
   await expect2D(page);
+  await switchTo(page, '3D arena').click();
+  await show(page);
+  await expect3D(page);
 });

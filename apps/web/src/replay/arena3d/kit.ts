@@ -1,5 +1,12 @@
-import { EdgesGeometry, MeshBasicMaterial, ShaderMaterial, type BufferGeometry } from 'three';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import {
+  EdgesGeometry,
+  GreaterDepth,
+  MeshBasicMaterial,
+  ShaderMaterial,
+  type BufferGeometry,
+  type Color,
+} from 'three';
+import { LineMaterial, type LineMaterialParameters } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { ColorName, Colors } from './colors.ts';
@@ -42,6 +49,22 @@ export function createKit(colors: Colors) {
     return part;
   };
 
+  const inkOf = (color: Color, width: number, options: LineMaterialParameters = {}) => {
+    const material = own(new LineMaterial({ color, ...options }));
+    widths.set(material, width);
+    return material;
+  };
+  /** `color` as it looks over another one. As one solid color, lines can cross without a trace. */
+  const mix = (color: ColorName, over: ColorName, share: number) =>
+    colors[over]
+      .clone()
+      .convertLinearToSRGB()
+      .lerp(colors[color].clone().convertLinearToSRGB(), share)
+      .convertSRGBToLinear();
+  const lineShape = (points: ArrayLike<number>) =>
+    own(new LineSegmentsGeometry().setPositions(new Float32Array(points)));
+  const line = (shape: LineSegmentsGeometry, ink: LineMaterial) => new LineSegments2(shape, ink);
+
   return {
     own,
     /** What a body is made of: its color on top and on the two sides that can be seen. */
@@ -61,7 +84,8 @@ export function createKit(colors: Colors) {
           polygonOffsetUnits: 1,
         }),
       ),
-    flat: (color: ColorName) => own(new MeshBasicMaterial({ color: colors[color] })),
+    flat: (color: ColorName, { over = color, share = 1, isLate = false } = {}) =>
+      own(new MeshBasicMaterial({ color: mix(color, over, share), transparent: isLate })),
     /** Light on the floor. */
     glow: (color: ColorName) =>
       own(
@@ -72,23 +96,26 @@ export function createKit(colors: Colors) {
           depthWrite: false,
         }),
       ),
-    ink(color: ColorName, width = LINE, isDashed = false) {
-      const material = own(
-        new LineMaterial({
-          color: colors[color],
-          dashed: isDashed,
-          dashSize: 0.12,
-          gapSize: 0.08,
-        }),
-      );
-      widths.set(material, width);
-      return material;
-    },
-    /** Lines between pairs of points. Copies the points, as `x, y, z, x, y, z, …`. */
-    lines(points: ArrayLike<number>, ink: LineMaterial) {
-      const geometry = own(new LineSegmentsGeometry().setPositions(new Float32Array(points)));
-      return new LineSegments2(geometry, ink).computeLineDistances();
-    },
+    ink: (color: ColorName, width = LINE, options: LineMaterialParameters = {}) =>
+      inkOf(colors[color], width, options),
+    /** What a flat part of an effect is made of, which is drawn like `mark`. */
+    paint: (color: ColorName) =>
+      own(new MeshBasicMaterial({ color: colors[color], transparent: true, depthTest: false })),
+    /** For effects: lines that nothing hides. They're drawn last, in the order given to them. */
+    mark: (color: ColorName, width: number) =>
+      inkOf(colors[color], width, { transparent: true, depthTest: false }),
+    /** The same, but under the bots, which are drawn after it. */
+    markUnder: (color: ColorName, width: number) =>
+      inkOf(colors[color], width, { depthTest: false, depthWrite: false }),
+    /** Fainter lines, only where walls are in front of them. */
+    hidden: (color: ColorName, width: number) =>
+      inkOf(mix(color, 'wall-right', 0.4), width, { depthFunc: GreaterDepth, depthWrite: false }),
+    /** The points of some lines, for `line`. Copies them, as `x, y, z, x, y, z, …`. */
+    lineShape,
+    line,
+    /** Lines between pairs of points, which can be dashed. */
+    lines: (points: ArrayLike<number>, ink: LineMaterial) =>
+      line(lineShape(points), ink).computeLineDistances(),
     /** The points of a shape's edges, for `lines`. */
     edgesOf(shape: BufferGeometry): ArrayLike<number> {
       const edges = new EdgesGeometry(shape);

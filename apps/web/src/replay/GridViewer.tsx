@@ -4,18 +4,16 @@ import { BotName } from './BotName.tsx';
 import { describeState, isTriangle, type Cast } from './cast.ts';
 import { EffectShape, SensorShape } from './Effects.tsx';
 import styles from './GridViewer.module.css';
-import { angleOf, STEP } from './grid.ts';
 import { MAPS } from './maps.ts';
-import { botIn, otherBot, turnView, type TurnView } from './turnView.ts';
+import { pictureOf } from './picture.ts';
+import { botIn, otherBot, turnView } from './turnView.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
-import { healthAt, phaseOf, type Phase, type ViewerProps } from './viewer.ts';
+import { phaseOf, type ViewerProps } from './viewer.ts';
 
 const LINES = Array.from({ length: GRID_SIZE - 1 }, (_, index) => index + 1)
   .map((n) => `M${n} 0V${GRID_SIZE}M0 ${n}H${GRID_SIZE}`)
   .join('');
 const VIEW_BOX = `0 0 ${GRID_SIZE} ${GRID_SIZE}`;
-/** How far a bot leans towards a cell that it can't enter. */
-const LEAN = 0.1;
 
 const middle = ({ x, y }: Cell) => `translate(${x + 0.5} ${y + 0.5})`;
 
@@ -32,21 +30,6 @@ const Floor = memo(function Floor({ map }: { map: ArenaMap }) {
   );
 });
 const WALL_SIZE = { width: 0.88, height: 0.88 };
-
-/** Where a bot is drawn: from its logged place before the turn to the one after it. */
-function placeOf({ before, after, effects }: TurnView, bot: BotId, { move }: Phase) {
-  const [from, to] = [botIn(before, bot), botIn(after, bot)];
-  // The short way round.
-  const turned = ((angleOf(to.facing) - angleOf(from.facing) + 540) % 360) - 180;
-  const failed = effects.some(({ type, bot: id }) => type === 'move-failed' && id === bot);
-  const lean = failed && move < 1 ? LEAN * Math.sin(Math.PI * move) : 0;
-  const step = STEP[from.facing];
-  return {
-    x: to.x - (to.x - from.x) * (1 - move) + step.x * lean,
-    y: to.y - (to.y - from.y) * (1 - move) + step.y * lean,
-    angle: angleOf(to.facing) - turned * (1 - move),
-  };
-}
 
 /** Each path starts at the front, which points north before it's rotated. */
 function BotShape({ triangle, destroyed }: { triangle: boolean; destroyed: boolean }) {
@@ -97,11 +80,14 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
     isStill ? 1 : playback.progress,
   );
   const view = useMemo(() => turnView(replay, turn), [replay, turn]);
-  const phase = phaseOf(progress);
-  const { before, after, effects, sensors } = view;
-  const { pickups } = phase.hasArrived ? after : before;
+  const { after } = view;
+  const { bots, pickups, effects, sensors } = pictureOf(
+    view,
+    phaseOf(progress, playback.turnSpeed),
+  );
+  const isYellow = (bot: BotId) => isTriangle(cast, bot);
 
-  const bots = after.bots.map(({ id, x, y }) => {
+  const names = after.bots.map(({ id, x, y }) => {
     const other = botIn(after, otherBot(id));
     // Away from the other bot and its name, and past any energy next to the bot.
     const isAbove = y < other.y || (y === other.y && id === 'A');
@@ -109,14 +95,7 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
     let skipped = 0;
     const isEnergy = (row: number) => pickups.some((cell) => cell.x === x && cell.y === row);
     while (isEnergy(y + skipped + away)) skipped += away;
-    return {
-      id,
-      ...placeOf(view, id, phase),
-      health: healthAt(view, id, phase),
-      triangle: isTriangle(cast, id),
-      isAbove,
-      skipped,
-    };
+    return { id, isAbove, skipped };
   });
 
   return (
@@ -125,33 +104,20 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
         <svg viewBox={VIEW_BOX}>
           <Floor map={MAPS[replay.log.mapId]} />
           {showSensors &&
-            sensors.map((effect, index) => (
-              <SensorShape key={index} effect={effect} phase={phase} />
-            ))}
-          {bots.map(({ id, x, y, angle, triangle, health }) => (
+            sensors.map((effect, index) => <SensorShape key={index} effect={effect} />)}
+          {bots.map(({ id, x, y, angle, health }) => (
             <g key={id} data-part={`bot-${id}`} transform={`${middle({ x, y })} rotate(${angle})`}>
-              <BotShape triangle={triangle} destroyed={health === 0} />
+              <BotShape triangle={isYellow(id)} destroyed={health === 0} />
             </g>
           ))}
-          {effects.map((effect, index) => {
-            const { x, y } = placeOf(view, effect.bot, phase);
-            const by = effect.type === 'hit' ? effect.by : effect.bot;
-            return (
-              <EffectShape
-                key={`${turn} ${index}`}
-                effect={effect}
-                phase={phase}
-                at={{ x, y }}
-                triangle={isTriangle(cast, by)}
-                // Two beams on one line would hide each other.
-                beside={effects.filter(({ type }) => type === 'shot').length > 1}
-              />
-            );
-          })}
+          {effects.map((effect, index) => (
+            <EffectShape key={`${turn} ${index}`} {...{ effect, isYellow }} />
+          ))}
         </svg>
-        {bots.map(({ id, x, y, isAbove, skipped }) => (
-          <Tag key={id} bot={id} y={y + skipped} {...{ cast, x, isAbove }} />
-        ))}
+        {names.map(({ id, isAbove, skipped }) => {
+          const { x, y } = botIn({ bots }, id);
+          return <Tag key={id} bot={id} y={y + skipped} {...{ cast, x, isAbove }} />;
+        })}
         {/* On top, because a name mustn't hide where the energy is. */}
         <svg className={styles.pickups} viewBox={VIEW_BOX}>
           {pickups.map((cell, index) => (

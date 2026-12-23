@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { arena1, type BotId } from '@bot-arena/contracts';
+import { arena1, type BotId, type MatchState } from '@bot-arena/contracts';
 import { Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
+import { pictureOf } from '../picture.ts';
+import { phaseOf } from '../viewer.ts';
 import { createCamera } from './camera.ts';
 import { colorsFrom } from './colors.ts';
 import { createScene } from './scene.ts';
@@ -15,7 +17,18 @@ export const token = (name: string) => new RegExp(`${name}:([^;]+);`).exec(token
 export function testArena(yellow: BotId = 'A') {
   const camera = createCamera();
   const colors = colorsFrom(token);
-  return { camera, ...createScene({ map: arena1, yellow, colors, toCamera: camera.quaternion }) };
+  const arena = createScene({ map: arena1, yellow, colors, toCamera: camera.quaternion });
+  return {
+    camera,
+    ...arena,
+    /** Shows any picture, at any moment. */
+    draw: arena.show,
+    /** Shows a state, with nothing happening. */
+    show: (state: MatchState) => {
+      const view = { before: state, after: state, effects: [], sensors: [] };
+      arena.show(pictureOf(view, phaseOf(1, 1)));
+    },
+  };
 }
 
 export function named(parent: Object3D, name: string): Object3D {
@@ -30,7 +43,7 @@ export function solids(parent: Object3D): Mesh[] {
   parent.traverseVisible((object) => {
     if (!(object instanceof Mesh) || 'isLineSegments2' in object) return;
     const mesh = object as Mesh<BufferGeometry, Material>;
-    if (!mesh.material.transparent) found.push(mesh);
+    if (mesh.material.opacity === 1) found.push(mesh);
   });
   return found;
 }

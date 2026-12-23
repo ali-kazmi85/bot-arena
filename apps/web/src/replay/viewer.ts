@@ -1,6 +1,6 @@
 import type { BotId } from '@bot-arena/contracts';
 import type { Cast } from './cast.ts';
-import type { Playback } from './playback.ts';
+import { TURN_MS, type Playback, type Speed } from './playback.ts';
 import type { Replay } from './openReplay.ts';
 import { botIn, type TurnView } from './turnView.ts';
 
@@ -15,9 +15,20 @@ export interface ViewerProps {
   showSensors: boolean;
 }
 
-/** When things happen within a turn, as `progress`. Shots and sensors come before moves. */
-const ACTED = 0.35;
-const ARRIVED = 0.7;
+/**
+ * When things happen within a turn, as `progress`: first shots and sensors, then moves. A bot takes
+ * energy as it crosses into the cell, halfway through its move.
+ */
+const ACTED = 0.3;
+const ENTERED = 0.5;
+const MOVED = 0.7;
+const RISEN = 0.8;
+
+/**
+ * If a turn is shorter than this, its shots and sensors are there from its start. Otherwise those of
+ * a bot that shoots on every turn would go out between turns, three times within a second.
+ */
+const SHORT_MS = 500;
 
 export interface Phase {
   /** How far shots, sensors and hits have come, from 0 to 1. */
@@ -26,30 +37,37 @@ export interface Phase {
   move: number;
   /** How far a taken pickup has risen, from 0 to 1. */
   rise: number;
-  /** Whether a bot that took a pickup has it yet, and the others their new health. */
+  /** Whether hits have landed. */
   hasActed: boolean;
+  /** Whether bots have entered their new cells and have the energy there. */
   hasArrived: boolean;
 }
 
-export function phaseOf(progress: number): Phase {
+export function phaseOf(progress: number, speed: Speed): Phase {
   const part = (start: number, end: number) =>
     Math.min(Math.max((progress - start) / (end - start), 0), 1);
-  const move = part(ACTED, 1);
+  const act = TURN_MS / speed < SHORT_MS ? 1 : part(0, ACTED);
+  const move = part(ACTED, MOVED);
   return {
-    act: part(0, ACTED),
+    act,
     move: move * move * (3 - 2 * move),
-    rise: part(ARRIVED, 1),
-    hasActed: progress >= ACTED,
-    hasArrived: progress >= ARRIVED,
+    rise: part(ENTERED, RISEN),
+    hasActed: act === 1,
+    hasArrived: progress >= ENTERED,
   };
 }
 
-/** A bot's health partway through a turn. It changes when the hit or the pickup is drawn. */
+/** The phase that the turn on the screen is in now. With less motion, a turn is over at once. */
+export const phaseIn = ({ progress, turnSpeed }: Playback, isStill: boolean) =>
+  phaseOf(isStill ? 1 : progress, turnSpeed);
+
+/** A bot's health partway through a turn. It changes when a hit lands, and again with energy. */
 export function healthAt(
   { before, after, effects }: TurnView,
   bot: BotId,
   { hasActed, hasArrived }: Pick<Phase, 'hasActed' | 'hasArrived'>,
 ): number {
-  const takes = effects.some(({ type, bot: id }) => type === 'pickup' && id === bot);
-  return botIn((takes ? hasArrived : hasActed) ? after : before, bot).health;
+  if (hasArrived) return botIn(after, bot).health;
+  const hit = effects.find((effect) => effect.type === 'hit' && effect.bot === bot);
+  return hasActed && hit?.type === 'hit' ? hit.health : botIn(before, bot).health;
 }

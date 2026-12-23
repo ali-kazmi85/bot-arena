@@ -3,7 +3,7 @@ import type { Playback } from './playback.ts';
 import type { Replay } from './openReplay.ts';
 import { turnView } from './turnView.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
-import { phaseOf } from './viewer.ts';
+import { phaseIn } from './viewer.ts';
 
 /**
  * The turn on the screen and how far it has come, for what changes a few times in a turn and not on
@@ -12,7 +12,7 @@ import { phaseOf } from './viewer.ts';
 export function useTurn(replay: Replay, playback: Playback) {
   const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
   const isStill = useReducedMotion();
-  const phase = () => phaseOf(isStill ? 1 : playback.progress);
+  const phase = () => phaseIn(playback, isStill);
   const hasActed = useSyncExternalStore(playback.subscribe, () => phase().hasActed);
   const hasArrived = useSyncExternalStore(playback.subscribe, () => phase().hasArrived);
   const view = useMemo(() => turnView(replay, turn), [replay, turn]);

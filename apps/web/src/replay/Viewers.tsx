@@ -17,12 +17,15 @@ interface Props extends ViewerProps {
 }
 
 /** The arena that the player chose. The 2D grid stays while the other loads, or if it can't be shown. */
-export function Viewers({ choice: { is3D, problem, fail }, showSensors, ...match }: Props) {
+export function Viewers({ choice: { is3D, problem, fail }, ...match }: Props) {
   const [Arena, setArena] = useState(loadedArena);
   const onNotLoaded = useEffectEvent(() => {
     fail('not-loaded');
   });
   const isMissing = is3D && Arena === null;
+  // A replay that opens in 3D doesn't show the grid first, if the arena is there in a moment.
+  const [isOpening, setIsOpening] = useState(isMissing);
+  if (isOpening && !isMissing) setIsOpening(false);
   useEffect(() => {
     if (!isMissing) return;
     let isWanted = true;
@@ -40,12 +43,10 @@ export function Viewers({ choice: { is3D, problem, fail }, showSensors, ...match
   }, [isMissing]);
 
   return (
-    <>
-      {is3D && (
+    <div className={`${styles.viewers} ${isOpening ? styles.opening : ''}`}>
+      {isMissing && (
         <p className={styles.note} role="status">
-          {Arena
-            ? 'Shots, hits and sensors aren’t drawn in 3D yet. The 2D grid shows them.'
-            : 'The 3D arena is loading…'}
+          The 3D arena is loading…
         </p>
       )}
       {problem && (
@@ -53,11 +54,7 @@ export function Viewers({ choice: { is3D, problem, fail }, showSensors, ...match
           {PROBLEMS[problem]}
         </p>
       )}
-      {is3D && Arena ? (
-        <Arena {...match} onProblem={fail} />
-      ) : (
-        <GridViewer {...match} showSensors={showSensors} />
-      )}
-    </>
+      {is3D && Arena ? <Arena {...match} onProblem={fail} /> : <GridViewer {...match} />}
+    </div>
   );
 }

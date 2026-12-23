@@ -14,6 +14,9 @@ export interface Box {
 const BOT: Box = { left: -0.55, top: -1.16, right: 0.55, bottom: 0.4 };
 const ENERGY: Box = { left: -0.33, top: -0.82, right: 0.33, bottom: 0 };
 
+/** The same for the energy that rises beside a bot which has just taken it. */
+const TAKEN: Box = { left: 0.5, top: -1.05, right: 1.06, bottom: 0 };
+
 const GAP = 2;
 /** How bad each pixel of a name over these is. One step down the list of places is 1. */
 const COVERS = { name: 1000, bot: 1000, energy: 10 };
@@ -54,12 +57,13 @@ interface Picture {
 
 /**
  * Where to write the two names, so that they don't cover each other, a bot or, if it can be helped,
- * energy. Mostly that's above each bot.
+ * energy. Mostly that's above each bot. `taken` is where bots have just taken energy.
  */
 export function placeNames(
   { bots: [a, b], pickups }: MatchState,
   names: readonly [Size, Size],
   { camera, stage, cell }: Picture,
+  taken: Cell[] = [],
 ): [Box, Box] {
   const around = (at: Cell, { left, top, right, bottom }: Box): Box => {
     const { x, y } = project(camera, placeOf(at), stage);
@@ -71,7 +75,10 @@ export function placeNames(
     };
   };
   const [boxA, boxB] = [around(a, BOT), around(b, BOT)];
-  const energy = pickups.map((pickup) => around(pickup, ENERGY));
+  const energy = [
+    ...pickups.map((pickup) => around(pickup, ENERGY)),
+    ...taken.map((cell) => around(cell, TAKEN)),
+  ];
   const options = (bot: Box, name: Size) =>
     placesFor(bot, name, stage).map((place, order) => {
       const onBots = overlap(place, boxA) + overlap(place, boxB);
