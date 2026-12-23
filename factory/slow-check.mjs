@@ -9,15 +9,17 @@ import { PREFIX } from './test-limits.mjs';
 const STEP = 'Run pnpm check';
 /**
  * Up to here, the time is compared with the median of the last runs on `main`. The same code has
- * taken up to 1.44 times as long from one run to the next (133 and 191 s), and a good PR 1.17 times
- * the median (151 s, #16). #13's took 1.89 times (246 s, against 130 s) and broke `main`.
+ * taken up to 1.44 times as long from one run to the next (133 and 191 s). #13's PR took 1.89 times the
+ * median (246 s, against 130 s) and broke `main`. Good PRs have mostly stayed under 1.2 times since
+ * the suite grew up, but #4's took 1.62 times (191 s): now and then a good one is refused, and a
+ * rerun or a stated reason settles it.
  */
 const MAX_RATIO = 1.5;
 const RUNS = 5;
 const MIN_RUNS = 3;
 /**
- * The share of its limit a test may use. Good runs stay under 0.42. In #13's, one test used 0.93 and
- * then timed out on `main`. At 0.6, a runner 1.44 times slower still leaves some room.
+ * The share of its limit a test may use. Good runs have used at most 0.42. In #13's, one test
+ * used 0.93 and then timed out on `main`. At 0.6, a runner 1.44 times slower still leaves some room.
  */
 const MAX_SHARE = 0.6;
 

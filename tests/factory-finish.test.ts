@@ -7,6 +7,7 @@ import { finish } from '../factory/finish.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const SHA = 'a'.repeat(40);
+const RELEASE = 'node scripts/run-lock.mjs release --session 42';
 const RELEASED = 'run lock: released';
 
 type Read = string | Error;
@@ -100,7 +101,8 @@ it.each<[string, Read[], string, number]>([
 
   expect(code).toBe(1);
   expect(released).toEqual([]);
-  expect(last).toContain('the run lock is kept');
+  expect(last).toContain('The run lock is kept: file the issue first, then give it back');
+  expect(last).toContain(RELEASE);
   expect(last).toContain(why);
   expect(minutes).toBe(after);
 });
@@ -112,7 +114,8 @@ it('tells a lock that can’t be given back from a red main', async () => {
 
   expect(code).toBe(3);
   expect(last).toContain('CI passed');
-  expect(last).toContain('still held: disk full');
+  expect(last).toContain(`still held: disk full. Try ${RELEASE} once more`);
+  expect(last).toContain('end the loop');
 });
 
 it.each([
@@ -129,7 +132,10 @@ it.each([
     throw new Error('called');
   };
 
-  expect(await finish(args, { gh: never, lock: never, say: () => undefined })).toBe(2);
+  const said: string[] = [];
+
+  expect(await finish(args, { gh: never, lock: never, say: (line) => said.push(line) })).toBe(2);
+  expect(said.join()).toContain('the run lock is still held. Run it again as');
 });
 
 let dir: string;

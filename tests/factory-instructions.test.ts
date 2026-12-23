@@ -105,6 +105,7 @@ it('merges and finishes with the commands, in that order, and only from main', (
     '### 4b. Verify production',
     '### 5b. Reflect',
     'node factory/finish.mjs <merge commit> --session $PPID',
+    'do what its last line says',
     'file a `factory,factory:p1` issue',
     'only then give the lock back',
   ].map((text) => skill.indexOf(text));

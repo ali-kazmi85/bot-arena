@@ -35,7 +35,7 @@ CI runs the full suite before every merge. The exact rules are in step 3 of `/ne
 - the PR is open, in this repo, aimed at `main` and closes the task;
 - CI passed on its exact head commit, which is also the one that gets merged;
 - it changes nothing in `factory/owner-only.mjs`, the one list of what waits for you: the factory, the scripts its commands use, and the contracts;
-- `pnpm check` in its CI run took at most 1.5 times the median of the last 5 passed runs on `main`, and no test used more than 60% of its time limit. `factory/slow-check.mjs` says how these were chosen. A rerun settles a slow result, or a line in the PR's description: `Slow CI accepted for <head commit>: <reason>`.
+- `pnpm check` in its CI run took at most 1.5 times the median of the last 5 passed runs on `main`, and no test used more than 60% of its time limit. `factory/slow-check.mjs` says how these were chosen. Now and then this refuses a good PR, because CI machines vary (#4's took 1.62 times). A rerun settles a slow result, or a line in the PR's description: `Slow CI accepted for <head commit>: <reason>`.
 
 Then `node factory/finish.mjs <merge commit> --session <pid>` waits for `main`'s CI on that commit. It gives the run lock back only if CI passed. Otherwise the run first files a `factory:p1` issue, and the loop ends.
 

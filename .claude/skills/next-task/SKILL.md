@@ -118,7 +118,7 @@ Then act on the verdict:
 - `gh pr checks --watch --fail-fast`. On failure, get `gh run view --log-failed`, send it to the builder, push its fix and watch again. A failure that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder. Max 3 attempts, then **Blocked**.
 - **Check that it can merge:** `git checkout main && git pull --ff-only && node factory/merge.mjs <pr> --issue <n> --check`. Switch back before the builder fixes anything. If it doesn't exit `0`:
   - `3`: **factory and contract changes wait for a human.** Add `factory:needs-human-merge` to PR and issue (removing `factory:in-progress`), comment the files it names (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), and go to step 5: no `## Decisions shipped` comment (the owner reads the PR) and no 4b.
-  - `1`: do what it says. CI that is still slow after a rerun goes to the builder, unless you can show that this PR isn't the cause. If GitHub can't be read twice in a row, report it, end the loop and stop; the next run resumes the issue.
+  - `1` or `2`: do what it says. CI that is still slow after a rerun goes to the builder, unless you can show that this PR isn't the cause. If GitHub can't be read twice in a row, report it, end the loop and stop; the next run resumes the issue.
 - **Comment the decisions on the task's issue**, just before merging. Of the decisions in the PR, list only those a player or the owner would notice; internal details stay in the PR.
   1. Look for this comment from an earlier attempt at the task: `node scripts/gh-read.mjs 'repos/{owner}/{repo}/issues/<n>/comments?per_page=100' --paginate --jq '.[] | select(.author_association == "OWNER" and (.body | startswith("## Decisions shipped"))) | .id'`. If it prints several ids, use the last. If it fails twice, skip the comment and the label, and say so in the run report.
   2. Nothing to list and no id → post nothing and add no label.
@@ -154,7 +154,7 @@ Propose **at most 3** improvements that would have prevented this run's friction
 - **Update the tracker:** bump a matching pending row's `seen` count with this run's evidence; skip anything matching a *Rejected* row; otherwise add `- [ ] **R<id>** · <kind> · S<n> · value <v> · effort <e> · suggested p<n> · seen 1× · <title>` with evidence sub-bullets. Write the body back once. Never tick a box yourself.
 
 ## 6. Finish
-If the PR merged, run `node factory/finish.mjs <merge commit> --session $PPID` in the background and read its last line before you stop. If there is none, run it again. If it exits non-zero, end the loop. On `1`, file a `factory,factory:p1` issue with the failing log (if that fails twice, report it), run **5b**, and only then give the lock back.
+If the PR merged, run `node factory/finish.mjs <merge commit> --session $PPID` in the background and do what its last line says before you stop. If there is none, run it again. On `1`, file a `factory,factory:p1` issue with the failing log (if that fails twice, report it), run **5b**, and only then give the lock back and end the loop.
 
 Then stop. Under `/loop`, the next iteration picks up the next task with a fresh builder.
 

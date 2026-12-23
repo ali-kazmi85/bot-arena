@@ -61,19 +61,27 @@ export async function finish(args, options = {}) {
   const [sha = '', flag, session = '', ...extra] = args;
   const valid = /^[0-9a-f]{40}$/.test(sha) && /^[1-9][0-9]{0,9}$/.test(session);
   if (!valid || flag !== '--session' || extra.length > 0) {
-    say('usage: node factory/finish.mjs <full merge commit SHA> --session <pid>');
+    say(
+      'finish: nothing was checked, and the run lock is still held. Run it again as ' +
+        'node factory/finish.mjs <merge commit, all 40 characters> --session <pid>',
+    );
     return 2;
   }
+  const release = `node scripts/run-lock.mjs release --session ${session}`;
   const problem = await ciProblem(gh, sha, clock);
   if (problem !== undefined) {
-    say(`finish: main isn't known to be good at ${sha}, so the run lock is kept: ${problem}`);
+    say(
+      `finish: main isn't known to be good at ${sha}: ${problem}. The run lock is kept: file the ` +
+        `issue first, then give it back (${release}) and end the loop`,
+    );
     return 1;
   }
   try {
     say(`finish: CI passed on ${sha}. ${lock(['release', '--session', session])}`);
     return 0;
   } catch (error) {
-    say(`finish: CI passed on ${sha}, but the run lock is still held: ${reason(error)}`);
+    say(`finish: CI passed on ${sha}, but the run lock is still held: ${reason(error)}. ` +
+        `Try ${release} once more, report it if that fails, and end the loop`);
     return 3;
   }
 }

@@ -16,7 +16,7 @@ const SKILL = '.claude/skills/next-task/SKILL.md';
 export function start(args, { cwd, say = console.log } = {}) {
   const [flag, session = '', ...extra] = args;
   if (flag !== '--session' || !/^[1-9][0-9]{0,9}$/.test(session) || extra.length > 0) {
-    say('usage: node factory/start.mjs --session <pid>');
+    say('start: nothing was done. Run it again as node factory/start.mjs --session <pid>');
     return 2;
   }
   const { git, lock } = tools(cwd);

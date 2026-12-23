@@ -106,7 +106,9 @@ export function merge(args, options = {}) {
   const [number = '', flag, issue = '', check, ...extra] = args;
   const valid = NUMBER.test(number) && flag === '--issue' && NUMBER.test(issue);
   if (!valid || (check !== undefined && check !== '--check') || extra.length > 0) {
-    say('usage: node factory/merge.mjs <pr> --issue <n> [--check]');
+    say(
+      'merge: nothing was merged. Run it again as node factory/merge.mjs <pr> --issue <n> [--check]',
+    );
     return 2;
   }
   /** @param {string[]} why */

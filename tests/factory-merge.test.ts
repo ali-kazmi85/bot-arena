@@ -382,9 +382,10 @@ it.each([
   { args: ['9', '--issue', '14', '--admin'] },
   { args: ['9', '--issue', '14', '--check', 'more'] },
 ])('refuses the arguments $args', ({ args }) => {
-  const { code, merges } = run(github(), args);
+  const { code, merges, out } = run(github(), args);
 
   expect(code).toBe(2);
+  expect(out).toContain('nothing was merged. Run it again as');
   expect(merges).toEqual([]);
 });
 

@@ -186,7 +186,9 @@ it('works as a command from any folder of its checkout, and refuses other argume
   expect(started.status, started.stdout).toBe(0);
   expect(started.stdout).toContain('skill: changed');
   rmSync(lock);
-  expect(command().status).toBe(2);
+  const wrong = command();
+  expect(wrong.status).toBe(2);
+  expect(wrong.stdout).toContain('nothing was done. Run it again as');
   for (const args of [
     ['--session'],
     ['--session', '0'],
