@@ -150,7 +150,7 @@ describe('a bot that is wrongly marked as built-in', () => {
   };
 
   /** Close to Sentry, each in another way. */
-  const rivals: [string, string][] = [
+  const rivals: [string, string, string?][] = [
     ['only moves', 'loop { move }'],
     ['uses radar', 'loop { if radar is ahead { shoot } else { turn right } }'],
     ['asks for something else', 'loop { if scan is wall { shoot } else { turn right } }'],
@@ -159,14 +159,24 @@ describe('a bot that is wrongly marked as built-in', () => {
     ['moves instead', 'loop { if scan is enemy { shoot } else { move } }'],
     ['has nothing to do at the end', 'loop 9 { if scan is empty { shoot } else { turn right } }'],
     ['is another built-in bot', formatProgram(hunter).text],
+    // It shoots in this match, and then starts a turn where Sentry can't.
+    ['turns after a shot', 'loop { if scan is enemy { shoot } turn right }'],
+    ['ends', 'loop 99 { if scan is enemy { shoot } else { turn right } }', '000000'],
+    ['only repeats', 'loop { }'],
+    ['only repeats inside', 'loop { loop { } }'],
+    ['is empty', ''],
   ];
-  it.each(rivals)('shows nothing of it, and says nothing, if it %s', (_, typed) => {
-    const match = play(parse(typed));
-    expect(seen(match, { you: 'A', builtIn: { B: 'sentry' } })).toEqual(['A', 'A', null]);
-    // Without a bot of the viewer's own, and with only one of the marks wrong.
-    expect(seen(match, { builtIn: { A: 'hunter', B: 'sentry' } })).toEqual(['A', 'A', null]);
-    expect(seen(match, { builtIn: { A: 'charger', B: 'sentry' } })).toEqual(['', '', null]);
-  });
+  it.each(rivals)(
+    'shows nothing of it, and says nothing, if it %s',
+    (_, typed, seed = '000004') => {
+      const match = play(parse(typed), seed);
+      expect(match.traces.B).not.toEqual(play(sentry, seed).traces.B);
+      expect(seen(match, { you: 'A', builtIn: { B: 'sentry' } })).toEqual(['A', 'A', null]);
+      // Without a bot of the viewer's own, and with only one of the marks wrong.
+      expect(seen(match, { builtIn: { A: 'hunter', B: 'sentry' } })).toEqual(['A', 'A', null]);
+      expect(seen(match, { builtIn: { A: 'charger', B: 'sentry' } })).toEqual(['', '', null]);
+    },
+  );
 
   it.each(['nobody', 'Sentry', '', 'constructor', '__proto__', null, 0, {}])(
     'takes %j for no built-in bot at all',
@@ -191,7 +201,7 @@ describe('a bot that is wrongly marked as built-in', () => {
     expect(Object.keys(opened.replay?.traces ?? {})).toEqual(['A']);
   });
 
-  it('shows nothing of it if only the kind of sensor is another', () => {
+  it('shows nothing of it if only the kind of sensor or the end of a turn is another', () => {
     const idler = parse('move');
     const match = playMatch({ map: arena1, seed: '000004', scripts: { A: idler, B: sentry } });
     const { B } = match.traces;
@@ -213,6 +223,12 @@ describe('a bot that is wrongly marked as built-in', () => {
       problem: null,
     });
     expect(Object.keys(open({ ...B, turns }).replay?.traces ?? {})).toEqual([]);
+    // Sentry turns on every turn here, so the log fits it even if a turn goes on after its action.
+    const longer = B.turns.map(({ turn, steps }, index) => {
+      const later = B.turns[index + 1]?.steps ?? steps;
+      return { turn, steps: index === 0 ? [...steps, ...later] : later };
+    });
+    expect(Object.keys(open({ ...B, turns: longer }).replay?.traces ?? {})).toEqual([]);
   });
 
   it('is told when it’s the player’s own script that doesn’t fit, as before', () => {
