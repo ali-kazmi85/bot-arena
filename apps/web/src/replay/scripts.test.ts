@@ -1,5 +1,12 @@
 // Which scripts and traces a replay may show, and what it takes for one.
-import { arena1, MAX_NODES, measureProgram, type BotId, type Program } from '@bot-arena/contracts';
+import {
+  arena1,
+  MAX_NODES,
+  measureProgram,
+  type BotId,
+  type Program,
+  type TraceStep,
+} from '@bot-arena/contracts';
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
 import { builtInBots, builtInPrograms, formatProgram, parseScript } from '@bot-arena/script';
 import { describe, expect, it } from 'vitest';
@@ -239,6 +246,51 @@ describe('a bot that is wrongly marked as built-in', () => {
       openReplay(played, { cast: { names, you: 'B' }, traces: { B: given }, script });
     expect(open(kept.B).problem).toBeNull();
     expect(open({ ...kept.B, turns: longer }).problem).toMatch(/^The script doesn’t fit/);
+  });
+
+  it('has a sensor reading on each condition, and only there', () => {
+    const { log: played, traces: kept } = play(sentry);
+    const reading = { sensor: 'radar', result: 'ahead' } as const;
+    /** The trace with the steps of one node changed, on every turn. */
+    const changed = (node: number, change: (step: TraceStep) => object) => ({
+      ...kept.B,
+      turns: kept.B.turns.map(({ turn, steps }) => ({
+        turn,
+        steps: steps.map((step) => (step.node === node ? change(step) : step)),
+      })),
+    });
+    const open = (trace: unknown) => {
+      const cast = { names, builtIn: { B: 'sentry' as const } };
+      return Object.keys(openReplay(played, { cast, traces: { B: trace } }).replay?.traces ?? {});
+    };
+    // Sentry is a loop (1) with an `if` (2) whose condition (3) leads to a shot (4) or a turn (5).
+    expect(open(changed(3, (step) => step))).toEqual(['B']);
+    expect(open(changed(1, (step) => ({ ...step, ...reading })))).toEqual([]);
+    expect(open(changed(5, (step) => ({ ...step, ...reading })))).toEqual([]);
+    expect(open(changed(3, ({ node }) => ({ node })))).toEqual([]);
+
+    // The very last step of the match is a condition, so no later step shows that it has no reading.
+    const checker = parse('move loop { if scan is enemy { shoot } }');
+    const match = playMatch({
+      map: arena1,
+      seed: '000004',
+      scripts: { A: parse('move'), B: checker },
+    });
+    const { turns } = match.traces.B;
+    const script = { id: 'x', content: { type: 'blocks', program: checker } };
+    const openOwn = (trace: object) =>
+      openReplay(match.log, { cast: { names, you: 'B' }, traces: { B: trace }, script }).problem;
+    const { turn = 0, steps = [] } = turns.at(-1) ?? {};
+    expect([turn, steps.length, steps.at(-1)]).toMatchObject([
+      200,
+      100,
+      { node: 4, sensor: 'scan' },
+    ]);
+    expect(openOwn(match.traces.B)).toBeNull();
+    const last = { turn, steps: [...steps.slice(0, -1), { node: 4 }] };
+    expect(openOwn({ ...match.traces.B, turns: [...turns.slice(0, -1), last] })).toMatch(
+      /^The script doesn’t fit/,
+    );
   });
 
   it('is told when it’s the player’s own script that doesn’t fit, as before', () => {
