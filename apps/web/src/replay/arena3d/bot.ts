@@ -13,7 +13,7 @@ import { placeOf } from './place.ts';
 import { arrow, block, BLOCK_HEIGHT, tile, triangle, TRIANGLE_HEIGHT } from './shapes.ts';
 
 /** A bot's health floats over it, as a row of bars. */
-export const HEALTH = { height: 1.38, bar: 0.18, tall: 0.14, gap: 0.09 };
+const HEALTH = { height: 1.38, bar: 0.18, tall: 0.14, gap: 0.09 };
 
 /**
  * A bot, and a function that shows it as the log has it. `yellow` is the viewer's own, or the first

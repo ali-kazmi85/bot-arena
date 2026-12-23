@@ -62,6 +62,13 @@
   gap: 4px 24px;
 }
 
+/* The switch below “Show sensors” would take more from the arena than a second line of heading. */
+@media (width >= 1200px) {
+  .view {
+    flex: none;
+  }
+}
+
 .sensors {
   display: flex;
   flex: none;
@@ -178,6 +185,10 @@
 
   .header h1 {
     font-size: 22px;
+  }
+
+  .header bdi {
+    max-width: 6em;
   }
 
   .header p {
