@@ -1,7 +1,7 @@
 // Whether `pnpm check` got slow in a PR's CI run: much slower than recently on `main`, or with a test
 // close to its own time limit. Either one means that the next run may time out, as after #13.
 import { ghArgs } from '../scripts/gh-read.mjs';
-import { read } from './helpers.mjs';
+import { read, readGh } from './helpers.mjs';
 import { PREFIX } from './test-limits.mjs';
 
 /** @typedef {import('./helpers.mjs').Tool} Tool */
@@ -54,7 +54,10 @@ export function testTimes(log) {
     (time) => typeof time?.test === 'string' && time.ms >= 0 && time.limitMs > 0,
   );
   if (times.length === 0 || !valid) {
-    throw new Error("the CI log doesn't show how close the tests came to their time limits");
+    throw new Error(
+      "the CI log doesn't show how close the tests came to their time limits: if the branch is " +
+        'behind main, merge main into it and push',
+    );
   }
   return times;
 }
@@ -81,7 +84,7 @@ export function slowness(gh, run) {
 
   const log = ghArgs([`repos/{owner}/{repo}/actions/jobs/${check.job}/logs`]);
   if (!log.ok) throw new Error(log.error);
-  const slow = testTimes(gh(log.args))
+  const slow = testTimes(readGh(gh, log.args))
     .filter(({ ms, limitMs }) => ms > MAX_SHARE * limitMs)
     .map(({ test, ms, limitMs }) => `"${test}" took ${ms} of its ${limitMs} ms`);
   if (check.seconds > MAX_RATIO * median) {

@@ -56,7 +56,7 @@ async function ciProblem(gh, sha, { sleep, now }) {
  * @param {{ gh?: Tool, lock?: Tool, clock?: Clock, say?: (line: string) => void }} [options]
  */
 export async function finish(args, options = {}) {
-  const real = tools(process.cwd());
+  const real = tools();
   const { gh = real.gh, lock = real.lock, clock = realClock, say = console.log } = options;
   const [sha = '', flag, session = '', ...extra] = args;
   const valid = /^[0-9a-f]{40}$/.test(sha) && /^[1-9][0-9]{0,9}$/.test(session);

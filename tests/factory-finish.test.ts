@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -49,6 +49,7 @@ it('waits until CI passed on the commit, then gives the lock back', async () => 
     '',
     ciRun('queued'),
     new Error('connection reset'),
+    new Error('connection reset'),
     ciRun('in_progress'),
     PASSED,
   ]);
@@ -57,7 +58,7 @@ it('waits until CI passed on the commit, then gives the lock back', async () => 
   expect(last).toBe(`finish: CI passed on ${SHA}. ${RELEASED}`);
   expect(released).toEqual([['release', '--session', '42']]);
   expect(minutes).toBe(2);
-  expect(calls).toHaveLength(5);
+  expect(calls).toHaveLength(6);
   expect(calls[0]?.slice(0, 4)).toEqual([
     'api',
     '--method',
@@ -68,7 +69,12 @@ it('waits until CI passed on the commit, then gives the lock back', async () => 
 
 const down = new Error('GitHub is down');
 it('puts up with dropped connections, as long as some reads work', async () => {
-  const { code } = await run([down, down, ciRun('queued'), down, down, PASSED]);
+  const { code } = await run([
+    ...Array<Error>(4).fill(down),
+    ciRun('queued'),
+    ...Array<Error>(4).fill(down),
+    PASSED,
+  ]);
 
   expect(code).toBe(0);
 });
@@ -134,13 +140,16 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it('as a command, keeps this session’s real lock if CI failed, and removes it if it passed', () => {
+it('as a command from any folder, keeps this session’s real lock if CI failed, and removes it if it passed', () => {
   spawnSync('git', ['init', '-q'], { cwd: dir });
+  for (const folder of ['factory', 'scripts']) {
+    cpSync(join(root, folder), join(dir, folder), { recursive: true });
+  }
   const lock = join(dir, '.git/factory-run.lock');
   const session = ['--session', String(process.pid)];
   const command = (script: string, ...args: string[]) =>
-    spawnSync(process.execPath, [join(root, script), ...args], {
-      cwd: dir,
+    spawnSync(process.execPath, [join(dir, script), ...args], {
+      cwd: join(dir, 'scripts'),
       encoding: 'utf8',
       env: { ...process.env, PATH: `${dir}:${process.env['PATH']}` },
     });

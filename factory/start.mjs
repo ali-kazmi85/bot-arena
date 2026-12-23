@@ -13,7 +13,7 @@ const SKILL = '.claude/skills/next-task/SKILL.md';
  * @param {string[]} args
  * @param {{ cwd?: string, say?: (line: string) => void }} [options]
  */
-export function start(args, { cwd = process.cwd(), say = console.log } = {}) {
+export function start(args, { cwd, say = console.log } = {}) {
   const [flag, session = '', ...extra] = args;
   if (flag !== '--session' || !/^[1-9][0-9]{0,9}$/.test(session) || extra.length > 0) {
     say('usage: node factory/start.mjs --session <pid>');

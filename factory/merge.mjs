@@ -13,7 +13,7 @@
 //
 // Exit codes: 0 merged (or it would), 1 refused, 2 a usage error, 3 refused only because the PR
 // waits for the owner.
-import { ciRun, read, reason, runIfEntry, tools } from './helpers.mjs';
+import { ciRun, read, readGh, reason, runIfEntry, tools } from './helpers.mjs';
 import { MERGE_CODE, isOwnerOnly } from './owner-only.mjs';
 import { slowness } from './slow-check.mjs';
 
@@ -24,7 +24,7 @@ const FIELDS =
 const NUMBER = /^[1-9][0-9]{0,9}$/;
 
 /** @param {Tool} gh @param {string} pr */
-const view = (gh, pr) => JSON.parse(gh(['pr', 'view', pr, '--json', FIELDS]));
+const view = (gh, pr) => JSON.parse(readGh(gh, ['pr', 'view', pr, '--json', FIELDS]));
 
 /**
  * Why this isn't an open PR of this repo for the task.
@@ -81,9 +81,12 @@ function ciProblems(gh, { headRefOid: head, body }, say) {
   if (ci.conclusion !== 'success') return [`CI on ${head} ended as ${ci.conclusion}: ${ci.url}`];
   const slow = slowness(gh, ci.id);
   if (slow.length === 0) return [];
-  const [, sha = '', why] = /^Slow CI accepted for ([0-9a-f]{7,40}): *(\S.*)$/m.exec(body) ?? [];
-  if (why !== undefined && head.startsWith(sha)) {
-    say(`merge: slow, but accepted (${why.trim()}): ${slow.join('; ')}`);
+  // One line for each commit that was slow, so older ones may come first.
+  const accepted = [...body.matchAll(/^Slow CI accepted for ([0-9a-f]{7,40}): *(\S.*)$/gm)].find(
+    ([, sha = '']) => head.startsWith(sha),
+  );
+  if (accepted) {
+    say(`merge: slow, but accepted (${accepted[2]?.trim()}): ${slow.join('; ')}`);
     return [];
   }
   return [
@@ -98,7 +101,7 @@ function ciProblems(gh, { headRefOid: head, body }, say) {
  * @param {{ gh?: Tool, git?: Tool, say?: (line: string) => void }} [options]
  */
 export function merge(args, options = {}) {
-  const real = tools(process.cwd());
+  const real = tools();
   const { gh = real.gh, git = real.git, say = console.log } = options;
   const [number = '', flag, issue = '', check, ...extra] = args;
   const valid = NUMBER.test(number) && flag === '--issue' && NUMBER.test(issue);

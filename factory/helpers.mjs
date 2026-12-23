@@ -9,6 +9,8 @@ import { ghArgs } from '../scripts/gh-read.mjs';
 /** @typedef {(args: string[]) => string} Tool Runs a command and returns what it printed. */
 /** @typedef {{ id: number, sha: string, status: string, conclusion: string | null, url: string }} CiRun */
 
+/** The checkout these scripts are in. They work on it from whatever folder they are started in. */
+const ROOT = join(import.meta.dirname, '..');
 const RUN_LOCK = join(import.meta.dirname, '../scripts/run-lock.mjs');
 const TIMEOUT_MS = 120_000;
 
@@ -32,12 +34,25 @@ function run(command, args, cwd) {
   throw new Error(`${command} ${args.slice(0, 2).join(' ')} failed: ${why}`);
 }
 
-/** The real tools, run in `cwd`. @param {string} cwd */
-export const tools = (cwd) => ({
+/** The real tools, run in `cwd`. @param {string} [cwd] */
+export const tools = (cwd = ROOT) => ({
   git: /** @type {Tool} */ ((args) => run('git', args, cwd)),
   gh: /** @type {Tool} */ ((args) => run('gh', args, cwd)),
   lock: /** @type {Tool} */ ((args) => run(process.execPath, [RUN_LOCK, ...args], cwd).trim()),
 });
+
+/**
+ * Runs a `gh` command that only reads, and once more if it fails: connections do drop.
+ * @param {Tool} gh
+ * @param {string[]} args
+ */
+export function readGh(gh, args) {
+  try {
+    return gh(args);
+  } catch {
+    return gh(args);
+  }
+}
 
 /**
  * Reads `path` of this repo from GitHub's REST API, only ever with GET: the values `jq` prints.
@@ -50,7 +65,7 @@ export const tools = (cwd) => ({
 export function read(gh, path, jq, flags = []) {
   const call = ghArgs([`repos/{owner}/{repo}/${path}`, '--jq', jq, ...flags]);
   if (!call.ok) throw new Error(call.error);
-  return gh(call.args)
+  return readGh(gh, call.args)
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line));

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -85,6 +85,8 @@ const defaults = () => ({
   merged: true,
   /** GitHub can't be read any more once the merge was asked for. */
   lost: false,
+  /** Every read fails the first time. */
+  flaky: false,
   ownCode: '',
 });
 
@@ -92,6 +94,7 @@ function run(hub: ReturnType<typeof github>, args = ['9', '--issue', '14']) {
   const said: string[] = [];
   const merges: string[][] = [];
   let views = 0;
+  let dropped = '';
   const lines = (values: unknown[]) => values.map((value) => `${JSON.stringify(value)}\n`).join('');
   const step = (job: number, seconds: number) =>
     lines([
@@ -106,6 +109,11 @@ function run(hub: ReturnType<typeof github>, args = ['9', '--issue', '14']) {
     }
     const down = hub.down !== undefined && text.includes(hub.down);
     if (down || (hub.lost && merges.length > 0)) throw new Error('GitHub is down');
+    if (hub.flaky && dropped !== text) {
+      dropped = text;
+      throw new Error('connection reset');
+    }
+    dropped = '';
     if (text.startsWith('pr view')) {
       const pr = { ...pullRequest, changedFiles: hub.changedFiles ?? hub.files.length, ...hub.pr };
       if (++views > 1) Object.assign(pr, hub.later);
@@ -294,13 +302,15 @@ it('accepts a slow result with a reason in the PR for exactly this commit', () =
   expect(accepted.out).toContain('slow, but accepted (the runner was slow): pnpm check took 246 s');
   expect(slow(line(HEAD)).code).toBe(0);
 
+  expect(slow(`${line(NEXT, 'an older one')}\n${line(HEAD)}`).code).toBe(0);
+
   for (const body of [line(NEXT), line('aaa'), line(HEAD, ' '), `> ${line(HEAD).slice(14)}`]) {
     expectRefused(slow(body), 'gh run rerun 100');
   }
 });
 
 it.each([
-  ['no line with the limits', inLog('$ vitest run'), "doesn't show how close"],
+  ['no line with the limits', inLog('$ vitest run'), 'merge main into it and push'],
   ['no tests on it', inLog('test limits: []'), "doesn't show how close"],
   ['broken JSON', inLog('test limits: ['), 'JSON'],
   ['a test without a limit', inLog('test limits: [{"test":"a","ms":1}]'), "doesn't show how close"],
@@ -330,6 +340,13 @@ it.each([
   '/logs',
 ])('refuses when GitHub can’t be read (%s)', (down) => {
   expectRefused(run(github({ down })), 'GitHub is down');
+});
+
+it('reads again when a connection drops, but never merges again', () => {
+  const { code, out } = run(github({ flaky: true }));
+  expect(code, out).toBe(0);
+
+  expect(run(github({ down: 'pr merge', merged: false })).merges).toHaveLength(1);
 });
 
 it('refuses to run a merge script that isn’t main’s', () => {
@@ -377,7 +394,9 @@ it('lists everything that the run’s commands and the test times depend on', ()
     if (found.has(file)) return;
     found.add(file);
     const text = readFileSync(join(root, file), 'utf8');
-    for (const [, path = ''] of text.matchAll(/(?:from |import\.meta\.dirname, )'(\.[^']+)'/g)) {
+    for (const [, path = ''] of text.matchAll(
+      /(?:from |import\.meta\.dirname, )'(\.[^']+\.mjs)'/g,
+    )) {
       visit(relative(root, resolve(root, dirname(file), path)));
     }
   };
@@ -431,14 +450,14 @@ done
 cat "$DIR/$file"
 `;
 
-it('works as a command with answers shaped like GitHub’s, and refuses without them', () => {
+it('works as a command from any folder, with answers shaped like GitHub’s, and refuses without them', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bot-arena-merge-'));
   const put = (name: string, value: unknown) => {
     writeFileSync(join(dir, name), typeof value === 'string' ? value : JSON.stringify(value));
   };
   const command = () =>
-    spawnSync(process.execPath, [join(root, 'factory/merge.mjs'), '9', '--issue', '14'], {
-      cwd: dir,
+    spawnSync(process.execPath, [join(dir, 'factory/merge.mjs'), '9', '--issue', '14'], {
+      cwd: join(dir, 'scripts'),
       encoding: 'utf8',
       env: { ...process.env, DIR: dir, PATH: `${dir}:${process.env['PATH']}` },
     });
@@ -449,7 +468,11 @@ it('works as a command with answers shaped like GitHub’s, and refuses without 
         stdio: 'ignore',
       });
     git('init', '-qb', 'main');
-    git('commit', '-qm', 'first', '--allow-empty', '--no-gpg-sign');
+    for (const folder of ['factory', 'scripts']) {
+      cpSync(join(root, folder), join(dir, folder), { recursive: true });
+    }
+    git('add', '.');
+    git('commit', '-qm', 'first', '--no-gpg-sign');
     git('remote', 'add', 'origin', '.');
     writeFileSync(join(dir, 'gh'), GH, { mode: 0o755 });
     const view = { ...pullRequest, changedFiles: 2 };
@@ -483,6 +506,14 @@ it('works as a command with answers shaped like GitHub’s, and refuses without 
     expect(readFileSync(join(dir, 'merge'), 'utf8')).toBe(
       `pr merge 9 --squash --delete-branch --match-head-commit ${HEAD}\n`,
     );
+
+    git('checkout', '-qb', 't/14-task');
+    appendFileSync(join(dir, 'factory/owner-only.mjs'), '// Changed.\n');
+    git('commit', '-qam', 'change the rules', '--no-gpg-sign');
+    const changed = command();
+    expect(changed.stdout).toContain("this checkout's merge script isn't main's");
+    expect(changed.status).toBe(1);
+    git('checkout', '-q', 'main');
 
     writeFileSync(join(dir, 'gh'), '#!/bin/bash\necho "HTTP 502" >&2\nexit 1\n');
     const broken = command();

@@ -58,6 +58,9 @@ beforeAll(() => {
   const made = join(template, 'checkout');
   git(template, 'init', '-q', '--bare', '-b', 'main', 'remote.git');
   git(template, 'init', '-q', '-b', 'main', 'checkout');
+  for (const folder of ['factory', 'scripts']) {
+    cpSync(join(root, folder), join(made, folder), { recursive: true });
+  }
   commit(made, SKILL, 'old');
   git(made, 'remote', 'add', 'origin', '../remote.git');
   git(made, 'push', '-q', '-u', 'origin', 'main');
@@ -171,16 +174,19 @@ it('leaves changes in the checkout as they are', () => {
   expect(readFileSync(join(checkout, SKILL), 'utf8')).toBe('edited');
 });
 
-it('works as a command, and refuses other arguments before it touches anything', () => {
+it('works as a command from any folder of its checkout, and refuses other arguments before it touches anything', () => {
   const command = (...args: string[]) =>
-    spawnSync(process.execPath, [join(root, 'factory/start.mjs'), ...args], {
-      cwd: checkout,
+    spawnSync(process.execPath, [join(checkout, 'factory/start.mjs'), ...args], {
+      cwd: join(checkout, 'scripts'),
       encoding: 'utf8',
-    }).status;
+    });
 
-  expect(command('--session', String(process.pid))).toBe(0);
+  commitUpstream(SKILL, 'new');
+  const started = command('--session', String(process.pid));
+  expect(started.status, started.stdout).toBe(0);
+  expect(started.stdout).toContain('skill: changed');
   rmSync(lock);
-  expect(command()).toBe(2);
+  expect(command().status).toBe(2);
   for (const args of [
     ['--session'],
     ['--session', '0'],
