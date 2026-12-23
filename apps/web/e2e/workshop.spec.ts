@@ -120,7 +120,13 @@ test('a player can export, rename and delete by keyboard', async ({ page }) => {
 
   const remove = page.getByRole('button', { name: 'Delete Other' });
   await remove.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Delete “Other”?' })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'Delete “Other”?' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  // A second Enter, or a key held down, doesn't delete it.
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await remove.press('Enter');
   await page.keyboard.press('Escape');
   await expect(remove).toBeFocused();
   await expect(scriptNames(page)).toHaveCount(3);

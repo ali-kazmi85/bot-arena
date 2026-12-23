@@ -10,16 +10,27 @@ interface Props {
   onAction: (form: FormData) => boolean;
   /** Called once the dialog has closed, however that happened. */
   onClose: () => void;
+  /** Puts the focus on Cancel first, so that pressing Enter twice doesn't go ahead. */
+  startOnCancel?: boolean;
   children: ReactNode;
 }
 
 /** Asks one thing on top of the page. Escape and Cancel leave everything as it was. */
-export function Dialog({ title, action, onAction, onClose, children }: Props) {
+export function Dialog({
+  title,
+  action,
+  onAction,
+  onClose,
+  startOnCancel = false,
+  children,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
+    if (startOnCancel) cancel.current?.focus();
+  }, [startOnCancel]);
   // Closing it through the browser gives the focus back to the button that opened it.
   const close = () => dialog.current?.close();
 
@@ -38,7 +49,7 @@ export function Dialog({ title, action, onAction, onClose, children }: Props) {
           <Button variant="secondary" type="submit">
             {action}
           </Button>
-          <Button variant="outline" onClick={close}>
+          <Button variant="outline" ref={cancel} onClick={close}>
             Cancel
           </Button>
         </div>

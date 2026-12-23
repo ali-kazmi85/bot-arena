@@ -81,6 +81,7 @@ export function DeleteDialog({ script, onDeleted, onClose }: DeleteProps) {
         )
       }
       action="Delete"
+      startOnCancel
       onClose={onClose}
       onAction={() => {
         const deleted =
