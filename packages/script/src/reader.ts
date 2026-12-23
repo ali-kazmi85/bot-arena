@@ -18,6 +18,8 @@ const CONTINUATIONS = new Set([
 /** Goes through a script's tokens and collects its errors, at most one for each mistake. */
 export class Reader {
   protected readonly tokens: Token[];
+  /** One error for each “//” comment. The rest of the script is read as if it were a “#” one. */
+  protected readonly commentErrors: Problem[];
   protected index = 0;
   protected readonly errors: Problem[] = [];
   /** Whether the current statement has had its one error. */
@@ -26,7 +28,10 @@ export class Reader {
   protected unbalanced = false;
 
   constructor(text: string) {
-    this.tokens = tokenize(text);
+    const { tokens, slashes } = tokenize(text);
+    this.tokens = tokens;
+    const message = 'Comments start with “#”, not “//”.';
+    this.commentErrors = slashes.map((range) => ({ ...range, message, suggestion: '#' }));
   }
 
   protected peek(): Token | undefined {
@@ -52,11 +57,7 @@ export class Reader {
 
   /** Skips what is left of a statement that has an error, and any extra brace inside it. */
   protected skipRest(): void {
-    for (;;) {
-      const wrong = this.takeWrongWord();
-      if (wrong?.text.startsWith('//')) this.skipLine(wrong);
-      else if (!wrong && !this.skipExtraBrace()) return;
-    }
+    while (this.takeWrongWord() || this.skipExtraBrace());
   }
 
   /** Skips a brace that has more of the same statement after it, as in “if { scan is wall {”. */
@@ -67,10 +68,6 @@ export class Reader {
     if (last.end.line !== next.start.line) return false;
     this.index += 1;
     return true;
-  }
-
-  protected skipLine({ start }: Token): void {
-    while (this.peek()?.start.line === start.line) this.index += 1;
   }
 
   // Problems

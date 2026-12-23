@@ -69,7 +69,8 @@ class Parser extends Reader {
     }
     this.checkClosed();
 
-    const errors = [...this.errors.slice(0, MAX_PROBLEMS), ...this.limitErrors()];
+    const mistakes = inOrder([...this.commentErrors, ...this.errors.slice(0, MAX_PROBLEMS)]);
+    const errors = [...mistakes.slice(0, MAX_PROBLEMS), ...this.limitErrors()];
     const valid = errors.length === 0;
     return {
       program: valid ? { astVersion: 1, body: this.body } : null,
@@ -139,13 +140,7 @@ class Parser extends Reader {
   }
 
   private unknownCommand(token: Token): void {
-    const { text, start } = token;
-    if (text.startsWith('//')) {
-      const end = { line: start.line, column: start.column + 2 };
-      this.fail({ start, end }, 'Comments start with “#”, not “//”.', '#');
-      this.skipLine(token);
-      return;
-    }
+    const { text } = token;
     const sensor = find(SENSOR_NAMES, text);
     if (sensor) {
       const example = `“if ${sensor} is ${SENSORS[sensor][0]}”`;
