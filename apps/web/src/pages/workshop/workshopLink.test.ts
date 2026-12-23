@@ -5,6 +5,7 @@ import {
   readEditRequest,
   readWorkshopLink,
   scriptLink,
+  stateAfterRun,
   workshopLink,
 } from './workshopLink.ts';
 
@@ -97,4 +98,16 @@ describe('what “Edit line N” asks for', () => {
   it.each(states)('is nothing in the history entry %j', (state) => {
     expect(readEditRequest(state)).toBeNull();
   });
+});
+
+it('after a run, the history entry keeps the script and the setup, but not the line to edit', () => {
+  const practice = { seed: '8f3a2c', opponent: 'sentry' } as const;
+  const edit = { node: 6, line: 3, column: 5, was: 'move', hasChanged: true };
+  expect(stateAfterRun({ script: 'x', edit, practice: null }, practice)).toEqual({
+    script: 'x',
+    practice,
+  });
+  for (const state of [null, undefined, { edit }, 'x']) {
+    expect(stateAfterRun(state, practice)).toEqual({ practice });
+  }
 });

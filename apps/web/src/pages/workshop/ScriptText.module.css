@@ -17,7 +17,8 @@
 }
 
 .text {
-  max-height: 420px;
+  /* In a low window it leaves room for the practice match below it, down to “Run match”. */
+  max-height: clamp(120px, 100vh - 565px, 420px);
   margin: 0 0 32px;
   padding: 12px 0;
   overflow: auto;

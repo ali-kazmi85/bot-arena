@@ -2,22 +2,19 @@ import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
 import { HomePage } from './pages/home/HomePage.tsx';
+import { loadReplays, loadWorkshop } from './screens.ts';
 import { ButtonLink } from './ui/ButtonLink.tsx';
 import { LoadBoundary } from './ui/LoadBoundary.tsx';
 import { MessagePage } from './ui/MessagePage.tsx';
 
-/** Scripts and their editors are most of the app, and the home page needs none of it. */
-const WorkshopPage = lazy(async () => {
-  const { WorkshopPage: Page } = await import('./pages/workshop/WorkshopPage.tsx');
-  return { default: Page };
-});
+/** Scripts, their editors and replays are most of the app, and the home page needs none of it. */
+const WorkshopPage = lazy(async () => ({ default: (await loadWorkshop()).WorkshopPage }));
+const ReplaysPage = lazy(async () => ({ default: (await loadReplays()).ReplaysPage }));
+const PracticeReplayPage = lazy(async () => ({
+  default: (await loadReplays()).PracticeReplayPage,
+}));
 
-const chooseBot = (
-  <ButtonLink variant="main" to="/">
-    Choose a bot
-  </ButtonLink>
-);
-
+/** Each `LoadBoundary` has a key, so that one that failed isn't taken over by the next screen. */
 export function App() {
   return (
     // Without transitions, a bot choice shows at once instead of flicking back to the old one first.
@@ -28,25 +25,35 @@ export function App() {
           <Route
             path="workshop"
             element={
-              <LoadBoundary name="The workshop">
+              <LoadBoundary key="The workshop" name="The workshop">
                 <WorkshopPage />
               </LoadBoundary>
             }
           />
-          {/* #35 builds these two screens. */}
           <Route
             path="replays"
             element={
-              <MessagePage title="Replays" message="There are no replays to watch yet.">
-                {chooseBot}
-              </MessagePage>
+              <LoadBoundary key="The list of replays" name="The list of replays">
+                <ReplaysPage />
+              </LoadBoundary>
             }
           />
+          <Route
+            path="replays/practice/:id"
+            element={
+              <LoadBoundary key="The replay" name="The replay">
+                <PracticeReplayPage />
+              </LoadBoundary>
+            }
+          />
+          {/* #35 builds this screen. */}
           <Route
             path="leaderboard"
             element={
               <MessagePage title="Leaderboard" message="Ranked play hasn’t started yet.">
-                {chooseBot}
+                <ButtonLink variant="main" to="/">
+                  Choose a bot
+                </ButtonLink>
               </MessagePage>
             }
           />

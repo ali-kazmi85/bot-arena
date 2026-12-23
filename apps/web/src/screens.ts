@@ -1,0 +1,12 @@
+// The parts of the app that are downloaded on their own.
+export const loadWorkshop = () => import('./pages/workshop/WorkshopPage.tsx');
+export const loadReplays = () => import('./pages/replays/index.ts');
+
+/**
+ * Downloads what the player is likely to open next, and every font, so that practice matches go on
+ * working without a connection. If it fails, opening that part tries again and explains itself.
+ */
+export function fetchAhead(...parts: (() => Promise<unknown>)[]): void {
+  const fonts = [...document.fonts].map((font) => () => font.load());
+  for (const load of [...parts, ...fonts]) load().catch(() => undefined);
+}

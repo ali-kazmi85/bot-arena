@@ -1,5 +1,6 @@
-// A page with a replay in the game's own frame, for the tests, until #33 gives it an address. The
-// workshop is there too, so that “Edit line N” leads somewhere. The game itself never includes it.
+// A page with a replay in the game's own frame, so that tests can show any match, also one that a
+// player can't have. The workshop is there too, so that “Edit line N” leads somewhere. The game
+// itself never includes it.
 import { StrictMode, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';

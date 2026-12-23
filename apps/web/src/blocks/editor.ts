@@ -127,7 +127,7 @@ export class BlocksEditor {
   }
 
   /** Blockly tells of a change a moment later, which can be too late. */
-  private readonly passOn = (): void => {
+  readonly passOn = (): void => {
     Blockly.hideChaff();
     this.update();
   };

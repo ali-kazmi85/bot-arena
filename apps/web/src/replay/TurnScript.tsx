@@ -1,5 +1,6 @@
 import { botIdSchema, type MatchEvent, type TraceStep } from '@bot-arena/contracts';
 import { useId, useMemo, useState } from 'react';
+import { setupOf } from '../practice/setup.ts';
 import { Button } from '../ui/Button.tsx';
 import type { Cast } from './cast.ts';
 import { EditLink } from './EditLink.tsx';
@@ -62,7 +63,14 @@ export function TurnScript({ replay: { log, scripts, traces }, turn, cast }: Pro
       <p className={styles.legend}>
         Yellow is the action taken. Blue shows what each sensor returned.
       </p>
-      {script.own && <EditLink own={script.own} lines={script.lines} last={ran.last} />}
+      {script.own && (
+        <EditLink
+          own={script.own}
+          lines={script.lines}
+          last={ran.last}
+          practice={setupOf(log, cast)}
+        />
+      )}
     </section>
   );
 }

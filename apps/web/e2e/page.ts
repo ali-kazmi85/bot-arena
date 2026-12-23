@@ -12,6 +12,7 @@ export const screens = [
   '/workshop?bot=hunter',
   '/workshop?bot=nobody&editor=text',
   '/replays',
+  '/replays/practice/nothing-here',
   '/leaderboard',
   '/no-such-page',
 ];

@@ -1,0 +1,17 @@
+/* As tall as the window, so that the arena takes the room that is left. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--header-height));
+}
+
+.page > section {
+  flex: 1;
+}
+
+/* There, everything is in one column that scrolls. */
+@media (width < 1000px) {
+  .page {
+    height: auto;
+  }
+}

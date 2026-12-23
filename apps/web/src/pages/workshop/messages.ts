@@ -1,3 +1,4 @@
+import { MAX_PROBLEMS, parseScript } from '@bot-arena/script';
 import type { Content } from '../../scripts/content.ts';
 import type { SaveProblem, UnreadableScript } from '../../scripts/store.ts';
 import type { EditRequest } from './workshopLink.ts';
@@ -30,6 +31,24 @@ export const tooBigToCopy = (bytes: number, limit: number) =>
 
 export const tooManyBytes = (bytes: number) =>
   `The file has the whole script, but at ${bytes.toLocaleString('en-US')} bytes it’s over the 10 KB limit, so it can’t be used as a text script.`;
+
+/** Why a script can't run, or `null` if it can. `blockProblems` is how many problems the blocks have. */
+export function whyNotRun(content: Content, blockProblems: number): string | null {
+  if (content.type === 'text') {
+    const { errors, nodes } = parseScript(content.text);
+    if (errors.length === 1) return 'Fix the error to run this bot.';
+    // The parser stops listing them at a limit, so then the number would be wrong.
+    const count = errors.length < MAX_PROBLEMS ? ` ${errors.length}` : '';
+    if (errors.length > 0) return `Fix the${count} errors to run this bot.`;
+    return nodes === 0 ? 'Type at least one command to run this bot.' : null;
+  }
+  if (content.draft) {
+    if (blockProblems === 1) return 'Fix the problem with the blocks to run this bot.';
+    const count = blockProblems > 0 ? ` ${blockProblems}` : '';
+    return `Fix the${count} problems with the blocks to run this bot.`;
+  }
+  return content.program.body.length === 0 ? 'Add at least one block to run this bot.' : null;
+}
 
 export const changedSince = ({ line, was }: Pick<EditRequest, 'line' | 'was'>) =>
   `This script has changed since the match. In the match, line ${line} was “${was}”.`;

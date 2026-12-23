@@ -1,16 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import type { BlocksEditor, BlocksView } from '../../blocks/index.ts';
+import { newMatch } from '../../practice/match.ts';
+import { readPracticeState, type PracticeSetup } from '../../practice/setup.ts';
+import { practiceStore } from '../../practice/store.ts';
 import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
+import { fetchAhead, loadReplays } from '../../screens.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
+import { practiceReplayLink } from '../replays/replayLink.ts';
 import { CopyNotice } from './CopyNotice.tsx';
 import { LanguageReference } from './LanguageReference.tsx';
 import { LazyBlockEditor } from './LazyBlockEditor.tsx';
 import { LazyTextEditor } from './LazyTextEditor.tsx';
-import { changedSince, lostDraft, typeName } from './messages.ts';
+import { changedSince, lostDraft, typeName, whyNotRun } from './messages.ts';
+import { PracticePanel } from './PracticePanel.tsx';
 import { SaveNotice } from './SaveNotice.tsx';
 import { ScriptName } from './ScriptName.tsx';
 import { ScriptPanel } from './ScriptPanel.tsx';
@@ -18,7 +25,7 @@ import { ScriptText } from './ScriptText.tsx';
 import { useCopyToText } from './useCopyToText.ts';
 import { useExport } from './useExport.ts';
 import { WorkshopFrame } from './WorkshopFrame.tsx';
-import { readEditRequest, scriptLink } from './workshopLink.ts';
+import { readEditRequest, scriptLink, stateAfterRun } from './workshopLink.ts';
 
 interface Props {
   id: string;
@@ -31,20 +38,43 @@ export function OpenScript({ id, script, saved }: Props) {
   const { name, content, version } = script;
   usePageTitle(name);
   const navigate = useNavigate();
-  const edit = readEditRequest(useLocation().state);
+  const location = useLocation();
+  const edit = readEditRequest(location.state);
   /** An editor that takes in another tab's change leaves the player where they are. */
   const [firstVersion] = useState(version);
   const start = version === firstVersion ? (edit ?? undefined) : undefined;
   const { warning, exportScript } = useExport();
   const copying = useCopyToText(script);
   /** What the blocks say now, which can be more than their last finished version. */
-  const [text, setText] = useState<string | null>(null);
+  const [view, setView] = useState<BlocksView | null>(null);
+  const blockEditor = useRef<Pick<BlocksEditor, 'passOn'>>(null);
+  const blockProblems = view?.problems.length ?? 0;
+  const problem = useMemo(() => whyNotRun(content, blockProblems), [content, blockProblems]);
   const isSaved = saved?.problem === null;
   const { scripts } = useScripts();
   const copy = saved?.copyId ? scripts.find((other) => other.id === saved.copyId) : undefined;
 
   const save = (changed: Content) => {
     scriptStore.save(id, version, changed);
+  };
+
+  useEffect(() => {
+    fetchAhead(loadReplays);
+  }, []);
+
+  const run = (setup: PracticeSetup) => {
+    blockEditor.current?.passOn();
+    const { scripts: all, removed } = scriptStore.getSnapshot();
+    const now = all.find((other) => other.id === id) ?? removed.get(id);
+    // If another tab's version has just come in, the player has to see it first.
+    const match = now?.version === version ? newMatch(id, now, setup) : null;
+    if (!match) return;
+    const replay = practiceReplayLink(practiceStore.add(match));
+    void navigate(
+      { search: location.search },
+      { replace: true, state: stateAfterRun(location.state, setup) },
+    );
+    void navigate(replay);
   };
 
   return (
@@ -76,7 +106,9 @@ export function OpenScript({ id, script, saved }: Props) {
                 variant="secondary"
                 onClick={() => {
                   const restored = scriptStore.restore(id);
-                  if (restored !== null) void navigate(scriptLink(restored), { replace: true });
+                  if (restored === null) return;
+                  const practice = readPracticeState(location.state);
+                  void navigate(scriptLink(restored), { replace: true, state: { practice } });
                 }}
               >
                 Save it again
@@ -109,7 +141,8 @@ export function OpenScript({ id, script, saved }: Props) {
             initial={content}
             start={start}
             onChange={save}
-            onText={setText}
+            onView={setView}
+            ref={blockEditor}
           />
         ) : (
           <LazyTextEditor
@@ -124,11 +157,14 @@ export function OpenScript({ id, script, saved }: Props) {
       }
       panel={
         <>
-          {content.type === 'blocks' ? (
-            <ScriptText text={text ?? textOf(content)} />
-          ) : (
-            <LanguageReference />
-          )}
+          {content.type === 'blocks' && <ScriptText text={view?.text ?? textOf(content)} />}
+          <PracticePanel
+            scriptId={id}
+            initial={readPracticeState(location.state)}
+            problem={problem}
+            onRun={run}
+          />
+          {content.type === 'text' && <LanguageReference />}
           <ScriptPanel openId={id} />
         </>
       }
