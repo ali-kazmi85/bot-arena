@@ -2,6 +2,7 @@ import { benchmark } from './benchmark.ts';
 import { check } from './check.ts';
 import { CliError, oneLine, show } from './errors.ts';
 import { play } from './play.ts';
+import { tournament } from './tournament.ts';
 
 const usage = `Usage: pnpm match <command>
 
@@ -15,6 +16,9 @@ check                Play matches twice, in separate processes, and compare the 
   --seed <seed>      Repeat an earlier check. The default is random
 benchmark            Time 200-turn matches. Fails if the 95th percentile is 50 ms or more
   --runs <n>         Runs of each kind, from 20 to 20000. The default is 2000
+tournament           Play ten bots against each other and print the tables in docs/balance.md
+  --seeds <n>        Starting positions for each pairing, from 1 to 10000. The default is 2000
+  --seed <seed>      Use another list of starting positions. The default is 000000
 
 A seed is six lowercase hexadecimal digits, like 8f3a2c.`;
 
@@ -34,10 +38,15 @@ export async function run([command, ...args]: string[]): Promise<void> {
     case 'benchmark':
       benchmark(args);
       return;
+    case 'tournament':
+      tournament(args);
+      return;
     default: {
       const problem =
         command === undefined ? 'A command is missing' : `“${show(command)}” isn’t a command`;
-      throw new CliError(`${problem}. Use play, check or benchmark, or --help for more.`);
+      throw new CliError(
+        `${problem}. Use play, check, benchmark or tournament, or --help for more.`,
+      );
     }
   }
 }
