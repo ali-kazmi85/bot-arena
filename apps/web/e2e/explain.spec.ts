@@ -168,6 +168,47 @@ test('an idle turn says why, and colors no line yellow', async ({ page }) => {
   await expect(code(page).locator('mark')).toHaveText('move');
 });
 
+test('on the last turn, the account, the health and the yellow line agree', async ({ page }) => {
+  await show(page, hunter);
+  await goTo(page, 27);
+  await expect(account(page).locator('p')).toHaveText([
+    'Sentry shot you for 1 damage.',
+    'You shot Sentry for 1 damage.',
+    'You were destroyed, so Sentry won.',
+  ]);
+  await expect(part(page, 'health-A')).toContainText('0/3');
+  await expect(part(page, 'health-B')).toContainText('2/3');
+  await expect(line(page, 3)).toHaveCSS('background-color', YELLOW);
+
+  // Here the bot was destroyed before the move or turn that its script chose.
+  await show(page, match(blocks(builtInPrograms.hunter), '000006'));
+  await goTo(page, 7);
+  await expect(account(page).locator('p')).toHaveText([
+    'Sentry shot you for 1 damage.',
+    'You were destroyed, so Sentry won.',
+  ]);
+  await expect(part(page, 'stopped')).toHaveCount(1);
+  await expect(code(page).locator('mark')).toHaveCount(0);
+});
+
+test('a bot wrongly marked as built-in shows nothing of what it did', async ({ page }) => {
+  const rival = program(text('loop { if radar is ahead { shoot } else { turn right } }'));
+  const scripts = { A: builtInPrograms.hunter, B: rival };
+  const played = playMatch({ map: arena1, seed: '000004', scripts });
+  const sensors = page.locator('[data-part=scan], [data-part=radar]');
+  await show(page, { ...played, cast: { names: hunter.cast.names, builtIn: { B: 'sentry' } } });
+  for (const turn of [0, 1, 2, 3, played.log.turns.length]) {
+    await goTo(page, turn);
+    await expect(sensors).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText(/sensor|script|radar/i);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  }
+  // The player's own are drawn, so the ones above would have been found.
+  await show(page, hunter);
+  await goTo(page, 5);
+  await expect(sensors).not.toHaveCount(0);
+});
+
 test('nothing shows another player’s script, even if it was passed in', async ({ page }) => {
   const errors = watchLeaks(page, []);
   const secret = text('loop 99 { }\nmove\nturn left');
@@ -210,6 +251,17 @@ test.describe('with two scripts to see', () => {
     await goTo(page, 26);
     const other = button(page, 'Show Sentry’s');
     const yours = button(page, 'Show yours');
+    // Reached by keyboard, Space presses it and the focus stays. This comes first, because Chromium
+    // can drop a key press in the first milliseconds after a tap.
+    await other.focus();
+    await page.keyboard.press('Space');
+    await expect(yours).toBeFocused();
+    await expect(button(page, 'Play')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expectTurn(page, 27, 27);
+    await page.keyboard.press('Space');
+    await expect(other).toBeFocused();
+    await goTo(page, 26);
     for (const press of ['click', 'tap'] as const) {
       await other[press]();
       await expect(page.getByRole('heading', { name: 'Sentry’s script this turn' })).toBeVisible();
@@ -225,13 +277,6 @@ test.describe('with two scripts to see', () => {
       await yours[press]();
       await expect(code(page).locator('mark')).toHaveText('move');
     }
-    // Reached by keyboard, Space presses it and the focus stays.
-    await other.focus();
-    await page.keyboard.press('Space');
-    await expect(yours).toBeFocused();
-    await expect(button(page, 'Play')).toBeVisible();
-    await page.keyboard.press('ArrowRight');
-    await expectTurn(page, 27, 27);
   });
 
   test('two built-in bots are called by name', async ({ page }) => {
@@ -384,7 +429,7 @@ test('while it plays, the panel follows, and a screen reader hears only where it
   await page.keyboard.press('Space');
   await page.clock.runFor(10_000);
   await expectTurn(page, 27, 27);
-  expect(await spoken()).toEqual([expect.stringMatching(/^Turn 27 of 27\. .* Sentry won\.$/)]);
+  expect(await spoken()).toEqual([expect.stringMatching(/^Turn 27 of 27\. .* so Sentry won\.$/)]);
 });
 
 test('the health changes when the hit is drawn, not before', async ({ page }) => {

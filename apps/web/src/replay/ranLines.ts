@@ -15,8 +15,13 @@ export interface RanLines {
   returned: ReadonlyMap<number, string>;
 }
 
-export function ranLines(script: ShownScript, steps: readonly TraceStep[]): RanLines {
-  const { places, kinds } = script;
+/** `isTaken` is whether the log has the action, which a bot destroyed first never took. */
+export function ranLines(
+  script: ShownScript,
+  steps: readonly TraceStep[],
+  isTaken: boolean,
+): RanLines {
+  const { places, nodes } = script;
   const answers = new Map<number, Map<string, TraceStep & { sensor: string; result: string }>>();
   for (const step of steps) {
     const line = places.get(step.node)?.start.line;
@@ -37,7 +42,9 @@ export function ranLines(script: ShownScript, steps: readonly TraceStep[]): RanL
   const onSameLine = [...places.values()].filter(({ start }) => start.line === place?.start.line);
   return {
     last:
-      node !== undefined && place ? { node, place, isAction: kinds.get(node) === 'action' } : null,
+      node !== undefined && place
+        ? { node, place, isAction: isTaken && nodes.get(node)?.kind === 'action' }
+        : null,
     isAlone: onSameLine.length === 1,
     returned: new Map(returned),
   };

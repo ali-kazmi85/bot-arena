@@ -54,7 +54,8 @@ function obstacle(reason: MoveFailure, other: ReturnType<typeof wordsFor>): Sent
 
 /**
  * What an event means, in words for the player. It only says what the log does. A shot that hit is
- * told by its `hit`, so it gives `null`.
+ * told by its `hit`, so it gives `null`. That a bot was destroyed is told at the end, because it may
+ * have shot at the same moment.
  */
 export function sentenceFor(
   event: MatchEvent,
@@ -62,7 +63,7 @@ export function sentenceFor(
   cast: Cast,
 ): Sentence | null {
   if (event.type === 'match-end') return endSentence(event, cast);
-  const { subject, owner, pronoun, was, has } = wordsFor(cast, event.bot);
+  const { subject, owner, pronoun, has } = wordsFor(cast, event.bot);
   const other = wordsFor(cast, otherBot(event.bot));
   switch (event.type) {
     case 'shot': {
@@ -72,9 +73,7 @@ export function sentenceFor(
     case 'hit': {
       const damage = botIn(before, event.bot).health - event.health;
       const { object } = wordsFor(cast, event.bot);
-      const hit: Sentence = [other.subject, ' shot ', object, ` for ${damage} damage.`];
-      if (event.health > 0) return hit;
-      return [...hit, ' ', subject, ` ${was} destroyed before ${pronoun} could do anything else.`];
+      return [other.subject, ' shot ', object, ` for ${damage} damage.`];
     }
     case 'turn':
       return [subject, ` turned to face ${event.facing}.`];
@@ -93,14 +92,16 @@ function endSentence(
   { winner, reason }: Pick<EventLog['result'], 'winner' | 'reason'>,
   cast: Cast,
 ): Sentence {
-  const won = winner && wordsFor(cast, winner).subject;
   switch (reason) {
-    case 'destroyed':
-      return won ? [won, ' won.'] : ['Both bots were destroyed, so it’s a draw.'];
+    case 'destroyed': {
+      if (winner === null) return ['Both bots were destroyed, so it’s a draw.'];
+      const { subject, was } = wordsFor(cast, otherBot(winner));
+      return [subject, ` ${was} destroyed, so `, wordsFor(cast, winner).object, ' won.'];
+    }
     case 'turn-limit':
-      return won
-        ? [won, ' won with more health at the turn limit.']
-        : ['The turn limit was reached with equal health, so it’s a draw.'];
+      return winner === null
+        ? ['The turn limit was reached with equal health, so it’s a draw.']
+        : [wordsFor(cast, winner).subject, ' won with more health at the turn limit.'];
   }
 }
 

@@ -187,7 +187,7 @@ describe('the end', () => {
       'destroyed',
       yours,
       'You lost to Sentry on turn 1',
-      'Sentry shot you for 1 damage. You were destroyed before you could do anything else. Sentry won.',
+      'Sentry shot you for 1 damage. You were destroyed, so Sentry won.',
     ],
     [
       [both[1] as MatchEvent],
@@ -195,7 +195,7 @@ describe('the end', () => {
       'destroyed',
       yours,
       'You beat Sentry on turn 1',
-      'You shot Sentry for 1 damage. Sentry was destroyed before it could do anything else. You won.',
+      'You shot Sentry for 1 damage. Sentry was destroyed, so you won.',
     ],
     [
       both,
@@ -203,7 +203,7 @@ describe('the end', () => {
       'destroyed',
       yours,
       'You drew with Sentry on turn 1',
-      'Sentry shot you for 1 damage. You were destroyed before you could do anything else. You shot Sentry for 1 damage. Sentry was destroyed before it could do anything else. Both bots were destroyed, so it’s a draw.',
+      'Sentry shot you for 1 damage. You shot Sentry for 1 damage. Both bots were destroyed, so it’s a draw.',
     ],
     [
       [],
@@ -234,4 +234,18 @@ describe('the end', () => {
     expect(plainText(resultHeading(log, cast))).toBe(heading);
     expect(accountOf(log, 1, cast).map(plainText).join(' ')).toBe(account);
   });
+});
+
+it('tells both shots before it says that only one bot was destroyed', () => {
+  const place = { A: at(5, 5, 'north', 1), B: at(5, 4, 'south', 3) };
+  const events: MatchEvent[] = [
+    { type: 'hit', bot: 'A', health: 0 },
+    { type: 'hit', bot: 'B', health: 2 },
+  ];
+  const log = testLog(place, [{ events }], { winner: 'B', reason: 'destroyed' });
+  expect(accountOf(log, 1, yours).map(plainText)).toEqual([
+    'Sentry shot you for 1 damage.',
+    'You shot Sentry for 1 damage.',
+    'You were destroyed, so Sentry won.',
+  ]);
 });

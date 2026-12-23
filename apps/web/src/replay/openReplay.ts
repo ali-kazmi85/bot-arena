@@ -9,7 +9,8 @@ import {
 } from '@bot-arena/contracts';
 import { mayReveal, type Cast } from './cast.ts';
 import { cellsAhead } from './grid.ts';
-import { builtInScript, canRun, ownScript, type ShownScript } from './matchScript.ts';
+import { builtInScript, ownScript, type ShownScript } from './matchScript.ts';
+import { scriptFits } from './scriptFits.ts';
 
 /** A checked match. */
 export interface Replay {
@@ -76,21 +77,24 @@ export function openReplay(log: unknown, { cast, traces = {}, script }: Extras):
     return { replay: null, problem: isUnsupported(log) ? UNSUPPORTED : DAMAGED };
   const replay: Replay = { log: checked.data, traces: {}, scripts: {} };
   let problem: string | null = null;
+  // The player only hears about their own bot. Another player's things are left out without a word,
+  // even if they were passed in by mistake.
   for (const bot of botIdSchema.options) {
-    // Another player's are left out without a word, even if they were passed in by mistake.
     if (traces[bot] === undefined || !mayReveal(cast, bot)) continue;
+    const isOwn = bot === cast.you;
     const { data: trace } = traceSchema.safeParse(traces[bot]);
     if (!trace || !fits(trace, checked.data, bot)) {
-      problem = WRONG_TRACE;
+      if (isOwn) problem = WRONG_TRACE;
       continue;
     }
-    replay.traces[bot] = trace;
-    const builtIn = bot === cast.you ? undefined : cast.builtIn?.[bot];
-    if (builtIn === undefined && script === undefined) continue;
+    const builtIn = isOwn ? undefined : cast.builtIn?.[bot];
     const shown = builtIn === undefined ? ownScript(script) : builtInScript(builtIn);
-    if (shown && trace.turns.every(({ steps }) => steps.every((step) => canRun(shown, step)))) {
-      replay.scripts[bot] = shown;
-    } else problem ??= WRONG_SCRIPT;
+    const isRight = shown !== null && scriptFits(shown, trace, checked.data);
+    // Then it isn't that built-in bot, so what it did may be private.
+    if (!isOwn && !isRight) continue;
+    replay.traces[bot] = trace;
+    if (isRight) replay.scripts[bot] = shown;
+    else if (script !== undefined) problem = WRONG_SCRIPT;
   }
   return { replay, problem };
 }

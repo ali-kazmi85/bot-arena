@@ -1,8 +1,9 @@
 // Which scripts and traces a replay may show, and what it takes for one.
-import { MAX_NODES, measureProgram, type BotId } from '@bot-arena/contracts';
+import { arena1, MAX_NODES, measureProgram, type BotId, type Program } from '@bot-arena/contracts';
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
-import { builtInBots, builtInPrograms, formatProgram } from '@bot-arena/script';
+import { builtInBots, builtInPrograms, formatProgram, parseScript } from '@bot-arena/script';
 import { describe, expect, it } from 'vitest';
+import { playMatch } from '../../../../packages/engine/src/index.ts';
 import type { Cast } from './cast.ts';
 import { openReplay } from './openReplay.ts';
 
@@ -73,7 +74,7 @@ it('the same script reads the same from blocks and from its own text', () => {
     (script) => openReplay(log, { cast, traces, script }).replay?.scripts.A,
   );
   expect(a?.lines).toEqual(b?.lines);
-  expect(a?.kinds).toEqual(b?.kinds);
+  expect(a?.nodes).toEqual(b?.nodes);
   // A condition's place in the player's text is further along the line of its `if`.
   const linesOf = (script = a) =>
     [...(script?.places ?? [])].map(([id, { start }]) => [id, start.line]);
@@ -125,5 +126,127 @@ describe('a script that can’t have run in this match', () => {
       scripts: [],
       problem: null,
     });
+  });
+});
+
+describe('a bot that is wrongly marked as built-in', () => {
+  const parse = (typed: string): Program => {
+    const { program } = parseScript(typed);
+    if (!program) throw new Error('The script has errors.');
+    return program;
+  };
+  const { hunter, sentry } = builtInPrograms;
+  const play = (rival: Program, seed = '000004') =>
+    playMatch({ map: arena1, seed, scripts: { A: hunter, B: rival } });
+  const own = { id: 'x', content: { type: 'blocks', program: hunter } };
+  const seen = (match: ReturnType<typeof play>, cast: Partial<Cast>) => {
+    const { replay, problem } = openReplay(match.log, {
+      cast: { names, ...cast },
+      traces: match.traces,
+      script: own,
+    });
+    const { traces: kept = {}, scripts: read = {} } = replay ?? {};
+    return [Object.keys(kept).join(''), Object.keys(read).join(''), problem];
+  };
+
+  /** Close to Sentry, each in another way. */
+  const rivals: [string, string][] = [
+    ['only moves', 'loop { move }'],
+    ['uses radar', 'loop { if radar is ahead { shoot } else { turn right } }'],
+    ['asks for something else', 'loop { if scan is wall { shoot } else { turn right } }'],
+    ['answers the other way', 'loop { if scan is enemy { turn right } else { shoot } }'],
+    ['turns the other way', 'loop { if scan is enemy { shoot } else { turn left } }'],
+    ['moves instead', 'loop { if scan is enemy { shoot } else { move } }'],
+    ['has nothing to do at the end', 'loop 9 { if scan is empty { shoot } else { turn right } }'],
+    ['is another built-in bot', formatProgram(hunter).text],
+  ];
+  it.each(rivals)('shows nothing of it, and says nothing, if it %s', (_, typed) => {
+    const match = play(parse(typed));
+    expect(seen(match, { you: 'A', builtIn: { B: 'sentry' } })).toEqual(['A', 'A', null]);
+    // Without a bot of the viewer's own, and with only one of the marks wrong.
+    expect(seen(match, { builtIn: { A: 'hunter', B: 'sentry' } })).toEqual(['A', 'A', null]);
+    expect(seen(match, { builtIn: { A: 'charger', B: 'sentry' } })).toEqual(['', '', null]);
+  });
+
+  it.each(['nobody', 'Sentry', '', 'constructor', '__proto__', null, 0, {}])(
+    'takes %j for no built-in bot at all',
+    (id) => {
+      const builtIn = { B: id } as unknown as Cast['builtIn'];
+      expect(seen(play(sentry), { you: 'A', builtIn })).toEqual(['A', 'A', null]);
+    },
+  );
+
+  it.each<[string, unknown]>([
+    ['broken', 'broken'],
+    ['missing', undefined],
+    ['for the other bot', play(sentry).traces.A],
+  ])('says nothing about its trace if that is %s', (_, trace) => {
+    const { log: played, traces: kept } = play(sentry);
+    const opened = openReplay(played, {
+      cast: { names, you: 'A', builtIn: { B: 'sentry' } },
+      traces: { A: kept.A, B: trace },
+      script: own,
+    });
+    expect(opened.problem).toBeNull();
+    expect(Object.keys(opened.replay?.traces ?? {})).toEqual(['A']);
+  });
+
+  it('shows nothing of it if only the kind of sensor is another', () => {
+    const idler = parse('move');
+    const match = playMatch({ map: arena1, seed: '000004', scripts: { A: idler, B: sentry } });
+    const { B } = match.traces;
+    // Sentry never saw the other bot here, so any other answer leads to the same steps.
+    expect(match.log.turns.some(({ events }) => events.some(({ type }) => type === 'shot'))).toBe(
+      false,
+    );
+    const turns = B.turns.map(({ turn, steps }) => ({
+      turn,
+      steps: steps.map((step) =>
+        'sensor' in step ? { node: step.node, sensor: 'radar', result: 'ahead' } : step,
+      ),
+    }));
+    const open = (trace: unknown) =>
+      openReplay(match.log, { cast: { names, builtIn: { B: 'sentry' } }, traces: { B: trace } });
+    expect(Object.keys(open(B).replay?.traces ?? {})).toEqual(['B']);
+    expect(open({ ...B, turns })).toMatchObject({
+      replay: { traces: {}, scripts: {} },
+      problem: null,
+    });
+    expect(Object.keys(open({ ...B, turns }).replay?.traces ?? {})).toEqual([]);
+  });
+
+  it('is told when it’s the player’s own script that doesn’t fit, as before', () => {
+    const match = playMatch({ map: arena1, seed: '000004', scripts: { A: sentry, B: sentry } });
+    const all = { you: 'A', builtIn: { A: 'sentry', B: 'sentry' } } as const;
+    const message = 'The script doesn’t fit this match, so it isn’t shown.';
+    expect(seen(match, all)).toEqual(['AB', 'B', message]);
+  });
+
+  it('never happens to a real one, or to the player’s own', () => {
+    const ids = ['charger', 'sentry', 'hunter'] as const;
+    for (let seed = 0; seed < 30; seed += 1) {
+      for (const A of ids) {
+        for (const B of ids) {
+          const played = playMatch({
+            map: arena1,
+            seed: (seed * 7919).toString(16).padStart(6, '0'),
+            scripts: { A: builtInPrograms[A], B: builtInPrograms[B] },
+          });
+          expect(seen(played, { builtIn: { A, B } })).toEqual(['AB', 'AB', null]);
+        }
+      }
+    }
+    for (const match of Object.values(matchFixtures)) {
+      for (const you of ['A', 'B'] satisfies BotId[]) {
+        const script = { id: 'x', content: { type: 'blocks', program: match.scripts[you] } };
+        const opened = openReplay(match.log, {
+          cast: { names, you },
+          traces: match.traces,
+          script,
+        });
+        expect(opened.problem).toBeNull();
+        expect(Object.keys(opened.replay?.scripts ?? {})).toEqual([you]);
+      }
+    }
   });
 });

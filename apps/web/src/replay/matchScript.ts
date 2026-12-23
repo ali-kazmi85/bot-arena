@@ -1,4 +1,4 @@
-import { programSchema, type Program, type TraceStep } from '@bot-arena/contracts';
+import { programSchema, type Program } from '@bot-arena/contracts';
 import { builtInPrograms, formatProgram, parseScript, type Range } from '@bot-arena/script';
 import type { BuiltInBotId } from '@bot-arena/script/bots';
 import { z } from 'zod';
@@ -15,7 +15,11 @@ const matchScriptSchema = z.strictObject({
 });
 export type MatchScript = z.infer<typeof matchScriptSchema>;
 
-type NodeKind = 'action' | 'logic' | 'scan' | 'radar';
+export type ScriptNode =
+  | { kind: 'logic' }
+  | { kind: 'action'; does: 'move' | 'shoot' | 'turn left' | 'turn right' }
+  /** With the nodes that come next if it's true and if not, or `null` where that isn't one here. */
+  | { kind: 'scan' | 'radar'; value: string; yes: number | null; no: number | null };
 
 /** A script that ran, ready to be shown with what it did. */
 export interface ShownScript {
@@ -24,28 +28,35 @@ export interface ShownScript {
   lines: string[];
   /** Where each node is, by ID. */
   places: ReadonlyMap<number, Range>;
-  kinds: ReadonlyMap<number, NodeKind>;
+  nodes: ReadonlyMap<number, ScriptNode>;
 }
 
 const LINE_BREAK = /\r\n?|\n/;
 
-function kindsOf({ body }: Program): Map<number, NodeKind> {
-  const kinds = new Map<number, NodeKind>();
+function nodesOf({ body }: Program): Map<number, ScriptNode> {
+  const nodes = new Map<number, ScriptNode>();
   const visit = (statements: Program['body']) => {
     for (const statement of statements) {
       const { id, type } = statement;
-      kinds.set(id, type === 'if' || type === 'loop' ? 'logic' : 'action');
+      if (type === 'loop' || type === 'if') nodes.set(id, { kind: 'logic' });
+      else {
+        const does = type === 'turn' ? (`turn ${statement.direction}` as const) : type;
+        nodes.set(id, { kind: 'action', does });
+      }
       if (type === 'loop') visit(statement.body);
       if (type !== 'if') continue;
-      for (const { condition, body: branch } of statement.branches) {
-        kinds.set(condition.id, condition.sensor);
+      const rest = statement.else ?? [];
+      for (const [index, { condition, body: branch }] of statement.branches.entries()) {
+        const { sensor: kind, value } = condition;
+        const no = statement.branches[index + 1]?.condition.id ?? rest[0]?.id ?? null;
+        nodes.set(condition.id, { kind, value, yes: branch[0]?.id ?? null, no });
         visit(branch);
       }
-      visit(statement.else ?? []);
+      visit(rest);
     }
   };
   visit(body);
-  return kinds;
+  return nodes;
 }
 
 /** A program as the game writes it out, where a node is all of its line but the indentation. */
@@ -58,7 +69,7 @@ function shownProgram(program: Program, own: MatchScript | null): ShownScript {
     const start = { line, column: written.search(/\S/) + 1 };
     places.set(node, { start, end: { line, column: written.length + 1 } });
   }
-  return { own, lines, places, kinds: kindsOf(program) };
+  return { own, lines, places, nodes: nodesOf(program) };
 }
 
 /** Always the bot that the game has, so nobody else's script can be shown as a built-in one. */
@@ -72,12 +83,5 @@ export function ownScript(value: unknown): ShownScript | null {
   const { text } = own.content;
   const { program, positions } = parseScript(text);
   if (!program) return null;
-  return { own, lines: text.split(LINE_BREAK), places: positions, kinds: kindsOf(program) };
-}
-
-/** Whether a step of a trace is something that this script can do. */
-export function canRun({ kinds }: ShownScript, step: TraceStep): boolean {
-  const kind = kinds.get(step.node);
-  if ('sensor' in step) return kind === step.sensor;
-  return kind === 'action' || kind === 'logic';
+  return { own, lines: text.split(LINE_BREAK), places: positions, nodes: nodesOf(program) };
 }

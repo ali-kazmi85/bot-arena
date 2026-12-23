@@ -1,4 +1,4 @@
-import { botIdSchema, type TraceStep } from '@bot-arena/contracts';
+import { botIdSchema, type MatchEvent, type TraceStep } from '@bot-arena/contracts';
 import { useId, useMemo, useState } from 'react';
 import { Button } from '../ui/Button.tsx';
 import type { Cast } from './cast.ts';
@@ -17,18 +17,28 @@ interface Props {
 
 const NOTHING_RAN: readonly TraceStep[] = [];
 
-const useRanLines = (script: ShownScript | undefined, steps: readonly TraceStep[]) =>
-  useMemo(() => script && ranLines(script, steps), [script, steps]);
+/** What the log has for a bot that took an action. */
+const ACTED = new Set<MatchEvent['type']>(['shot', 'turn', 'move', 'move-failed']);
+
+const useRanLines = (
+  script: ShownScript | undefined,
+  steps: readonly TraceStep[],
+  isTaken: boolean,
+) => useMemo(() => script && ranLines(script, steps, isTaken), [script, steps, isTaken]);
 
 /** The script of a bot, with what it did in a turn. Shows nothing if there is none to show. */
-export function TurnScript({ replay: { scripts, traces }, turn, cast }: Props) {
+export function TurnScript({ replay: { log, scripts, traces }, turn, cast }: Props) {
   const id = useId();
   const [chosen, setChosen] = useState(cast.you ?? 'A');
   const available = botIdSchema.options.filter((bot) => scripts[bot]);
   const bot = scripts[chosen] ? chosen : available[0];
   const script = bot && scripts[bot];
   const steps = (bot && traces[bot]?.turns[turn - 1]?.steps) ?? NOTHING_RAN;
-  const ran = useRanLines(script, steps);
+  const events = log.turns[turn - 1]?.events ?? [];
+  const isTaken = events.some(
+    (event) => 'bot' in event && event.bot === bot && ACTED.has(event.type),
+  );
+  const ran = useRanLines(script, steps, isTaken);
   if (!script || !ran) return null;
 
   const other = available.find((option) => option !== bot);

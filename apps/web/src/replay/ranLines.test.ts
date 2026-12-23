@@ -26,7 +26,7 @@ const radar = (node: number, result: 'ahead' | 'left'): TraceStep => ({
 
 /** The words that the result points at. */
 const wordsAt = (text: string, steps: TraceStep[]) => {
-  const { last, ...rest } = ranLines(written(text), steps);
+  const { last, ...rest } = ranLines(written(text), steps, true);
   const { start, end } = last?.place ?? {
     start: { line: 1, column: 1 },
     end: { line: 1, column: 1 },
@@ -72,7 +72,7 @@ it('tells the words of an action from others on the same line', () => {
 describe('what the sensors returned', () => {
   const text = 'loop {\n  if scan is enemy {\n  } else if radar is left {\n  }\n}';
   it('is on the line of each condition that was checked', () => {
-    const { returned, last } = ranLines(written(text), [scan(3, 'enemy')]);
+    const { returned, last } = ranLines(written(text), [scan(3, 'enemy')], true);
     expect(returned).toEqual(new Map([[2, 'enemy']]));
     expect(last).toMatchObject({ node: 3, isAction: false });
   });
@@ -86,7 +86,7 @@ describe('what the sensors returned', () => {
     ];
     const steps = Array.from({ length: 25 }, (_, index) => pass(index)).flat();
     expect(steps).toHaveLength(100);
-    expect(ranLines(written(text), steps).returned).toEqual(
+    expect(ranLines(written(text), steps, true).returned).toEqual(
       new Map([
         [2, 'empty, wall, energy'],
         [3, 'ahead'],
@@ -96,7 +96,11 @@ describe('what the sensors returned', () => {
 });
 
 it('has nothing for a turn in which nothing ran', () => {
-  expect(ranLines(written(''), [])).toEqual({ last: null, isAlone: false, returned: new Map() });
+  expect(ranLines(written(''), [], false)).toEqual({
+    last: null,
+    isAlone: false,
+    returned: new Map(),
+  });
 });
 
 it('has exactly one action in each turn of every fixture that logs one', () => {
@@ -105,7 +109,7 @@ it('has exactly one action in each turn of every fixture that logs one', () => {
     for (const bot of ['A', 'B'] as const) {
       const script = opened({ type: 'blocks', program: scripts[bot] });
       for (const [index, { events, state }] of log.turns.entries()) {
-        const { last } = ranLines(script, traces[bot].turns[index]?.steps ?? []);
+        const { last } = ranLines(script, traces[bot].turns[index]?.steps ?? [], true);
         const idled = events.some((event) => event.type === 'idle' && event.bot === bot);
         // A destroyed bot logs no idle turn.
         if (state.bots[bot === 'A' ? 0 : 1].health > 0) {
@@ -122,9 +126,9 @@ it('places every node of a script on the line that the player sees it on', () =>
   const { program } = parseScript(
     'if radar is left { move } else { loop 3 { turn right shoot } }\nmove',
   );
-  const { lines, places, kinds } = opened({ type: 'blocks', program: program as Program });
+  const { lines, places, nodes } = opened({ type: 'blocks', program: program as Program });
   const found = [...places].map(([node, { start, end }]) => {
-    return `${kinds.get(node)} ${start.line}: ${lines[start.line - 1]?.slice(start.column - 1, end.column - 1)}`;
+    return `${nodes.get(node)?.kind} ${start.line}: ${lines[start.line - 1]?.slice(start.column - 1, end.column - 1)}`;
   });
   expect(found).toEqual([
     'logic 1: if radar is left {',
@@ -135,4 +139,11 @@ it('places every node of a script on the line that the player sees it on', () =>
     'action 6: shoot',
     'action 9: move',
   ]);
+});
+
+it('colors no action that the bot was destroyed before it took', () => {
+  const steps = [{ node: 1 }];
+  expect(ranLines(written('move'), steps, true).last).toMatchObject({ node: 1, isAction: true });
+  // It's still the line to edit.
+  expect(ranLines(written('move'), steps, false).last).toMatchObject({ node: 1, isAction: false });
 });

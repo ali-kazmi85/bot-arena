@@ -1,6 +1,6 @@
 import type { BotId, MatchState } from '@bot-arena/contracts';
 import { MAX_HEALTH } from '@bot-arena/contracts';
-import type { BuiltInBotId } from '@bot-arena/script/bots';
+import { findBuiltInBot, type BuiltInBotId } from '@bot-arena/script/bots';
 
 /** Who the bots are, which the log doesn't say. */
 export interface Cast {
@@ -16,7 +16,7 @@ export interface Cast {
  * the one place that decides it, and `openReplay` drops the rest before anything is shown.
  */
 export const mayReveal = ({ you, builtIn }: Cast, bot: BotId): boolean =>
-  bot === you || builtIn?.[bot] !== undefined;
+  bot === you || findBuiltInBot(builtIn?.[bot]) !== undefined;
 
 export const labelOf = ({ names, you }: Cast, bot: BotId) => (bot === you ? 'You' : names[bot]);
 
