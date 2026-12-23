@@ -159,7 +159,7 @@ test('a dialog opened right after another one closed stays open', async ({ page 
 });
 
 test('damaged and newer data is shown, kept and deleted only on request', async ({ page }) => {
-  const newer = JSON.stringify({ format: 2, name: 'Later' });
+  const newer = JSON.stringify({ format: 99, name: 'Later' });
   await elsewhere(page, { a: textScript('Fine', 'move'), bad: '{"format":1,', later: newer });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

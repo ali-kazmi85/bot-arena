@@ -8,6 +8,7 @@ import {
   times,
 } from '../../../../packages/script/test/helpers.ts';
 import { sameContent, scriptFile } from './content.ts';
+import { makeDraft } from './draft.ts';
 
 /** A program with `inner` inside `levels` loops. */
 function nested(levels: number, inner: (firstId: number) => Statement[]): Program {
@@ -81,4 +82,8 @@ it('tells content apart by type and text, not by the order of its keys', () => {
   expect(sameContent(blocks, reordered)).toBe(true);
   expect(sameContent(blocks, { type: 'blocks', program: builtInPrograms.hunter })).toBe(false);
   expect(sameContent(blocks, { type: 'text', text: scriptFile(blocks).text })).toBe(false);
+  const draft = (x: number) => ({ ...blocks, draft: makeDraft([{ x, y: 0, body: [] }]) });
+  expect(sameContent(blocks, draft(1))).toBe(false);
+  expect(sameContent(draft(1), draft(1))).toBe(true);
+  expect(sameContent(draft(1), draft(2))).toBe(false);
 });

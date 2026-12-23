@@ -1,7 +1,16 @@
-import { MAX_LEVELS, MAX_NODES, radarResultSchema, scanResultSchema } from '@bot-arena/contracts';
-import type { Condition, Program, Statement } from '@bot-arena/contracts';
+import {
+  MAX_LEVELS,
+  MAX_NODES,
+  programSchema,
+  radarResultSchema,
+  scanResultSchema,
+} from '@bot-arena/contracts';
+import type { Program } from '@bot-arena/contracts';
 import { MAX_PROBLEMS, tooManyLevels, tooManyNodes } from '@bot-arena/script';
+import type { OpenCondition, OpenStatement } from '@bot-arena/script';
 import type { Block, Workspace } from 'blockly/core';
+import { makeDraft } from '../scripts/draft.ts';
+import type { Draft, Piece } from '../scripts/draft.ts';
 import { BODY, COUNT, FOREVER, REPEAT, VALUE } from './definitions.ts';
 import { bodyInput, branchKeys, conditionInput, ELSE, isIfBlock } from './ifBlock.ts';
 import type { IfBlock } from './ifBlock.ts';
@@ -18,6 +27,10 @@ export interface BlockProblem {
 export interface BlocksResult {
   /** `null` if there are any problems. Otherwise it's valid under the contract's `programSchema`. */
   program: Program | null;
+  /** The script without loose blocks, even if there are problems. */
+  body: OpenStatement[];
+  /** Everything in the workspace, to save while there is no program. `null` if there is one. */
+  draft: Draft | null;
   /** In the order of the script, then the loose blocks and the limits. */
   problems: BlockProblem[];
   /** The block of each node of `program`, by the node's ID. */
@@ -66,7 +79,7 @@ class ScriptReader {
   }
 
   /** Reads a stack whose `if` and `loop` blocks are at `level`. */
-  stack(first: Block | null, level: number): Statement[] {
+  stack(first: Block | null, level: number): OpenStatement[] {
     return [...stackFrom(first)].flatMap((block) => this.statement(block, level) ?? []);
   }
 
@@ -83,7 +96,7 @@ class ScriptReader {
     return this.nodes;
   }
 
-  private statement(block: Block, level: number): Statement | null {
+  private statement(block: Block, level: number): OpenStatement | null {
     const id = this.node(block);
     switch (block.type) {
       case 'move':
@@ -113,18 +126,17 @@ class ScriptReader {
     if (level > MAX_LEVELS) this.firstLevelOver ??= block;
   }
 
-  private ifStatement(block: IfBlock, id: number, level: number): Statement {
+  private ifStatement(block: IfBlock, id: number, level: number): OpenStatement {
     this.enter(block, level);
-    const branches = branchKeys(block).flatMap((key, index) => {
-      const condition = this.condition(block, key, index);
-      const body = this.stack(block.getInputTargetBlock(bodyInput(key)), level + 1);
-      return condition ? [{ condition, body }] : [];
-    });
+    const branches = branchKeys(block).map((key, index) => ({
+      condition: this.branchCondition(block, key, index),
+      body: this.stack(block.getInputTargetBlock(bodyInput(key)), level + 1),
+    }));
     const rest = block.parts.else ? this.stack(block.getInputTargetBlock(ELSE), level + 1) : null;
     return { id, type: 'if', branches, else: rest };
   }
 
-  private condition(block: IfBlock, key: number, index: number): Condition | null {
+  private branchCondition(block: IfBlock, key: number, index: number): OpenCondition | null {
     const input = conditionInput(key);
     const sensor = block.getInputTargetBlock(input);
     if (!sensor || sensor.isInsertionMarker()) {
@@ -134,12 +146,26 @@ class ScriptReader {
       this.report(block, message, input);
       return null;
     }
+    return this.condition(sensor);
+  }
+
+  condition(sensor: Block): OpenCondition {
     const id = this.node(sensor);
     const value: unknown = sensor.getFieldValue(VALUE);
     return sensor.type === 'scan'
       ? { id, sensor: 'scan', value: scanResultSchema.parse(value) }
       : { id, sensor: 'radar', value: radarResultSchema.parse(value) };
   }
+}
+
+/** One group of joined blocks, whether it's the script or loose. */
+function readPiece(top: Block): Piece {
+  const { x, y } = top.getRelativeToSurfaceXY();
+  const place = { x: Math.round(x), y: Math.round(y) };
+  const reader = new ScriptReader();
+  return top.outputConnection
+    ? { ...place, condition: reader.condition(top) }
+    : { ...place, body: reader.stack(top, 1) };
 }
 
 const sizeOf = (block: Block) => block.getDescendants(false).length;
@@ -170,7 +196,9 @@ export function readProgram(workspace: Workspace): BlocksResult {
   const { problems, blockIds, nodes, levels } = reader;
   const valid = problems.length === 0;
   return {
-    program: valid ? { astVersion: 1, body } : null,
+    program: valid ? programSchema.parse({ astVersion: 1, body }) : null,
+    body,
+    draft: valid ? null : makeDraft(pieces.map(readPiece)),
     problems,
     blockIds: valid ? blockIds : new Map<number, string>(),
     nodes,

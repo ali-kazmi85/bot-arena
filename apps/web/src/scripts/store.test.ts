@@ -2,8 +2,9 @@ import { builtInBots, builtInPrograms } from '@bot-arena/script';
 import { describe, expect, it, vi } from 'vitest';
 import { randomFrom } from '../../../../packages/script/test/helpers.ts';
 import { textOf, type Content, type Script } from './content.ts';
+import { makeDraft, MAX_DRAFT_NODES } from './draft.ts';
 import { FakeBrowser } from './fakeBrowser.ts';
-import { MAX_RECORD_LENGTH, writeRecord } from './record.ts';
+import { FORMAT, MAX_RECORD_LENGTH, writeRecord } from './record.ts';
 import { startFrom } from './startFrom.ts';
 import { KEY_PREFIX, type SavedScript, type ScriptStore } from './store.ts';
 
@@ -121,7 +122,7 @@ describe('starting from a built-in bot', () => {
 
 describe('data that can’t be read', () => {
   const damaged = `${KEY_PREFIX}bad`;
-  const newer = JSON.stringify({ format: 2, name: 'Later', parts: [] });
+  const newer = JSON.stringify({ format: FORMAT + 1, name: 'Later', parts: [] });
 
   it('is kept and listed, and other scripts still work', () => {
     const browser = new FakeBrowser();
@@ -246,6 +247,26 @@ describe('when storage fails', () => {
     expect(find(store, id).problem).toBe('too-big');
     expect(brief(browser.openTab().store)).toEqual(['A: small']);
     edit(store, id, 'smaller');
+    expect(find(store, id).problem).toBeNull();
+  });
+
+  it('blocks with a draft that is too big to read back aren’t stored', () => {
+    const browser = new FakeBrowser();
+    const { store } = browser.openTab();
+    const program = builtInPrograms.sentry;
+    const id = store.add({ name: 'A', content: { type: 'blocks', program } });
+    const moves = (count: number) => {
+      const body = Array.from({ length: count }, () => ({ type: 'move' as const }));
+      const draft = makeDraft([{ x: 0, y: 0, body }]);
+      store.save(id, find(store, id).version, { type: 'blocks', program, draft });
+    };
+    moves(MAX_DRAFT_NODES);
+    expect(find(store, id).problem).toBeNull();
+    const before = browser.data.get(KEY_PREFIX + id);
+    moves(MAX_DRAFT_NODES + 1);
+    expect(find(store, id).problem).toBe('too-big');
+    expect(browser.data.get(KEY_PREFIX + id)).toBe(before);
+    moves(1);
     expect(find(store, id).problem).toBeNull();
   });
 
