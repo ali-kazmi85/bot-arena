@@ -76,12 +76,19 @@ test('shows scripts in the design’s colors, with nothing from another site', a
     );
   });
   expect(drawn).toEqual(styles);
-  // Blockly's styles name files that are only fetched when they're needed, such as cursors.
-  const css = await page.locator('style').allTextContents();
-  const files = css.join('').match(/url\([^)]*\.cur[^)]*\)/g) ?? [];
-  expect(new Set(files)).toEqual(
-    new Set(['url("/blockly/handdelete.cur")', 'url("/blockly/handclosed.cur")']),
+  // The tick beside the chosen value is one of Blockly's own pictures.
+  const picture = page.waitForResponse(/sprites\.svg$/);
+  await blocks(page, 'scan').locator('.blocklyEditableField').click();
+  expect((await picture).status()).toBe(200);
+  await expect(page.locator('.blocklyMenuItemSelected .blocklyMenuItemCheckbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Its styles name others that are only fetched when they're needed, such as cursors.
+  const css = (await page.locator('style').allTextContents()).join('');
+  const files = new Set(
+    [...css.matchAll(/url\("?([^)"]*\/blockly\/[^)"]*)/g)].map(([, url]) => url),
   );
+  expect(files.size).toBe(3);
+  for (const file of files) expect((await page.request.get(file ?? '')).status()).toBe(200);
   expect(problems).toEqual([]);
 });
 
@@ -212,4 +219,165 @@ test('copies are blocks of their own, and a collapsed block hides nothing', asyn
       .map((loop) => loop.getField('COUNT')?.isVisible()),
   );
   expect(shown).toEqual([false, false]);
+});
+
+/** A script with an `if` of four parts. */
+const four = `loop { if scan is enemy { shoot } else if scan is wall { turn right move }
+  else if radar is left { turn left } else { move } }`;
+
+interface Removal {
+  name: string;
+  script: string;
+  /** Which “−” buttons to press, one after another. */
+  presses: number[];
+  /** How many blocks or stacks come loose. */
+  loose: number;
+  /** Where to put the script first, from the edges of what can be seen. */
+  corner?: 'top right' | 'bottom left' | 'bottom right';
+}
+const removals: Removal[] = [
+  { name: 'one from the middle', script: four, presses: [0], loose: 2 },
+  { name: 'the last else if', script: four, presses: [1], loose: 2 },
+  { name: 'the else', script: four, presses: [2], loose: 1 },
+  { name: 'every part, one after another', script: four, presses: [0, 0, 0], loose: 5 },
+  {
+    name: 'one deep inside',
+    script: `loop { loop 3 { if scan is wall { ${four} } } move }`,
+    presses: [0],
+    loose: 2,
+  },
+  { name: 'at the right edge', script: four, presses: [0, 0], loose: 4, corner: 'top right' },
+  { name: 'at the bottom', script: four, presses: [0], loose: 2, corner: 'bottom left' },
+  { name: 'in the far corner', script: four, presses: [0], loose: 2, corner: 'bottom right' },
+];
+for (const { name, script, presses, loose, corner } of removals) {
+  test(`blocks from a removed part can be seen: ${name}`, async ({ page }) => {
+    await show(page, script);
+    await page.evaluate(async (place) => {
+      const { Blockly, workspace } = window.page;
+      const [block] = workspace.getTopBlocks(false);
+      const view = workspace.getMetricsManager().getViewMetrics(true);
+      if (!block || !place) return;
+      const { width, height } = block.getHeightWidth();
+      const x = place.includes('right') ? view.left + view.width - width - 10 : view.left + 10;
+      const y = place.includes('bottom') ? view.top + view.height - height - 10 : view.top + 10;
+      block.moveTo(new Blockly.utils.Coordinate(x, y));
+      await Blockly.renderManagement.finishQueuedRenders();
+    }, corner);
+
+    for (const index of presses)
+      await canvas(page).getByRole('button', { name: 'Remove this' }).nth(index).click();
+
+    // Blockly moves blocks that are too close to others apart, a moment later.
+    await page.waitForTimeout(500);
+    const found = await page.evaluate(() => {
+      const { workspace } = window.page;
+      const view = workspace.getMetricsManager().getViewMetrics(true);
+      const rects = workspace
+        .getTopBlocks(false)
+        .toSorted((a, b) => b.getDescendants(false).length - a.getDescendants(false).length)
+        .map((block) => block.getBoundingRectangle());
+      return {
+        pieces: rects.length,
+        overlapping: rects.filter((a) => rects.some((b) => a !== b && a.intersects(b))).length,
+        // The script itself, which is the biggest, can be longer than the screen.
+        outside: rects
+          .slice(1)
+          .filter(
+            ({ left, right, top, bottom }) =>
+              left < view.left ||
+              top < view.top ||
+              right > view.left + view.width ||
+              bottom > view.top + view.height,
+          ).length,
+      };
+    });
+    expect(found).toEqual({ pieces: loose + 1, overlapping: 0, outside: 0 });
+
+    for (let step = 0; step < presses.length; step += 1) await shortcut(page, 'z');
+    await expectScript(page, script);
+  });
+}
+
+test('blocks from a removed part that don’t fit are scrolled to', async ({ page }) => {
+  await show(page, `if scan is wall { } else { ${'move '.repeat(30)} }`);
+  await page.evaluate(async () => {
+    const { Blockly, workspace } = window.page;
+    const [script] = workspace.getTopBlocks(false);
+    // With another block far to the left, Blockly doesn't scroll to the rest by itself.
+    const other = workspace.newBlock('shoot');
+    other.initSvg();
+    const { left, top, width } = workspace.getMetricsManager().getViewMetrics(true);
+    script?.moveTo(new Blockly.utils.Coordinate(left + width - 240, top + 10));
+    other.moveTo(new Blockly.utils.Coordinate(left - 600, top + 10));
+    other.render();
+    await Blockly.renderManagement.finishQueuedRenders();
+  });
+  await button(page, 'Remove this “else”').click();
+  const look = () =>
+    page.evaluate(() => {
+      const { workspace } = window.page;
+      const view = workspace.getMetricsManager().getViewMetrics(true);
+      const rects = workspace.getTopBlocks(false).map((block) => block.getBoundingRectangle());
+      const [loose] = rects.toSorted((a, b) => b.bottom - b.top - (a.bottom - a.top));
+      if (!loose || rects.length !== 3) return 'joined';
+      if (rects.some((other) => other !== loose && other.intersects(loose))) return 'overlapping';
+      const across = loose.left >= view.left && loose.right <= view.left + view.width;
+      const down = loose.top >= view.top && loose.top < view.top + view.height / 2;
+      return across && down ? 'seen' : 'outside';
+    });
+  await expect.poll(look).toBe('seen');
+  await shortcut(page, 'z');
+  await expect.poll(look).toBe('joined');
+});
+
+test('blocks from a removed part keep clear of an if that gets wider', async ({ page }) => {
+  await show(page, 'if scan is wall { } else { move }');
+  await page.evaluate(async () => {
+    window.page.workspace.getBlocksByType('scan')[0]?.dispose(false);
+    await window.page.Blockly.renderManagement.finishQueuedRenders();
+  });
+  // “+ else” comes back.
+  await button(page, 'Remove this “else”').click();
+  const gap = await page.evaluate(() => {
+    const [a, b] = window.page.workspace
+      .getTopBlocks(false)
+      .map((block) => block.getBoundingRectangle())
+      .toSorted((one, other) => one.left - other.left);
+    return a && b ? b.left - a.right : 0;
+  });
+  expect(gap).toBeGreaterThan(30);
+});
+
+test('never makes a sound', async ({ page }) => {
+  await show(page, 'move shoot');
+  await page.evaluate(() => {
+    AudioContext.prototype.createOscillator = () => {
+      document.body.dataset['beeps'] = 'yes';
+      throw new Error('There should be no sound.');
+    };
+  });
+  await canvas(page).click({ position: { x: 700, y: 500 } });
+  // Blockly beeps at most once in a tenth of a second, so each key gets its turn.
+  const press = async (key: string) => {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(150);
+  };
+  await press('Delete');
+  await shortcut(page, 'c');
+  await page.waitForTimeout(150);
+  await blocks(page, 'move').click();
+  await press('ArrowLeft');
+  await page.locator('.blocklyFlyout .move.blocklyDraggable').click();
+  await press('Delete');
+  await press('ArrowLeft');
+  await expect(page.locator('body')).not.toHaveAttribute('data-beeps');
+});
+
+test('the menu of an if has nothing about inputs', async ({ page }) => {
+  await show(page, 'if scan is wall { } else { }');
+  await canvas(page).getByText('if', { exact: true }).click({ button: 'right' });
+  const menu = page.locator('.blocklyContextMenu');
+  await expect(menu).toContainText('Collapse');
+  await expect(menu).not.toContainText('Inputs');
 });

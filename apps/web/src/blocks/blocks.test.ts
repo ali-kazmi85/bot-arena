@@ -706,9 +706,9 @@ describe('the look', () => {
     for (const token of Object.values(TOKENS)) expect(css).toContain(`${token}:`);
   });
 
-  it('has Blockly’s own cursors among the game’s files', () => {
+  it('has Blockly’s own pictures among the game’s files', () => {
     const blockly = dirname(createRequire(import.meta.url).resolve('blockly'));
-    for (const name of ['handdelete.cur', 'handclosed.cur']) {
+    for (const name of ['handdelete.cur', 'handclosed.cur', 'sprites.svg']) {
       const own = readFileSync(resolve(import.meta.dirname, '../../public/blockly', name));
       expect(own.equals(readFileSync(resolve(blockly, 'media', name)))).toBe(true);
     }

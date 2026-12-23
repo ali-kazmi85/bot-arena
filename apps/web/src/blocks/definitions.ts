@@ -58,6 +58,10 @@ const loop = {
 // Blockly's own menus, prompts and screen reader labels. It throws without them.
 Blockly.setLocale(english as unknown as Record<string, string>);
 
+// “External Inputs” in a block's menu, which does nothing that a player would see here.
+const { registry } = Blockly.ContextMenuRegistry;
+if (registry.getItem('blockInline')) registry.unregister('blockInline');
+
 /** One type of block for each word of the language. A saved workspace has the types too. */
 Blockly.common.defineBlocks({
   move: action('move'),

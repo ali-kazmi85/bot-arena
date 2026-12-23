@@ -32,14 +32,29 @@ function blockTheme(): Blockly.Theme {
 }
 
 /**
- * What `Blockly.inject` needs for these blocks. Without `media`, Blockly loads files from its own
- * site. Turning blocks off and writing comments on them are left out, as a script can't hold either.
+ * Puts a workspace for these blocks in an element of the page. Add a `toolbox` for the palette, and
+ * anything else that `Blockly.inject` takes. Call the workspace's `dispose` when it's done with.
  */
-export const blocklyOptions = (): Blockly.BlocklyOptions => ({
-  theme: blockTheme(),
-  renderer: 'zelos',
-  media: '/blockly/',
-  sounds: false,
-  disable: false,
-  comments: false,
-});
+export function injectBlocks(
+  container: Element,
+  options: Blockly.BlocklyOptions = {},
+): Blockly.WorkspaceSvg {
+  const workspace = Blockly.inject(container, {
+    theme: blockTheme(),
+    renderer: 'zelos',
+    // Without this, Blockly loads files from its own site.
+    media: '/blockly/',
+    sounds: false,
+    move: { scrollbars: true },
+    collapse: true,
+    // A script can't hold a block that is turned off, or a comment on one.
+    disable: false,
+    comments: false,
+    ...options,
+  });
+  // `sounds` is only about files. Blockly also beeps, in the workspace and in the palette's own.
+  for (const each of [workspace, workspace.getFlyout()?.getWorkspace()]) {
+    each?.getAudioManager().setMuted(true);
+  }
+  return workspace;
+}

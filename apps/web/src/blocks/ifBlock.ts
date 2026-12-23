@@ -1,6 +1,7 @@
 import * as Blockly from 'blockly/core';
 import { z } from 'zod';
 import { ButtonField } from './fields.ts';
+import { showLoose } from './loose.ts';
 
 /**
  * The parts of an `if` after its first branch. Each `else if` has a number of its own, in the names
@@ -98,12 +99,13 @@ const stateText = (parts: Parts) => {
   return state ? JSON.stringify(state) : '';
 };
 
-/** Changes the parts as one step for the player to undo. */
+/** Changes the parts, and moves what comes loose into view, as one step for the player to undo. */
 function change(block: IfBlock, parts: Parts): void {
   const group = Blockly.Events.getGroup();
   if (!group) Blockly.Events.setGroup(true);
   try {
     const before = stateText(block.parts);
+    const inside = block.getChildren(false).filter((child) => !child.isShadow());
     setParts(block, parts);
     const event = new Blockly.Events.BlockChange(
       block,
@@ -113,6 +115,13 @@ function change(block: IfBlock, parts: Parts): void {
       stateText(block.parts),
     );
     Blockly.Events.fire(event);
+    const loose = inside.filter((child) => child instanceof Blockly.BlockSvg);
+    if (block instanceof Blockly.BlockSvg) {
+      showLoose(
+        block,
+        loose.filter((child) => !child.getParent()),
+      );
+    }
   } finally {
     Blockly.Events.setGroup(group);
   }
