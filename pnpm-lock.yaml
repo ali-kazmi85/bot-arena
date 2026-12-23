@@ -78,6 +78,9 @@ importers:
       '@bot-arena/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@bot-arena/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@bot-arena/script':
         specifier: workspace:*
         version: link:../../packages/script
