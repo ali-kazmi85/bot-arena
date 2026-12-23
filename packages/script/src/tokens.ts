@@ -21,11 +21,16 @@ export interface Token extends Range {
   guessed: boolean;
 }
 
-export function tokenize(text: string): Token[] {
+/** A line break, a comment to the end of its line, a brace or a word. A “//” ends a word too. */
+const PIECES = /\r\n?|\n|(?:#|\/\/)[^\r\n]*|[{}]|(?:(?!\/\/)[^\s{}#])+/g;
+
+/** The words and braces of `text`, and where a “//” wrongly starts a comment. */
+export function tokenize(text: string): { tokens: Token[]; slashes: Range[] } {
   const tokens: Token[] = [];
+  const slashes: Range[] = [];
   let line = 1;
   let lineStart = 0;
-  for (const { 0: found, index } of text.matchAll(/\r\n?|\n|#[^\r\n]*|[{}]|[^\s{}#]+/g)) {
+  for (const { 0: found, index } of text.matchAll(PIECES)) {
     if (found.startsWith('#')) continue;
     if (found.startsWith('\r') || found === '\n') {
       line += 1;
@@ -33,10 +38,15 @@ export function tokenize(text: string): Token[] {
       continue;
     }
     const column = index - lineStart + 1;
+    const start = { line, column };
+    if (found.startsWith('//')) {
+      slashes.push({ start, end: { line, column: column + 2 } });
+      continue;
+    }
     const end = { line, column: column + found.length };
-    tokens.push({ text: found, start: { line, column }, end, guessed: false });
+    tokens.push({ text: found, start, end, guessed: false });
   }
-  return tokens;
+  return { tokens, slashes };
 }
 
 /** The size of `text` in UTF-8, and the first character that goes past `limit` bytes, if any. */
