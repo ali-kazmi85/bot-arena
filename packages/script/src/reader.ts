@@ -3,6 +3,11 @@ import { tokenize } from './tokens.ts';
 import type { Range, Token } from './tokens.ts';
 import { COMMANDS, DIRECTIONS, SENSOR_NAMES, SENSORS } from './words.ts';
 
+/** A part of the text to color. Words that the parser couldn't make sense of aren't among them. */
+export interface Word extends Range {
+  kind: 'action' | 'sensor' | 'logic' | 'comment';
+}
+
 /** What starts something new, so it's never taken as the wrong word in what came before. */
 const STARTERS = new Set([...COMMANDS, 'else', '{', '}']);
 
@@ -20,6 +25,8 @@ export class Reader {
   protected readonly tokens: Token[];
   /** One error for each “//” comment. The rest of the script is read as if it were a “#” one. */
   protected readonly commentErrors: Problem[];
+  /** What has been understood so far, after the comments. */
+  protected readonly words: Word[];
   protected index = 0;
   protected readonly errors: Problem[] = [];
   /** Whether the current statement has had its one error. */
@@ -28,8 +35,9 @@ export class Reader {
   protected unbalanced = false;
 
   constructor(text: string) {
-    const { tokens, slashes } = tokenize(text);
+    const { tokens, comments, slashes } = tokenize(text);
     this.tokens = tokens;
+    this.words = comments.map((range) => ({ ...range, kind: 'comment' }));
     const message = 'Comments start with “#”, not “//”.';
     this.commentErrors = slashes.map((range) => ({ ...range, message, suggestion: '#' }));
   }
@@ -46,6 +54,10 @@ export class Reader {
 
   protected takeIf(text: string): Token | null {
     return this.peek()?.text === text ? (this.take() ?? null) : null;
+  }
+
+  protected mark(kind: Word['kind'], { start, end, guessed }: Token): void {
+    if (!guessed) this.words.push({ start, end, kind });
   }
 
   /** The next token, if it's on the same line and doesn't start something new. */

@@ -24,14 +24,14 @@ export interface Token extends Range {
 /** A line break, a comment to the end of its line, a brace or a word. A “//” ends a word too. */
 const PIECES = /\r\n?|\n|(?:#|\/\/)[^\r\n]*|[{}]|(?:(?!\/\/)[^\s{}#])+/g;
 
-/** The words and braces of `text`, and where a “//” wrongly starts a comment. */
-export function tokenize(text: string): { tokens: Token[]; slashes: Range[] } {
+/** The words and braces of `text`, its comments, and where a “//” wrongly starts one of them. */
+export function tokenize(text: string): { tokens: Token[]; comments: Range[]; slashes: Range[] } {
   const tokens: Token[] = [];
+  const comments: Range[] = [];
   const slashes: Range[] = [];
   let line = 1;
   let lineStart = 0;
   for (const { 0: found, index } of text.matchAll(PIECES)) {
-    if (found.startsWith('#')) continue;
     if (found.startsWith('\r') || found === '\n') {
       line += 1;
       lineStart = index + found.length;
@@ -39,18 +39,19 @@ export function tokenize(text: string): { tokens: Token[]; slashes: Range[] } {
     }
     const column = index - lineStart + 1;
     const start = { line, column };
-    if (found.startsWith('//')) {
-      slashes.push({ start, end: { line, column: column + 2 } });
+    const end = { line, column: column + found.length };
+    if (found.startsWith('#') || found.startsWith('//')) {
+      comments.push({ start, end });
+      if (found.startsWith('/')) slashes.push({ start, end: { line, column: column + 2 } });
       continue;
     }
-    const end = { line, column: column + found.length };
     tokens.push({ text: found, start, end, guessed: false });
   }
-  return { tokens, slashes };
+  return { tokens, comments, slashes };
 }
 
-/** The size of `text` in UTF-8, and the first character that goes past `limit` bytes, if any. */
-export function measureText(text: string, limit: number): { bytes: number; past: Point | null } {
+/** The size of `text` in UTF-8, and the index of the first character past `limit` bytes, if any. */
+export function measureText(text: string, limit: number): { bytes: number; past: number | null } {
   let bytes = 0;
   let past: number | null = null;
   for (let index = 0; index < text.length; index += 1) {
@@ -60,7 +61,11 @@ export function measureText(text: string, limit: number): { bytes: number; past:
     bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
     if (bytes > limit) past ??= start;
   }
-  if (past === null) return { bytes, past };
-  const lines = text.slice(0, past).split(/\r\n?|\n/);
-  return { bytes, past: { line: lines.length, column: (lines.at(-1) ?? '').length + 1 } };
+  return { bytes, past };
+}
+
+/** The place just after the last character of `text`. */
+export function endOf(text: string): Point {
+  const lines = text.split(/\r\n?|\n/);
+  return { line: lines.length, column: (lines.at(-1) ?? '').length + 1 };
 }

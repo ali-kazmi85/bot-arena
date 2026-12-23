@@ -7,5 +7,7 @@ export { MAX_TEXT_BYTES, parseScript } from './parser.ts';
 export type { ParseResult } from './parser.ts';
 export { MAX_PROBLEMS } from './problems.ts';
 export type { Problem } from './problems.ts';
+export type { Word } from './reader.ts';
 export { builtInPrograms } from './programs.ts';
 export type { Point, Range } from './tokens.ts';
+export { SENSORS } from './words.ts';
