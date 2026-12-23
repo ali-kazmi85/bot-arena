@@ -103,6 +103,12 @@ describe('the nesting limit', () => {
     ]);
   });
 
+  it('gives the depth of the deepest block, even if it is not the last one', () => {
+    expect(errorsIn(`${nest(12, () => 'loop {')}\nloop { }`)).toEqual([
+      '11:1 A script can be at most 10 levels deep, but this one has 12.',
+    ]);
+  });
+
   it('keeps an else if at the level of its if', () => {
     const chain = `if scan is wall { }${' else if scan is wall { }'.repeat(20)}`;
     expect(errorsIn(chain)).toEqual([]);

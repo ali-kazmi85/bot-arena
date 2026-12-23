@@ -78,6 +78,12 @@ describe('code that can never run', () => {
     }
   });
 
+  it('is not marked twice when it starts with a misspelled command', () => {
+    const script = 'loop { }\nmvoe';
+    expect(errorsIn(script)).toEqual(['2:1 “mvoe” isn’t a command. Did you mean “move”?']);
+    expect(warningsIn(script)).toEqual([]);
+  });
+
   it('is not guessed at when the braces do not match', () => {
     // The first “}” too many closes the loop early.
     const script = 'loop { if scan is wall { shoot } } move }';
