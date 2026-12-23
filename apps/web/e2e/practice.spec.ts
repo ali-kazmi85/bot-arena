@@ -529,6 +529,11 @@ test('a replay that isn’t there, or can’t be read, says so and leads on', as
     [null, 'Replay not found', 'which keeps the last 10'],
     [good.slice(1), 'This replay can’t be shown', 'Its stored data is damaged'],
     [good.replace('"format":1', '"format":2'), 'This replay can’t be shown', 'A newer version'],
+    [
+      good.replace('"opponent":"sentry"', '"opponent":"retired"'),
+      'This replay can’t be shown',
+      'no longer has the bot',
+    ],
   ] as const) {
     await set(value);
     await expect(heading(page)).toHaveText(title);
@@ -536,7 +541,7 @@ test('a replay that isn’t there, or can’t be read, says so and leads on', as
     await expect(page.getByRole('link', { name: 'Choose a bot' })).toBeVisible();
   }
   // As if Sentry or the rules had changed since.
-  await set(good.replace(/"log":"\w+"/, '"log":"00000000"'));
+  await set(good.replace(/"checksum":"\w+"/, '"checksum":"00000000"'));
   await expect(page.getByRole('main')).toContainText('The game has changed since this match');
   await page.getByRole('link', { name: 'Open your script' }).click();
   await expect(seed(page)).toHaveValue('000004');
@@ -581,7 +586,8 @@ test('full storage keeps the scripts, and says that the match isn’t saved', as
 
   await fill(page);
   await run(page).click();
-  await expect(page.getByRole('alert')).toContainText('no room left for the game, so this match');
+  await expect(page.getByRole('alert')).toContainText('so this match isn’t saved.');
+  await expect(page.getByRole('alert')).toContainText('no room left for the game');
   await expect(timeline(page)).toBeVisible();
   // It lasts as long as the page.
   await timeline(page).fill('3');
@@ -607,11 +613,47 @@ test('blocked storage still lets a player run and watch a match', async ({ page 
   await run(page).click();
   await expectReplay(page, '000004');
   await expect(page.getByRole('alert')).toContainText('doesn’t let the game store anything');
+  // The script goes too, and the player may only be here for the replay.
+  await expect(page.getByRole('alert')).toContainText('the latest version of your script');
   await timeline(page).fill('26');
   await edit(page).click();
   await expect(seed(page)).toHaveValue('000004');
   await run(page).click();
   await expect(heading(page)).toHaveText('You lost to Sentry on turn 27');
+});
+
+test('a replay says so if only the script isn’t saved', async ({ page }) => {
+  await store(page, { a: textScript('Mine', 'move') });
+  await open(page, '/workshop?script=a');
+  await run(page).click();
+  await expect(timeline(page)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await edit(page).click();
+  // Pasted by mistake, say.
+  await code(page).fill('x'.repeat(300_000));
+  await expect(page.getByRole('alert')).toContainText('is too big to save');
+  await page.goBack();
+  await expect(timeline(page)).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('is too big to save');
+  expect(await matchesIn(page)).toHaveLength(1);
+});
+
+test('deleting a script says that its matches keep a copy, if there are any', async ({ page }) => {
+  await store(page, { a: textScript('Mine', 'move'), b: textScript('Other', 'shoot') });
+  await open(page, '/workshop?script=a');
+  await run(page).click();
+  await expect(timeline(page)).toBeVisible();
+  await open(page, '/workshop');
+  for (const [name, count] of [
+    ['Mine', 1],
+    ['Other', 0],
+  ] as const) {
+    await page.getByRole('button', { name: `Delete ${name}` }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('You can’t undo this.');
+    await expect(dialog.getByText('keep a copy in this browser')).toHaveCount(count);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
 });
 
 test('a replay that can’t be downloaded says so, and the match is still there after', async ({

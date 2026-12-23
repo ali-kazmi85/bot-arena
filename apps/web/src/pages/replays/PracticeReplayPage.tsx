@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router';
 import { castOf, playAgain } from '../../practice/match.ts';
 import { KEPT, practiceStore, type FoundMatch } from '../../practice/store.ts';
 import { Replay } from '../../replay/Replay.tsx';
+import { useScripts } from '../../scripts/useScripts.ts';
 import { fetchAhead, loadWorkshop } from '../../screens.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { MessagePage } from '../../ui/MessagePage.tsx';
@@ -10,14 +11,17 @@ import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { loadBlockEditor } from '../workshop/LazyBlockEditor.tsx';
 import { loadTextEditor } from '../workshop/LazyTextEditor.tsx';
+import { SaveNotice } from '../workshop/SaveNotice.tsx';
 import { scriptLink } from '../workshop/workshopLink.ts';
 import styles from './PracticeReplayPage.module.css';
 
-const notStored = {
-  full: 'This browser has no room left for the game, so this match isn’t saved. After a reload it’s gone.',
-  unavailable:
-    'This browser doesn’t let the game store anything, so this match isn’t saved. After a reload it’s gone.',
+const whyNotStored = {
+  full: 'This browser has no room left for the game',
+  unavailable: 'This browser doesn’t let the game store anything',
 };
+const matchIsLost = 'so this match isn’t saved. After a reload it’s gone.';
+const bothAreLost =
+  'so this match and the latest version of your script aren’t saved. After a reload they’re gone. To keep the script, open it and export it.';
 
 const notFound = {
   missing: {
@@ -28,6 +32,10 @@ const notFound = {
     title: 'This replay can’t be shown',
     message:
       'A newer version of the game saved it. Refresh the page to get that version, then try again.',
+  },
+  'no-opponent': {
+    title: 'This replay can’t be shown',
+    message: 'The game no longer has the bot that this match was against.',
   },
   damaged: {
     title: 'This replay can’t be shown',
@@ -68,6 +76,8 @@ function Found({ match, problem, visit }: FoundProps) {
   const [played] = useState(() => playAgain(match));
   const { seed, opponent, script } = match;
   const cast = castOf(match);
+  const { scripts } = useScripts();
+  const now = scripts.find(({ id }) => id === script.id);
   usePageTitle(`${cast.names.A} against ${cast.names.B}`);
   const { type } = script.content;
   useEffect(() => {
@@ -92,7 +102,11 @@ function Found({ match, problem, visit }: FoundProps) {
   }
   return (
     <div className={styles.page}>
-      {problem !== null && <Notice message={notStored[problem]} />}
+      {problem === null ? (
+        <SaveNotice script={now} />
+      ) : (
+        <Notice message={`${whyNotStored[problem]}, ${now?.problem ? bothAreLost : matchIsLost}`} />
+      )}
       <Replay
         {...{ ...played, cast, script }}
         kind="practice"
