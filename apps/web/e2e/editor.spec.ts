@@ -88,6 +88,17 @@ test('shows Hunter as the design does, without taking opening it for a change', 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', ({ message }) => errors.push(message));
+  await page.addInitScript(() => {
+    const store = Reflect.get(Storage.prototype, 'setItem');
+    Storage.prototype.setItem = function (...args) {
+      console.log('stored');
+      store.apply(this, args);
+    };
+  });
+  let writes = 0;
+  page.on('console', (entry) => {
+    if (entry.text() === 'stored') writes += 1;
+  });
   await open(page, '/workshop?bot=hunter&editor=blocks');
   await expect(counter(page)).toHaveText('14 of 500 nodes, 2 of 10 levels deep');
   await expectText(page, text('hunter'));
@@ -121,7 +132,6 @@ test('shows Hunter as the design does, without taking opening it for a change', 
   await expectText(page, text('hunter'));
   await expect(asText(page)).toHaveJSProperty('isContentEditable', false);
 
-  const before = await stored(page);
   await page.getByRole('button', { name: 'Zoom in' }).click();
   const size = async () => (await boxOf(blocks(page, 'shoot'))).width;
   const [zoomed, tile] = [await size(), await boxOf(tiles.first())];
@@ -130,7 +140,8 @@ test('shows Hunter as the design does, without taking opening it for a change', 
   expect(await boxOf(tiles.first())).toEqual(tile);
   // Two frames, which is when Blockly tells of changes.
   await page.waitForTimeout(100);
-  expect(await stored(page)).toEqual(before);
+  // Only the new copy of the bot.
+  expect(writes).toBe(1);
   expect(errors).toEqual([]);
 });
 
