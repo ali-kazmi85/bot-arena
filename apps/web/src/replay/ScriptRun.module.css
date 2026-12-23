@@ -1,0 +1,62 @@
+.script {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 96px;
+  margin: 0;
+  padding: 8px 0;
+  overflow: auto;
+  background: var(--color-background);
+  color: var(--color-text-muted);
+  counter-reset: line;
+  font: 400 15px / 24px var(--font-code);
+  font-variant-ligatures: none;
+  scrollbar-width: thin;
+}
+
+/* As wide as the longest line, so that a color reaches the end of it. */
+.script > span {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 24px;
+  padding-left: 6px;
+}
+
+/* The numbers aren't part of the text, so copying it leaves them out. */
+.script > span::before {
+  content: counter(line);
+  counter-increment: line;
+  flex: none;
+  min-width: 18px;
+  margin-right: 8px;
+  text-align: right;
+}
+
+.script mark {
+  background: var(--color-you);
+  color: var(--color-text-on-main);
+  font-weight: 500;
+}
+
+.script .action {
+  background: var(--color-you);
+  color: var(--color-text-on-main);
+  font-weight: 500;
+}
+
+/* It stays at the side of the box, over the end of a line that is too long to fit beside it. */
+.returned {
+  position: sticky;
+  right: 0;
+  margin-left: auto;
+  padding: 0 6px;
+  background: var(--color-background);
+  color: var(--color-sensor);
+  user-select: none;
+}
+
+@media (width < 1000px) {
+  .script {
+    max-height: 420px;
+  }
+}

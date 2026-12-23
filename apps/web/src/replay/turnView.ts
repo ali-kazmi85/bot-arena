@@ -32,12 +32,14 @@ export interface TurnView {
   sensors: SensorEffect[];
 }
 
+type Match = Pick<Replay, 'log' | 'traces'>;
+
 export const otherBot = (bot: BotId): BotId => (bot === 'A' ? 'B' : 'A');
 export const botIn = ({ bots }: MatchState, id: BotId) => bots[id === 'A' ? 0 : 1];
 
 const QUARTERS: Record<RadarResult, number> = { ahead: 0, right: 1, behind: 2, left: 3 };
 
-function sensorsOf({ traces }: Replay, turn: number, before: MatchState): SensorEffect[] {
+function sensorsOf({ traces }: Match, turn: number, before: MatchState): SensorEffect[] {
   // A script often asks the same thing several times in a turn. That is still one effect.
   const found = new Map<string, SensorEffect>();
   for (const bot of botIdSchema.options) {
@@ -59,7 +61,7 @@ function sensorsOf({ traces }: Replay, turn: number, before: MatchState): Sensor
 }
 
 /** What to draw for a turn. Turn 0 is the start, where nothing has happened yet. */
-export function turnView(replay: Replay, turn: number): TurnView {
+export function turnView(replay: Match, turn: number): TurnView {
   const after = stateAt(replay.log, turn);
   if (turn === 0) return { before: after, after, effects: [], sensors: [] };
   const before = stateAt(replay.log, turn - 1);

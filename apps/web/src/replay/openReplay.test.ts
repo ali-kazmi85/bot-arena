@@ -1,6 +1,7 @@
 import { MAX_INSTRUCTIONS, MAX_TURNS, type MatchEvent, type TraceStep } from '@bot-arena/contracts';
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
 import { describe, expect, it } from 'vitest';
+import type { Cast } from './cast.ts';
 import { openReplay } from './openReplay.ts';
 import { at, testLog, testTrace } from './testMatch.ts';
 
@@ -8,17 +9,21 @@ const { log, traces } = matchFixtures['move-failures'];
 const DAMAGED = /damaged or incomplete/;
 const UNSUPPORTED = /Reload the page to get the latest version/;
 const WRONG_TRACE = /sensor readings don’t fit this match/;
+const names = { A: 'Hunter', B: 'Sentry' };
+const cast: Cast = { names, you: 'A' };
 
 describe.each(Object.entries(matchFixtures))('%s', (_, fixture) => {
   it('opens with the traces it was given, and only those', () => {
-    expect(openReplay(fixture.log)).toEqual({
-      replay: { log: fixture.log, traces: {} },
+    expect(openReplay(fixture.log, { cast })).toEqual({
+      replay: { log: fixture.log, traces: {}, scripts: {} },
       problem: null,
     });
-    const opened = openReplay(fixture.log, { B: fixture.traces.B });
+    const opened = openReplay(fixture.log, {
+      cast: { names, you: 'B' },
+      traces: { B: fixture.traces.B },
+    });
     expect(opened.replay?.traces).toEqual({ B: fixture.traces.B });
     expect(opened.problem).toBeNull();
-    expect(openReplay(fixture.log, fixture.traces).problem).toBeNull();
   });
 });
 
@@ -48,7 +53,7 @@ it.each<[string, unknown, RegExp]>([
   ['another winner', { ...log, result: { ...log.result, winner: 'B' } }, DAMAGED],
   ['a missing last turn', { ...log, turns: log.turns.with(last, null as never) }, DAMAGED],
 ])('explains why it can’t show %s', (_, value, problem) => {
-  const opened = openReplay(value);
+  const opened = openReplay(value, { cast });
   expect(opened.replay).toBeNull();
   expect(opened.problem).toMatch(problem);
 });
@@ -61,7 +66,7 @@ it('never throws, and shows no log with a part missing or of a wrong type', () =
     for (const other of wrong) {
       if (JSON.stringify(other) === JSON.stringify(value)) continue;
       count += 1;
-      const { replay, problem } = openReplay(replace(other));
+      const { replay, problem } = openReplay(replace(other), { cast });
       expect([replay, typeof problem]).toEqual([null, 'string']);
     }
     if (typeof value !== 'object' || value === null) return;
@@ -105,8 +110,8 @@ describe('traces', () => {
       ),
     ],
   ])('shows the match without a wrong one, and says so: %s', (_, wrong) => {
-    const opened = openReplay(log, { A: wrong, B: traces.B });
-    expect(opened.replay).toEqual({ log, traces: { B: traces.B } });
+    const opened = openReplay(log, { cast, traces: { A: wrong } });
+    expect(opened.replay).toEqual({ log, traces: {}, scripts: {} });
     expect(opened.problem).toMatch(WRONG_TRACE);
   });
 });
@@ -126,7 +131,7 @@ it('opens the biggest match there can be', () => {
   const steps = Array.from({ length: MAX_TURNS }, () =>
     Array<TraceStep>(MAX_INSTRUCTIONS).fill(step),
   );
-  const opened = openReplay(biggest, { A: testTrace('A', steps) });
+  const opened = openReplay(biggest, { cast, traces: { A: testTrace('A', steps) } });
   expect(opened.problem).toBeNull();
   expect(opened.replay?.log.turns).toHaveLength(MAX_TURNS);
 });

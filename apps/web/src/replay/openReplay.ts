@@ -7,22 +7,36 @@ import {
   type EventLog,
   type Trace,
 } from '@bot-arena/contracts';
+import { mayReveal, type Cast } from './cast.ts';
 import { cellsAhead } from './grid.ts';
+import { builtInScript, canRun, ownScript, type ShownScript } from './matchScript.ts';
 
-/** A checked match. `traces` has only the bots whose trace this viewer was given. */
+/** A checked match. */
 export interface Replay {
   log: EventLog;
+  /** Only of bots that this viewer may see it of, and was given it for. */
   traces: Partial<Record<BotId, Trace>>;
+  /** Only of bots that have a trace above, which fits it. */
+  scripts: Partial<Record<BotId, ShownScript>>;
+}
+
+/** What comes with a log. The traces and the script are checked, so they can come from anywhere. */
+export interface Extras {
+  cast: Cast;
+  traces?: Partial<Record<BotId, unknown>> | undefined;
+  /** A `MatchScript`: what the viewer's own bot ran. The game knows the built-in bots' scripts. */
+  script?: unknown;
 }
 
 export type OpenedReplay =
-  /** `problem` says why a trace was left out. */
+  /** `problem` says why a trace or script was left out. */
   { replay: Replay; problem: string | null } | { replay: null; problem: string };
 
 const UNSUPPORTED =
   'This replay can’t be shown. It uses a format or a map that this version of the game doesn’t know. Reload the page to get the latest version.';
 const DAMAGED = 'This replay can’t be shown, because its data is damaged or incomplete.';
 const WRONG_TRACE = 'The sensor readings don’t fit this match, so they aren’t shown.';
+const WRONG_SCRIPT = 'The script doesn’t fit this match, so it isn’t shown.';
 
 /** Whether the log says that it's from another release, rather than being broken. */
 function isUnsupported(log: unknown): boolean {
@@ -55,21 +69,28 @@ export function stateAt(log: EventLog, turn: number) {
   return state;
 }
 
-/** Checks data from outside. A match with a wrong trace can still be watched, without it. */
-export function openReplay(
-  log: unknown,
-  traces: Partial<Record<BotId, unknown>> = {},
-): OpenedReplay {
+/** Checks data from outside. A match with a wrong trace or script can still be watched, without it. */
+export function openReplay(log: unknown, { cast, traces = {}, script }: Extras): OpenedReplay {
   const checked = eventLogSchema.safeParse(log);
   if (!checked.success)
     return { replay: null, problem: isUnsupported(log) ? UNSUPPORTED : DAMAGED };
-  const replay: Replay = { log: checked.data, traces: {} };
+  const replay: Replay = { log: checked.data, traces: {}, scripts: {} };
   let problem: string | null = null;
   for (const bot of botIdSchema.options) {
-    if (traces[bot] === undefined) continue;
-    const trace = traceSchema.safeParse(traces[bot]);
-    if (trace.success && fits(trace.data, checked.data, bot)) replay.traces[bot] = trace.data;
-    else problem = WRONG_TRACE;
+    // Another player's are left out without a word, even if they were passed in by mistake.
+    if (traces[bot] === undefined || !mayReveal(cast, bot)) continue;
+    const { data: trace } = traceSchema.safeParse(traces[bot]);
+    if (!trace || !fits(trace, checked.data, bot)) {
+      problem = WRONG_TRACE;
+      continue;
+    }
+    replay.traces[bot] = trace;
+    const builtIn = bot === cast.you ? undefined : cast.builtIn?.[bot];
+    if (builtIn === undefined && script === undefined) continue;
+    const shown = builtIn === undefined ? ownScript(script) : builtInScript(builtIn);
+    if (shown && trace.turns.every(({ steps }) => steps.every((step) => canRun(shown, step)))) {
+      replay.scripts[bot] = shown;
+    } else problem ??= WRONG_SCRIPT;
   }
   return { replay, problem };
 }

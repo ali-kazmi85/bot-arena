@@ -1,12 +1,22 @@
 import type { BotId, MatchState } from '@bot-arena/contracts';
 import { MAX_HEALTH } from '@bot-arena/contracts';
+import type { BuiltInBotId } from '@bot-arena/script/bots';
 
 /** Who the bots are, which the log doesn't say. */
 export interface Cast {
   names: Record<BotId, string>;
   /** The viewer's own bot. Without one, both are called by name. */
   you?: BotId | undefined;
+  /** Which of them are the game's own bots, whose scripts are public (ADR-009). */
+  builtIn?: Partial<Record<BotId, BuiltInBotId>> | undefined;
 }
+
+/**
+ * Whether the viewer may see a bot's script and what it did: only their own and the game's. This is
+ * the one place that decides it, and `openReplay` drops the rest before anything is shown.
+ */
+export const mayReveal = ({ you, builtIn }: Cast, bot: BotId): boolean =>
+  bot === you || builtIn?.[bot] !== undefined;
 
 export const labelOf = ({ names, you }: Cast, bot: BotId) => (bot === you ? 'You' : names[bot]);
 

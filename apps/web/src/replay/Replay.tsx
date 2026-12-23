@@ -1,20 +1,19 @@
-import type { BotId } from '@bot-arena/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { Notice } from '../ui/Notice.tsx';
 import type { Cast } from './cast.ts';
 import { Playback } from './playback.ts';
-import { openReplay, type Replay as CheckedReplay } from './openReplay.ts';
+import { openReplay, type Extras, type Replay as CheckedReplay } from './openReplay.ts';
 import { ReplayPlayer } from './ReplayPlayer.tsx';
 
-interface Props {
-  /** Checked here, so they can come from anywhere. Only their first values are used. */
+type Kind = ComponentProps<typeof ReplayPlayer>['kind'];
+
+interface Props extends Extras {
+  /** Checked here, so it can come from anywhere. Only its first value is used, as with the others. */
   log: unknown;
-  /** Only the traces that this viewer may see. */
-  traces?: Partial<Record<BotId, unknown>>;
-  cast: Cast;
+  kind: Kind;
 }
 
-function Loaded({ replay, cast }: { replay: CheckedReplay; cast: Cast }) {
+function Loaded({ replay, ...about }: { replay: CheckedReplay; cast: Cast; kind: Kind }) {
   const [playback] = useState(() => new Playback(replay.log.turns.length, window));
   useEffect(
     () => () => {
@@ -22,19 +21,19 @@ function Loaded({ replay, cast }: { replay: CheckedReplay; cast: Cast }) {
     },
     [playback],
   );
-  return <ReplayPlayer replay={replay} playback={playback} cast={cast} />;
+  return <ReplayPlayer {...{ replay, playback, ...about }} />;
 }
 
 /**
  * Shows a match, or says why it can't. It fills its place's height. Give each match a `key` of its
- * own, so that another one starts from the beginning.
+ * own, so that another one starts from the beginning. It has to be inside a router, for “Edit line N”.
  */
-export function Replay({ log, traces, cast }: Props) {
-  const [{ replay, problem }] = useState(() => openReplay(log, traces));
+export function Replay({ log, kind, ...extras }: Props) {
+  const [{ replay, problem }] = useState(() => openReplay(log, extras));
   return (
     <>
       {problem !== null && <Notice message={problem} />}
-      {replay && <Loaded replay={replay} cast={cast} />}
+      {replay && <Loaded {...{ replay, kind }} cast={extras.cast} />}
     </>
   );
 }

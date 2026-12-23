@@ -6,17 +6,18 @@
 }
 
 /* On a phone the page scrolls, so the arena can be as wide as the window. */
-@media (width < 800px) {
+@media (width < 1000px) {
   .stage {
-    min-height: min(100vw + 52px, 60vh);
+    flex: none;
+    height: min(100vw + 28px, 60vh);
   }
 }
 
 .arena {
   position: relative;
-  width: min(100cqw - 32px, 100cqh - 84px);
+  width: min(100cqw - 32px, 100cqh - 60px);
   aspect-ratio: 1;
-  margin: 42px auto;
+  margin: 30px auto;
 }
 
 .arena svg {
@@ -101,9 +102,6 @@
 .tag {
   position: absolute;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
   max-width: 150px;
   padding-block: 4px;
   font: 600 16px/1.2 var(--font-display);
@@ -119,20 +117,4 @@
     0 0 3px var(--color-background),
     0 0 3px var(--color-background);
   white-space: nowrap;
-}
-
-.pips {
-  display: flex;
-  gap: 2px;
-}
-
-.pips span {
-  width: 11px;
-  height: 7px;
-  border: 1.5px solid currentColor;
-  background: var(--color-background);
-}
-
-.pips .full {
-  background: currentColor;
 }
