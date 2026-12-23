@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { MAX_LOOP_COUNT, MAX_NODES, measureProgram, programSchema } from '@bot-arena/contracts';
+import {
+  MAX_LEVELS,
+  MAX_LOOP_COUNT,
+  MAX_NODES,
+  measureProgram,
+  programSchema,
+} from '@bot-arena/contracts';
 import type { Program } from '@bot-arena/contracts';
 import { builtInBots, builtInPrograms, formatProgram, parseScript } from '@bot-arena/script';
 import * as Blockly from 'blockly/core';
@@ -222,7 +228,7 @@ describe('choices', () => {
     ...['', ' ', '0', '00', '05', '100', '999', '-1', '+1', '1.5', '1.0', '1,5', '1e1', '0x10'],
     ...['five', 'O', 'NaN', 'Infinity', 'forever', '5 5', '٥', '５', '²', '5️⃣', '5\u200b', '5;'],
     ...[0, 100, 1.5, -1, NaN, Infinity, null, undefined, {}, [7], true],
-  ])('a loop count refuses %j and keeps the last good one', (wrong) => {
+  ])('a loop count refuses %j and keeps the one it had', (wrong) => {
     const block = first(build(workspace, [loopTimes('42')]));
     block.setFieldValue(wrong, 'COUNT');
     expect(program()).toEqual(programOf('loop 42 { }'));
@@ -616,6 +622,29 @@ function connectSomewhere(random: Random, block: Blockly.Block): void {
   if (own && open.length > 0) own.connect(pick(random, open) as Blockly.Connection);
 }
 
+/** The words a stack shows, from the top, with a brace around what is inside each block. */
+function shownBy(start: Blockly.Block | null): string {
+  let text = '';
+  for (let block = start; block; block = block.getNextBlock()) {
+    for (const { fieldRow, connection } of block.inputList) {
+      const words = fieldRow.map((field) => field.getText()).join(' ');
+      // The text has no word for how a loop repeats, only the count.
+      text += ` ${words.replace(/(forever|times)$/, '')} `;
+      const inside = shownBy(connection?.targetBlock() ?? null);
+      if (connection) text += connection.getCheck()?.[0] === 'Statement' ? `{${inside}}` : inside;
+    }
+    text += '\n';
+  }
+  return text;
+}
+
+/** The levels of `if` and `loop` around a block, with the block itself. */
+function levelOf(block: Blockly.Block): number {
+  const around = block.getSurroundParent();
+  const own = block.type === 'if' || block.type === 'loop' ? 1 : 0;
+  return own + (around ? levelOf(around) : 0);
+}
+
 /** Works out from Blockly's plain list of blocks whether there is anything to report. */
 function shouldBeValid(): boolean {
   const blocks = workspace.getAllBlocks(false);
@@ -627,7 +656,8 @@ function shouldBeValid(): boolean {
     blocks.every(({ inputList }) =>
       inputList.every(({ name, connection }) => !/^IF/.test(name) || connection?.isConnected()),
     ) &&
-    blocks.length <= 500
+    blocks.length <= MAX_NODES &&
+    blocks.every((block) => levelOf(block) <= MAX_LEVELS)
   );
 }
 
@@ -643,8 +673,7 @@ describe('any arrangement', () => {
         // Undo needs each edit's events to have been passed on.
         await settle();
         const { program: script, problems: found, blockIds, nodes } = readProgram(workspace);
-        const deep = found.some(({ message }) => message.includes('levels deep'));
-        expect(script !== null).toBe(shouldBeValid() && !deep);
+        expect(script !== null).toBe(shouldBeValid());
         expect(script === null).toBe(found.length > 0);
         for (const { blockId, input, message } of found) {
           const block = workspace.getBlockById(blockId);
@@ -657,6 +686,7 @@ describe('any arrangement', () => {
           continue;
         }
         expect(programSchema.safeParse(script).success).toBe(true);
+        expect(script).toEqual(programOf(shownBy(workspace.getTopBlocks(false)[0] ?? null)));
         expect(blockIds.size).toBe(workspace.getAllBlocks(false).length);
         expect(nodes).toBe(blockIds.size);
         expect(programOf(formatProgram(script).text)).toEqual(script);

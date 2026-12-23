@@ -4,7 +4,8 @@ const COUNT = /^[1-9]\d?$/;
 
 /**
  * How many times a loop repeats: 1 to 99, written as the text editor wants it. Anything else shows
- * as wrong while it's typed, and the last good count comes back when the player leaves the field.
+ * as wrong while it's typed. If the player leaves it like that, the count from before the edit comes
+ * back.
  */
 export class CountField extends Blockly.FieldTextInput {
   private used = false;
