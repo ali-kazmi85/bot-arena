@@ -1,0 +1,84 @@
+import { programSchema, type Program, type Statement } from '@bot-arena/contracts';
+import { builtInBots, builtInPrograms, formatProgram, parseScript } from '@bot-arena/script';
+import { describe, expect, it } from 'vitest';
+import {
+  designScript,
+  randomFrom,
+  randomProgram,
+  times,
+} from '../../../../packages/script/test/helpers.ts';
+import { sameContent, scriptFile } from './content.ts';
+
+/** A program with `inner` inside `levels` loops. */
+function nested(levels: number, inner: (firstId: number) => Statement[]): Program {
+  const wrap = (id: number): Statement[] =>
+    id > levels ? inner(id) : [{ id, type: 'loop', count: null, body: wrap(id + 1) }];
+  return programSchema.parse({ astVersion: 1, body: wrap(1) });
+}
+
+describe('the exported file of a block script', () => {
+  it.each(builtInBots)('of $name is its text', ({ id, text }) => {
+    const file = scriptFile({ type: 'blocks', program: builtInPrograms[id] });
+    expect(file).toEqual({ text, tooManyBytes: null });
+    expect(parseScript(file.text).program).toEqual(builtInPrograms[id]);
+  });
+
+  it('parses back to the same AST, for generated scripts', () => {
+    const random = randomFrom(16);
+    let checked = 0;
+    for (let i = 0; i < 1000; i += 1) {
+      const program = randomProgram(random, 5, 5);
+      if (!programSchema.safeParse(program).success) continue;
+      const { text, tooManyBytes } = scriptFile({ type: 'blocks', program });
+      expect(tooManyBytes).toBeNull();
+      expect(parseScript(text).program).toEqual(program);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(700);
+  });
+
+  it('leaves out the indentation if the text would be too long with it', () => {
+    const program = nested(10, (id) =>
+      times(490, (index) => ({ id: id + index, type: 'turn', direction: 'right' })),
+    );
+    expect(parseScript(formatProgram(program).text).program).toBeNull();
+    const { text, tooManyBytes } = scriptFile({ type: 'blocks', program });
+    expect(tooManyBytes).toBeNull();
+    expect(parseScript(text).program).toEqual(program);
+  });
+
+  it('is complete and gives its size if it can’t be made short enough', () => {
+    const program = nested(0, (id) => [
+      {
+        id,
+        type: 'if',
+        branches: times(499, (index) => ({
+          condition: { id: id + 1 + index, sensor: 'radar', value: 'behind' },
+          body: [],
+        })),
+        else: null,
+      },
+    ]);
+    const { text, tooManyBytes } = scriptFile({ type: 'blocks', program });
+    expect(text).toBe(formatProgram(program).text);
+    expect(tooManyBytes).toBe(text.length);
+  });
+});
+
+it.each([designScript, '', '# é 🤖\r\nmove\r# end', 'move \n\n\n', 'x'.repeat(50_000)])(
+  'the exported file of a text script is what the player wrote: %.30j',
+  (text) => {
+    expect(scriptFile({ type: 'text', text })).toEqual({ text, tooManyBytes: null });
+  },
+);
+
+it('tells content apart by type and text, not by the order of its keys', () => {
+  const blocks = { type: 'blocks', program: builtInPrograms.sentry } as const;
+  const reordered = {
+    program: { body: blocks.program.body, astVersion: 1 },
+    type: 'blocks',
+  } as const;
+  expect(sameContent(blocks, reordered)).toBe(true);
+  expect(sameContent(blocks, { type: 'blocks', program: builtInPrograms.hunter })).toBe(false);
+  expect(sameContent(blocks, { type: 'text', text: scriptFile(blocks).text })).toBe(false);
+});
