@@ -84,8 +84,8 @@ export function createKit(colors: Colors) {
           polygonOffsetUnits: 1,
         }),
       ),
-    flat: (color: ColorName, { over = color, share = 1 } = {}) =>
-      own(new MeshBasicMaterial({ color: mix(color, over, share) })),
+    flat: (color: ColorName, { over = color, share = 1, isLate = false } = {}) =>
+      own(new MeshBasicMaterial({ color: mix(color, over, share), transparent: isLate })),
     /** Light on the floor. */
     glow: (color: ColorName) =>
       own(
@@ -104,6 +104,9 @@ export function createKit(colors: Colors) {
     /** For effects: lines that nothing hides. They're drawn last, in the order given to them. */
     mark: (color: ColorName, width: number) =>
       inkOf(colors[color], width, { transparent: true, depthTest: false }),
+    /** The same, but under the bots, which are drawn after it. */
+    markUnder: (color: ColorName, width: number) =>
+      inkOf(colors[color], width, { depthTest: false, depthWrite: false }),
     /** Fainter lines, only where walls are in front of them. */
     hidden: (color: ColorName, width: number) =>
       inkOf(mix(color, 'wall-right', 0.4), width, { depthFunc: GreaterDepth, depthWrite: false }),

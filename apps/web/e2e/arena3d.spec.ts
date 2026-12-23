@@ -193,6 +193,13 @@ test.describe('the switch', () => {
   }
 });
 
+/** Plays for this long with few frames, since drawing is slow without a graphics card. */
+async function play(page: Page, ms: number) {
+  // The first frame only starts the clock, and a frame never counts for more than 100 ms.
+  await page.clock.fastForward(16);
+  for (let left = ms; left > 0; left -= 90) await page.clock.fastForward(Math.min(left, 90));
+}
+
 /** What the last picture was, with where the names are. */
 const picture = async (page: Page) => ({
   drawn: (await read(page)).drawn,
@@ -209,7 +216,7 @@ const count = ({ drawn }: Awaited<ReturnType<typeof picture>>) => {
 test('a pause, a step or a jump at any moment of an effect shows exactly the logged state', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 800, height: 700 });
+  await page.setViewportSize({ width: 400, height: 500 });
   await open3D(page, everyEffect);
   const last = everyEffect.log.turns.length;
   const settled = [];
@@ -249,8 +256,7 @@ test('a pause, a step or a jump at any moment of an effect shows exactly the log
       for (const part of [0.1, 0.25, 0.45, 0.65, 0.9]) {
         await goTo(page, turn - 1);
         await page.keyboard.press('Space');
-        // The first frame only starts the clock.
-        await page.clock.runFor(16 + part * turnMs);
+        await play(page, part * turnMs);
         await expectTurn(page, turn, last);
         const moving = await picture(page);
         const [key, change] = ways[way % ways.length] ?? ['Space', 0];
@@ -271,7 +277,7 @@ test('a pause, a step or a jump at any moment of an effect shows exactly the log
   await page.keyboard.press('Home');
   for (let time = 0; time < 2; time += 1) {
     await page.keyboard.press('Space');
-    await page.clock.runFor(200 * last + 300);
+    await play(page, 200 * last + 300);
     await expect(button(page, 'Play')).toBeVisible();
     expect(await picture(page)).toEqual(settled[last]);
   }
@@ -282,7 +288,7 @@ test('changing the view, the speed or the tab in the middle of an effect takes n
 }) => {
   await open3D(page, everyEffect);
   await page.keyboard.press('Space');
-  await page.clock.runFor(16 + 400);
+  await play(page, 400);
   const moving = await picture(page);
   // Bot B is on its way from (6, 6) to (6, 7), with the burst around it.
   const y = moving.drawn?.state.bots[1]?.y ?? 0;
@@ -319,6 +325,26 @@ test('changing the view, the speed or the tab in the middle of an effect takes n
   expect((await picture(page)).drawn?.state.bots[1]?.health).toBe(2);
 });
 
+test('changing the size of the window in the middle of an effect keeps the moment', async ({
+  page,
+}) => {
+  await open3D(page, everyEffect);
+  await page.keyboard.press('Space');
+  await play(page, 400);
+  const moving = await picture(page);
+  const { draws } = await read(page);
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect.poll(async () => (await read(page)).draws).toBeGreaterThan(draws);
+  // The clock stands still, so only the size has changed.
+  const smaller = await picture(page);
+  expect(smaller.drawn?.state).toEqual(moving.drawn?.state);
+  expect(smaller.drawn?.effects).toEqual(moving.drawn?.effects);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(async () => await picture(page)).toEqual(moving);
+  await play(page, 400);
+  await expectTurn(page, 2, everyEffect.log.turns.length);
+});
+
 test('with reduced motion, bots jump, a hit is a still burst and nothing moves', async ({
   page,
 }) => {
@@ -327,7 +353,7 @@ test('with reduced motion, bots jump, a hit is a still burst and nothing moves',
   const settled = await picture(page);
   await page.keyboard.press('Home');
   await page.keyboard.press('Space');
-  await page.clock.runFor(16 + 400);
+  await play(page, 400);
   expect(await picture(page)).not.toEqual(settled);
 
   // The setting is changed in the middle of the turn.
@@ -358,11 +384,14 @@ test('playing a match again and again keeps no more than playing it once', async
   const held = () => page.evaluate(() => window.replay.arena.held().at(-1));
   const playAll = async () => {
     await page.keyboard.press('Space');
-    await page.clock.runFor(1300);
+    await play(page, 1300);
     await expect(button(page, 'Play')).toBeVisible();
     return held();
   };
+  // Nothing has to be compiled while it plays.
+  const programs = (await held())?.programs;
   const once = await playAll();
+  expect(once?.programs).toBe(programs);
   expect(once?.geometries).toBeGreaterThan(20);
   await playAll();
   expect(await playAll()).toEqual(once);

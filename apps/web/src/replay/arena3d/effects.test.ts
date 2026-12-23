@@ -21,7 +21,7 @@ import { turnView } from '../turnView.ts';
 import { phaseOf } from '../viewer.ts';
 import { fit, project } from './camera.ts';
 import { linesOf, readArena } from './readArena.ts';
-import { testArena, token as valueOf } from './testArena.ts';
+import { named, testArena, token as valueOf } from './testArena.ts';
 
 /*
  * What an effect in the scene says, measured from its shapes, against the log and the trace
@@ -382,6 +382,28 @@ it('shows all of an effect in every corner, in a place of any size', () => {
           expect(seen.y).toBeGreaterThan(edge);
           expect(seen.y).toBeLessThan(size.height - edge);
         }
+      }
+    }
+  }
+});
+
+it('draws the rays of a hit under the bots, a shot over them, and arrows and health on top', () => {
+  const arena = testArena();
+  show(arena, chase, chaseTraces, 1);
+  const orderOf = (name: string, of: Object3D = arena.scene) => {
+    // Three.js asks the closest group that a thing is in.
+    let object: Object3D | null = named(of, name);
+    while (object && !('isGroup' in object)) object = object.parent;
+    return object?.renderOrder ?? 0;
+  };
+  for (const id of ['A', 'B']) {
+    const bot = named(arena.scene, `bot-${id}`);
+    const body = orderOf('body', bot);
+    for (const under of ['wall', 'scan', 'radar', 'hit']) expect(orderOf(under)).toBeLessThan(body);
+    for (const over of ['shot', 'move-failed', 'gem']) {
+      expect(orderOf(over)).toBeGreaterThan(body);
+      for (const top of ['arrow', 'health']) {
+        expect(orderOf(top, bot)).toBeGreaterThan(orderOf(over));
       }
     }
   }

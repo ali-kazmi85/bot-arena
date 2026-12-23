@@ -92,11 +92,11 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
     });
     return object.add(...parts);
   };
-  const inksOf = (width: number) => ({
+  const inksOf = (width: number, edge: number, mark = kit.mark) => ({
     /** A dark edge around the lines, which makes them stand out from anything. */
-    dark: kit.mark('background', width + EDGE),
-    you: kit.mark('you', width),
-    opponent: kit.mark('opponent', width),
+    dark: mark('background', width + edge),
+    you: mark('you', width),
+    opponent: mark('opponent', width),
   });
   const toneOf = (bot: BotId) => (bot === yellow ? 'you' : 'opponent');
 
@@ -106,7 +106,7 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
   );
   const lights = { you: kit.glow('you'), opponent: kit.glow('opponent') };
   const beamShape = kit.lineShape([0, 0, 0, 0, 0, -1]);
-  const [beamInks, coreInk] = [inksOf(0.15), kit.mark('beam', 0.06)];
+  const [beamInks, coreInk] = [inksOf(0.15, EDGE / 2), kit.mark('beam', 0.06)];
   const shots = pool<Drawn<'shot'>>(() => {
     const beam = kit.line(beamShape, beamInks.you);
     beam.name = 'tone';
@@ -125,11 +125,11 @@ export function createEffects(kit: Kit, yellow: BotId, toCamera: Quaternion) {
     };
   });
 
-  const [rayShape, rayInks] = [kit.lineShape(RAYS), inksOf(0.09)];
+  const [rayShape, rayInks] = [kit.lineShape(RAYS), inksOf(0.09, EDGE, kit.markUnder)];
   const hits = pool<Drawn<'hit'>>(() => {
     const rays = kit.line(rayShape, rayInks.you);
     rays.name = 'tone';
-    const object = make('hit', LAYERS.effects, kit.line(rayShape, rayInks.dark), rays);
+    const object = make('hit', LAYERS.hits, kit.line(rayShape, rayInks.dark), rays);
     object.quaternion.copy(toCamera);
     return {
       object,

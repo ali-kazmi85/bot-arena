@@ -28,13 +28,13 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
         ? kit.solid('you', 'you-shade', 'you-shade')
         : kit.solid('opponent-top', 'opponent-left', 'opponent-right'),
       edges: kit.ink(isYellow ? 'you-line' : 'opponent-line'),
-      arrow: kit.flat('text-on-main'),
+      arrow: kit.flat('text-on-main', { isLate: true }),
     },
     // Only an outline, as on the 2D grid.
     destroyed: {
       body: kit.solid('arena-floor', 'arena-floor', 'arena-floor'),
       edges: kit.ink(color, 0.05, { dashed: true, dashSize: 0.12, gapSize: 0.08 }),
-      arrow: kit.flat(color),
+      arrow: kit.flat(color, { isLate: true }),
     },
   };
 
@@ -48,7 +48,9 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
     looks.alive.arrow,
   );
   front.name = 'arrow';
-  turning.add(body, edges, front);
+  // Only a group can be in a layer of its own.
+  const pointing = new Group().add(front);
+  turning.add(body, edges, pointing);
 
   const health = new Group();
   health.name = 'health';
@@ -85,6 +87,7 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
     kit.lines(kit.edgesOf(cell), kit.ink(color)),
   );
   setLayer(group, LAYERS.bots);
+  setLayer(pointing, LAYERS.arrows);
   // What happens around a bot doesn't hide it, and its parts are drawn as they're listed.
   health.renderOrder = LAYERS.health;
   health.children.forEach((part, order) => {
