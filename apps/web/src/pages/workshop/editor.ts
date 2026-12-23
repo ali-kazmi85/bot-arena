@@ -1,5 +1,5 @@
 /**
- * What an editor in the workshop's slot is given. `Value` is a `Program` for blocks (#18) and the
+ * What an editor in the workshop's slot is given. `Value` is a `BlockContent` for blocks and the
  * player's text for text (#19).
  */
 export interface EditorProps<Value> {
@@ -10,8 +10,9 @@ export interface EditorProps<Value> {
   initial: Value;
   /**
    * Call it with the whole script on every change, and it's saved at once. Never wait to call it:
-   * a closed tab gives no second chance, so the last edits would be lost. A program has to be one
-   * that `programSchema` accepts, while text can have errors.
+   * a closed tab gives no second chance, so the last edits would be lost. Only the player's own
+   * changes count, so opening a script doesn't call it. The program of a block script has to be one
+   * that `programSchema` accepts, with a draft beside it for the rest. Text can have errors.
    */
   onChange: (value: Value) => void;
 }

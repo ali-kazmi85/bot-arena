@@ -1,3 +1,10 @@
+/* As tall as the window, so that the editor and the panel each scroll on their own. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--header-height));
+}
+
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -29,20 +36,33 @@
 
 .columns {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) 360px;
-  min-height: calc(100vh - var(--header-height) - 72px);
+  flex: 1 0 480px;
+  min-height: 0;
+}
+
+.editor {
+  min-width: 0;
+  overflow: auto;
 }
 
 .panel {
   padding: 24px;
+  overflow: auto;
   border-left: 1px solid var(--color-line);
   background: var(--color-surface);
 }
 
 @media (width < 800px) {
+  .frame {
+    height: auto;
+  }
+
   .columns {
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
+    flex: none;
   }
 
   .panel {
