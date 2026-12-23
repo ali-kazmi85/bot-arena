@@ -52,7 +52,10 @@ test('shows scripts in the design’s colors, with nothing from another site', a
       problems.push(request.url());
   });
   page.on('response', (response) => {
-    if (response.status() >= 400) problems.push(response.url());
+    // This server answers with the game's page if a file is missing, where the real one has a 404.
+    const isPage = response.headers()['content-type']?.startsWith('text/html');
+    const missing = isPage && !response.url().endsWith('/blocks-test');
+    if (response.status() >= 400 || missing) problems.push(response.url());
   });
   await page.reload();
   for (const program of Object.values(builtInPrograms)) {
@@ -79,7 +82,7 @@ test('shows scripts in the design’s colors, with nothing from another site', a
   // The tick beside the chosen value is one of Blockly's own pictures.
   const picture = page.waitForResponse(/sprites\.svg$/);
   await blocks(page, 'scan').locator('.blocklyEditableField').click();
-  expect((await picture).status()).toBe(200);
+  expect((await picture).headers()['content-type']).toBe('image/svg+xml');
   await expect(page.locator('.blocklyMenuItemSelected .blocklyMenuItemCheckbox')).toBeVisible();
   await page.keyboard.press('Escape');
   // Its styles name others that are only fetched when they're needed, such as cursors.
@@ -88,7 +91,11 @@ test('shows scripts in the design’s colors, with nothing from another site', a
     [...css.matchAll(/url\("?([^)"]*\/blockly\/[^)"]*)/g)].map(([, url]) => url),
   );
   expect(files.size).toBe(3);
-  for (const file of files) expect((await page.request.get(file ?? '')).status()).toBe(200);
+  for (const file of files) {
+    const response = await page.request.get(file ?? '');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).not.toContain('text/html');
+  }
   expect(problems).toEqual([]);
 });
 
