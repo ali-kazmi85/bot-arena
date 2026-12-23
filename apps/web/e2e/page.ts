@@ -106,8 +106,8 @@ export async function boxOf(locator: Locator) {
 export function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const things: { name: string; node: Node; rect: DOMRect }[] = [];
-    // Only what these show: the rest of a long script, list or palette is scrolled out of them.
-    const scrolled = '.injectionDiv, .cm-scroller, section[aria-labelledby] ul';
+    // Only what these show: the rest of a long script, list, palette or name is cut off.
+    const scrolled = 'bdi, .injectionDiv, .cm-scroller, section[aria-labelledby] ul';
     const cut = (rect: DOMRect, { left, top, right, bottom }: DOMRect) => {
       const [x, y] = [Math.max(rect.left, left), Math.max(rect.top, top)];
       const width = Math.min(rect.right, right) - x;
