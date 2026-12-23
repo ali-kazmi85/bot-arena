@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
@@ -10,7 +10,7 @@ import { CopyNotice } from './CopyNotice.tsx';
 import { LanguageReference } from './LanguageReference.tsx';
 import { LazyBlockEditor } from './LazyBlockEditor.tsx';
 import { LazyTextEditor } from './LazyTextEditor.tsx';
-import { lostDraft, typeName } from './messages.ts';
+import { changedSince, lostDraft, typeName } from './messages.ts';
 import { SaveNotice } from './SaveNotice.tsx';
 import { ScriptName } from './ScriptName.tsx';
 import { ScriptPanel } from './ScriptPanel.tsx';
@@ -18,7 +18,7 @@ import { ScriptText } from './ScriptText.tsx';
 import { useCopyToText } from './useCopyToText.ts';
 import { useExport } from './useExport.ts';
 import { WorkshopFrame } from './WorkshopFrame.tsx';
-import { scriptLink } from './workshopLink.ts';
+import { readEditRequest, scriptLink } from './workshopLink.ts';
 
 interface Props {
   id: string;
@@ -31,6 +31,10 @@ export function OpenScript({ id, script, saved }: Props) {
   const { name, content, version } = script;
   usePageTitle(name);
   const navigate = useNavigate();
+  const edit = readEditRequest(useLocation().state);
+  /** An editor that takes in another tab's change leaves the player where they are. */
+  const [firstVersion] = useState(version);
+  const start = version === firstVersion ? (edit ?? undefined) : undefined;
   const { warning, exportScript } = useExport();
   const copying = useCopyToText(script);
   /** What the blocks say now, which can be more than their last finished version. */
@@ -91,6 +95,7 @@ export function OpenScript({ id, script, saved }: Props) {
               <Link to={scriptLink(copy.id)}>Open your version</Link>
             </Notice>
           )}
+          {edit?.hasChanged && <Notice message={changedSince(edit)} />}
           {hasLostDraft(content) && <Notice message={lostDraft} />}
           <CopyNotice result={copying.result} />
           {warning !== null && <Notice message={warning} />}
@@ -102,6 +107,7 @@ export function OpenScript({ id, script, saved }: Props) {
           <LazyBlockEditor
             key={`${id} ${version}`}
             initial={content}
+            start={start}
             onChange={save}
             onText={setText}
           />
@@ -109,6 +115,7 @@ export function OpenScript({ id, script, saved }: Props) {
           <LazyTextEditor
             key={`${id} ${version}`}
             initial={content.text}
+            start={start}
             onChange={(typed) => {
               save({ type: 'text', text: typed });
             }}

@@ -1,5 +1,6 @@
 import type { Content } from '../../scripts/content.ts';
 import type { SaveProblem, UnreadableScript } from '../../scripts/store.ts';
+import type { EditRequest } from './workshopLink.ts';
 
 export const typeName = (type: Content['type']) =>
   type === 'blocks' ? 'Block script' : 'Text script';
@@ -29,3 +30,6 @@ export const tooBigToCopy = (bytes: number, limit: number) =>
 
 export const tooManyBytes = (bytes: number) =>
   `The file has the whole script, but at ${bytes.toLocaleString('en-US')} bytes it’s over the 10 KB limit, so it can’t be used as a text script.`;
+
+export const changedSince = ({ line, was }: Pick<EditRequest, 'line' | 'was'>) =>
+  `This script has changed since the match. In the match, line ${line} was “${was}”.`;

@@ -2,7 +2,7 @@ import type { Facing, RadarResult, TraceStep } from '@bot-arena/contracts';
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
 import { expect, it } from 'vitest';
 import { cellsAhead } from './grid.ts';
-import { openReplay, stateAt } from './openReplay.ts';
+import { stateAt, type Replay } from './openReplay.ts';
 import { at, testLog, testTrace } from './testMatch.ts';
 import { turnView } from './turnView.ts';
 
@@ -45,11 +45,8 @@ it('reads a turn’s effects from its events', () => {
 it('has sensor effects for exactly the bots with a trace', () => {
   let count = 0;
   for (const fixture of Object.values(matchFixtures)) {
-    const botsWith = (given: Parameters<typeof openReplay>[1]) => {
-      const { replay } = openReplay(fixture.log, given);
-      if (!replay) throw new Error('A fixture must open.');
-      return fixture.log.turns.map(({ turn }) => turnView(replay, turn).sensors);
-    };
+    const botsWith = (traces: Replay['traces']) =>
+      fixture.log.turns.map(({ turn }) => turnView({ log: fixture.log, traces }, turn).sensors);
     const [none, a, b, both] = [
       {},
       { A: fixture.traces.A },

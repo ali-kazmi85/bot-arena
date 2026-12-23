@@ -1,60 +1,22 @@
 // The replay player on a page of its own, until #33 gives the game matches to show.
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { matchFixtures } from '../../../packages/contracts/fixtures/index.ts';
 import type { EventLog } from '../../../packages/contracts/src/index.ts';
 import { at, testLog, testTrace } from '../src/replay/testMatch.ts';
 import { boxOf, layoutProblems, textSmallerThan } from './page.ts';
-import type { ReplayPage } from './replay/page.tsx';
-import { bundle, openTestPage, type PageFiles } from './testPage.ts';
-
-declare global {
-  interface Window {
-    replay: ReplayPage;
-  }
-}
-
-const test = base.extend<{ replayPage: undefined }, { files: PageFiles }>({
-  files: [
-    // Playwright requires the first argument to be a destructuring pattern.
-    // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
-      await use(await bundle('replay/page.tsx'));
-    },
-    { scope: 'worker' },
-  ],
-  replayPage: [
-    async ({ page, files }, use) => {
-      // Time stands still, except where a test moves it.
-      await page.clock.install();
-      await openTestPage(page, '/replay-test', files);
-      await page.clock.pauseAt(Date.now() + 60_000);
-      await use(undefined);
-    },
-    { auto: true },
-  ],
-});
-
-type Shown = Parameters<ReplayPage['show']>[0];
-const names = { A: 'Hunter', B: 'Sentry' };
-const fight = matchFixtures['move-failures'];
-
-const show = async (page: Page, shown: Partial<Shown> = {}) => {
-  await page.evaluate(
-    (props) => {
-      window.replay.show(props);
-    },
-    { log: fight.log, cast: { names }, ...shown },
-  );
-};
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const timeline = (page: Page) => page.getByRole('slider', { name: 'Turn' });
-const arena = (page: Page) => page.getByRole('img', { name: 'health' });
-const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
-const expectTurn = (page: Page, turn: number, last = fight.log.turns.length) =>
-  expect(
-    page.getByText(turn === 0 ? `Start of ${last} turns` : `Turn ${turn} of ${last}`),
-  ).toBeVisible();
-const goTo = (page: Page, turn: number) => timeline(page).fill(String(turn));
+import {
+  arena,
+  arenaNames,
+  button,
+  expectTurn,
+  fight,
+  goTo,
+  names,
+  part,
+  show,
+  test,
+  timeline,
+} from './replayPage.ts';
 
 /** What is drawn at each of the turns, read from where the browser puts the shapes. */
 function drawnAt(page: Page, turns: number[]) {
@@ -79,13 +41,15 @@ function drawnAt(page: Page, turns: number[]) {
       value?.set?.call(slider, String(turn));
       slider?.dispatchEvent(new Event('input', { bubbles: true }));
       await Promise.resolve();
-      const tags = [...document.querySelectorAll('bdi')].map((name) => {
-        const pips = [...(name.nextElementSibling?.children ?? [])];
-        const colors = pips.map((pip) => getComputedStyle(pip).backgroundColor);
-        const own = getComputedStyle(name).color;
-        return colors.filter((color) => color === own).length;
-      });
-      const bots = ['A', 'B'].map((id, index) => {
+      const healthOf = (id: string) => {
+        const row = document.querySelector(`[data-part=health-${id}]`);
+        if (!row) throw new Error('The health is not shown.');
+        const own = getComputedStyle(row).color;
+        const pips = [...row.querySelectorAll('[aria-hidden] > span')];
+        const full = pips.filter((pip) => getComputedStyle(pip).backgroundColor === own).length;
+        return row.textContent.endsWith(`${full}/3`) ? full : null;
+      };
+      const bots = ['A', 'B'].map((id) => {
         const bot = find(`[data-part=bot-${id}]`);
         const matrix = bot.getScreenCTM();
         if (!matrix) throw new Error('The bot is not drawn.');
@@ -100,7 +64,7 @@ function drawnAt(page: Page, turns: number[]) {
           '-1,0': 'west',
         };
         const facing = facings[`${dx},${dy}`];
-        return { id, ...middle, facing, health: tags[index] };
+        return { id, ...middle, facing, health: healthOf(id) };
       });
       const pickups = [...document.querySelectorAll('[data-part=pickup]')].map((gem) => {
         const { x, y, width, height } = gem.getBoundingClientRect();
@@ -115,7 +79,7 @@ function drawnAt(page: Page, turns: number[]) {
 
 for (const [name, { log, traces }] of Object.entries(matchFixtures)) {
   test(`shows every logged state of ${name}, however it is reached`, async ({ page }) => {
-    await show(page, { log, traces });
+    await show(page, { log, traces, cast: { names, you: 'A' } });
     const states = [log.initialState, ...log.turns.map(({ state }) => state)];
     const turns = states.map((_, turn) => turn);
     const forwards = await drawnAt(page, turns);
@@ -129,7 +93,7 @@ for (const [name, { log, traces }] of Object.entries(matchFixtures)) {
 }
 
 test('playing to a turn shows the same as jumping to it', async ({ page }) => {
-  await show(page, { traces: fight.traces });
+  await show(page, { traces: fight.traces, cast: { names, you: 'A' } });
   const last = fight.log.turns.length;
   const jumped = await drawnAt(
     page,
@@ -225,7 +189,7 @@ test('the keys do nothing while the player types or chooses', async ({ page }) =
 });
 
 test('Space presses a button reached by keyboard, but plays after a click', async ({ page }) => {
-  await show(page, { traces: fight.traces });
+  await show(page, { traces: fight.traces, cast: { names, you: 'A' } });
   await button(page, 'Step forward').focus();
   await page.keyboard.press('Space');
   await expectTurn(page, 1);
@@ -380,6 +344,7 @@ const energy = [
 ];
 /** Turns that together have every effect, in several directions, with bot A's sensors. */
 const everyEffect = {
+  cast: { names, you: 'A' as const },
   log: testLog({ A: at(3, 6, 'east'), B: at(6, 6, 'south'), pickups: energy }, [
     {
       events: [
@@ -559,7 +524,7 @@ test('the viewer’s own bot is the yellow triangle, on either side', async ({ p
   await show(page, { cast: { names, you: 'B' } });
   await expect(part(page, 'bot-B').locator('rect')).toHaveCount(0);
   await expect(part(page, 'bot-A').locator('rect')).toHaveCount(1);
-  await expect(page.locator('bdi')).toHaveText(['Hunter', 'You']);
+  await expect(arenaNames(page)).toHaveText(['Hunter', 'You']);
 });
 
 test('sensors are drawn only from a trace, and the switch hides them', async ({ page }) => {
@@ -572,15 +537,15 @@ test('sensors are drawn only from a trace, and the switch hides them', async ({ 
   await expect(part(page, 'shot')).toHaveCount(1);
 
   // Without a trace there is nothing to switch, and nothing says so.
-  await show(page, { log: everyEffect.log });
+  await show(page, { log: everyEffect.log, cast: everyEffect.cast });
   await goTo(page, 1);
   await expect(part(page, 'shot')).toHaveCount(1);
   await expect(sensors).toHaveCount(0);
-  await expect(page.locator('main')).not.toContainText(/sensor/i);
+  await expect(page.locator('main')).not.toContainText(/sensor|script/i);
   await expect(page.getByRole('alert')).toHaveCount(0);
 
   // The match can be watched without a trace that isn't its own.
-  await show(page, { log: everyEffect.log, traces: { A: fight.traces.A } });
+  await show(page, { ...everyEffect, traces: { A: fight.traces.A } });
   await expect(page.getByRole('alert')).toHaveText(/sensor readings don’t fit this match/);
   await goTo(page, 1);
   await expect(part(page, 'shot')).toHaveCount(1);
@@ -609,14 +574,14 @@ test('a log that can’t be shown gives a message and no player', async ({ page 
 test('names are shown as text', async ({ page }) => {
   const name = '<img src=x onerror="document.title=1"><b>é</b>';
   await show(page, { cast: { names: { A: name, B: '&lt;b&gt;' } } });
-  await expect(page.locator('bdi')).toHaveText([name, '&lt;b&gt;']);
+  await expect(arenaNames(page)).toHaveText([name, '&lt;b&gt;']);
   await expect(page.locator('main img, main b')).toHaveCount(0);
   await expect(page).toHaveTitle('Test');
 });
 
 test('with reduced motion, bots jump from cell to cell', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await show(page, { traces: fight.traces });
+  await show(page, { traces: fight.traces, cast: { names, you: 'A' } });
   const jumped = await drawnAt(page, [1, 2, 3, 0]);
   await button(page, 'Play').click();
   for (const turn of [1, 2, 3]) {
@@ -676,12 +641,12 @@ test('closing a replay while it plays leaves nothing running', async ({ page }) 
   await button(page, 'Play').click();
   await page.clock.runFor(1000);
   await expectTurn(page, 2);
-  // A frame, and listeners for the keys, the pointer, the tab and the motion setting.
-  expect(await running()).toBe(5);
+  // A frame, and listeners for the keys, the pointer, the tab and, in two places, the motion setting.
+  expect(await running()).toBe(6);
   await button(page, 'Pause').click();
-  await expect.poll(running).toBe(3);
+  await expect.poll(running).toBe(4);
   await button(page, 'Play').click();
-  await expect.poll(running).toBe(5);
+  await expect.poll(running).toBe(6);
   await page.evaluate(() => {
     window.replay.close();
   });
@@ -731,17 +696,19 @@ for (const [width, height] of [
 ] as const) {
   test(`everything fits and can be read at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const cast = { names: longNames };
+    const cast = { names: longNames, you: 'A' as const };
+    // The site's header isn't made for phones yet.
+    if (width < 500) await page.addStyleTag({ content: 'header { display: none !important }' });
     const traces = { A: testTrace('A', [[], []]) };
     await show(page, { log: corner, traces, cast });
     for (const turn of [0, 1, 2]) {
       await goTo(page, turn);
+      await page.evaluate(() => {
+        scrollTo(0, 0);
+      });
       expect(await layoutProblems(page)).toEqual([]);
       expect(await textSmallerThan(page, 15)).toEqual([]);
-      const [a, b] = [
-        await boxOf(page.locator('bdi').nth(0)),
-        await boxOf(page.locator('bdi').nth(1)),
-      ];
+      const [a, b] = [await boxOf(arenaNames(page).nth(0)), await boxOf(arenaNames(page).nth(1))];
       expect(Math.max(a.y, b.y)).toBeGreaterThan(Math.min(a.bottom, b.bottom));
     }
     const floor = await boxOf(part(page, 'floor'));
@@ -755,7 +722,7 @@ for (const [width, height] of [
 
 test('energy next to a bot stays in view beside its name', async ({ page }) => {
   await show(page, { log: corner });
-  const name = await boxOf(page.locator('bdi').first());
+  const name = await boxOf(arenaNames(page).first());
   const gem = await boxOf(part(page, 'pickup').first());
   expect(name.bottom).toBeLessThanOrEqual(gem.y);
 });

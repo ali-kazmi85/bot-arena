@@ -1,6 +1,8 @@
+import type { BotId } from '@bot-arena/contracts';
 import type { Cast } from './cast.ts';
 import type { Playback } from './playback.ts';
 import type { Replay } from './openReplay.ts';
+import { botIn, type TurnView } from './turnView.ts';
 
 /**
  * What every viewer gets. It draws `turnView(replay, playback.turn)` at `playback.progress`, and
@@ -40,4 +42,14 @@ export function phaseOf(progress: number): Phase {
     hasActed: progress >= ACTED,
     hasArrived: progress >= ARRIVED,
   };
+}
+
+/** A bot's health partway through a turn. It changes when the hit or the pickup is drawn. */
+export function healthAt(
+  { before, after, effects }: TurnView,
+  bot: BotId,
+  { hasActed, hasArrived }: Pick<Phase, 'hasActed' | 'hasArrived'>,
+): number {
+  const takes = effects.some(({ type, bot: id }) => type === 'pickup' && id === bot);
+  return botIn((takes ? hasArrived : hasActed) ? after : before, bot).health;
 }

@@ -1,0 +1,12 @@
+.you,
+.opponent {
+  font-weight: 700;
+}
+
+.you {
+  color: var(--color-you);
+}
+
+.opponent {
+  color: var(--color-opponent-top);
+}

@@ -1,30 +1,51 @@
-// A page with only a replay on it, for `replay.spec.ts`. The game itself never includes it.
+// A page with a replay in the game's own frame, for the tests, until #33 gives it an address. The
+// workshop is there too, so that “Edit line N” leads somewhere. The game itself never includes it.
 import { StrictMode, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { Layout } from '../../src/layout/Layout.tsx';
+import { WorkshopPage } from '../../src/pages/workshop/WorkshopPage.tsx';
 import { Replay } from '../../src/replay/Replay.tsx';
 import '../../src/styles/global.css';
 
-const place = document.createElement('main');
-// The room that the game's header leaves.
-place.style.cssText =
-  'margin-top: var(--header-height); height: calc(100vh - var(--header-height))';
-document.body.append(place);
+type Shown = ComponentProps<typeof Replay>;
 
+const place = document.createElement('div');
+document.body.append(place);
 const root = createRoot(place);
 let shown = 0;
 
+function render(match: Shown | null) {
+  shown += 1;
+  root.render(
+    <StrictMode>
+      <BrowserRouter useTransitions={false}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route
+              path="replay-test"
+              element={
+                <div style={{ height: 'calc(100vh - var(--header-height))' }}>
+                  {match && <Replay key={shown} {...match} />}
+                </div>
+              }
+            />
+            <Route path="workshop" element={<WorkshopPage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </StrictMode>,
+  );
+}
+render(null);
+
 const replay = {
   /** Shows a match in place of the one before it. */
-  show(props: ComponentProps<typeof Replay>) {
-    shown += 1;
-    root.render(
-      <StrictMode>
-        <Replay key={shown} {...props} />
-      </StrictMode>,
-    );
+  show: (match: Shown) => {
+    render(match);
   },
-  close() {
-    root.render(null);
+  close: () => {
+    render(null);
   },
 };
 Object.assign(window, { replay });

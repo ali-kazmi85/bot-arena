@@ -1,7 +1,6 @@
 import {
   arena1,
   GRID_SIZE,
-  MAX_HEALTH,
   type ArenaMap,
   type BotId,
   type Cell,
@@ -14,7 +13,7 @@ import styles from './GridViewer.module.css';
 import { angleOf, STEP } from './grid.ts';
 import { botIn, otherBot, turnView, type TurnView } from './turnView.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
-import { phaseOf, type Phase, type ViewerProps } from './viewer.ts';
+import { healthAt, phaseOf, type Phase, type ViewerProps } from './viewer.ts';
 
 const MAPS: Record<EventLog['mapId'], ArenaMap> = { 'arena-1': arena1 };
 const LINES = Array.from({ length: GRID_SIZE - 1 }, (_, index) => index + 1)
@@ -73,7 +72,6 @@ function BotShape({ triangle, destroyed }: { triangle: boolean; destroyed: boole
 
 interface TagProps {
   label: string;
-  health: number;
   triangle: boolean;
   isAbove: boolean;
   x: number;
@@ -81,8 +79,8 @@ interface TagProps {
   y: number;
 }
 
-/** A bot's name and health. It shifts towards the middle, so that it never leaves the grid. */
-function Tag({ label, health, triangle, isAbove, x, y }: TagProps) {
+/** A bot's name. It shifts towards the middle, so that it never leaves the grid. */
+function Tag({ label, triangle, isAbove, x, y }: TagProps) {
   const across = `${(x / (GRID_SIZE - 1)) * 100}%`;
   const down = (cells: number) => `${(cells / GRID_SIZE) * 100}%`;
   return (
@@ -95,11 +93,6 @@ function Tag({ label, health, triangle, isAbove, x, y }: TagProps) {
       }}
     >
       <bdi>{label}</bdi>
-      <span className={styles.pips}>
-        {Array.from({ length: MAX_HEALTH }, (_, index) => (
-          <span key={index} className={index < health ? styles.full : undefined} />
-        ))}
-      </span>
     </div>
   );
 }
@@ -124,12 +117,10 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
     let skipped = 0;
     const isEnergy = (row: number) => pickups.some((cell) => cell.x === x && cell.y === row);
     while (isEnergy(y + skipped + away)) skipped += away;
-    const takes = effects.some(({ type, bot }) => type === 'pickup' && bot === id);
-    const isUpToDate = takes ? phase.hasArrived : phase.hasActed;
     return {
       id,
       ...placeOf(view, id, phase),
-      health: botIn(isUpToDate ? after : before, id).health,
+      health: healthAt(view, id, phase),
       triangle: isTriangle(cast, id),
       isAbove,
       skipped,
@@ -166,13 +157,8 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
             );
           })}
         </svg>
-        {bots.map(({ id, x, y, health, triangle, isAbove, skipped }) => (
-          <Tag
-            key={id}
-            label={labelOf(cast, id)}
-            y={y + skipped}
-            {...{ x, health, triangle, isAbove }}
-          />
+        {bots.map(({ id, x, y, triangle, isAbove, skipped }) => (
+          <Tag key={id} label={labelOf(cast, id)} y={y + skipped} {...{ x, triangle, isAbove }} />
         ))}
         {/* On top, because a name mustn't hide where the energy is. */}
         <svg className={styles.pickups} viewBox={VIEW_BOX}>

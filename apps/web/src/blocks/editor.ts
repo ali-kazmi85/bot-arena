@@ -84,8 +84,14 @@ export class BlocksEditor {
     this.workspace.zoomCenter(steps);
   }
 
+  /** Scrolls to the block of a node of the script and selects it, if the script has that node. */
+  showNode(node: number): void {
+    const blockId = readProgram(this.workspace).blockIds.get(node);
+    if (blockId !== undefined) this.show({ blockId, input: null });
+  }
+
   /** Scrolls to the block that a problem is about and selects it. */
-  show({ blockId, input }: BlockProblem): void {
+  show({ blockId, input }: Pick<BlockProblem, 'blockId' | 'input'>): void {
     const block = this.workspace.getBlockById(blockId);
     if (!block) return;
     // Undo is for the player's own steps.

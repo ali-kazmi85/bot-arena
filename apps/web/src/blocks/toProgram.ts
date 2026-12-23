@@ -33,7 +33,7 @@ export interface BlocksResult {
   draft: Draft | null;
   /** In the order of the script, then the loose blocks and the limits. */
   problems: BlockProblem[];
-  /** The block of each node of `program`, by the node's ID. */
+  /** The block of each node of `body`, by the node's ID. */
   blockIds: Map<number, string>;
   /** The size of the script without loose blocks, even if there are problems. */
   nodes: number;
@@ -200,7 +200,7 @@ export function readProgram(workspace: Workspace): BlocksResult {
     body,
     draft: valid ? null : makeDraft(pieces.map(readPiece)),
     problems,
-    blockIds: valid ? blockIds : new Map<number, string>(),
+    blockIds,
     nodes,
     levels,
   };

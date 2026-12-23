@@ -1,4 +1,4 @@
-import type { Problem } from '@bot-arena/script';
+import type { Point, Problem } from '@bot-arena/script';
 import { history, historyKeymap, isolateHistory, standardKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import {
@@ -57,9 +57,11 @@ export class TextEditor {
     onView(scriptIn(this.view.state));
   }
 
-  /** Puts the cursor where a problem starts, and scrolls there. */
-  show({ start }: Problem): void {
-    const position = offsetOf(this.view.state.doc, start);
+  /** Puts the cursor where a problem starts, or at the nearest place there is, and scrolls there. */
+  show({ start }: { start: Point }): void {
+    const { doc } = this.view.state;
+    const { from, to } = doc.line(Math.min(start.line, doc.lines));
+    const position = Math.min(from + start.column - 1, to);
     this.view.dispatch({
       selection: { anchor: position },
       effects: EditorView.scrollIntoView(position, { y: 'center', xMargin: MARGIN }),
