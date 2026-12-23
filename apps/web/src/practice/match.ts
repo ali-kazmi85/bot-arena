@@ -49,7 +49,7 @@ export function playPractice({ seed, opponent, script }: Sides): MatchOutput | n
   });
 }
 
-/** Plays a new match with a script as it is now. `null` if it can't run. */
+/** Plays a new match with a script as it is now. `null` if it can't run, or has nothing to run. */
 export function newMatch(
   id: string,
   { name, content }: Script,
@@ -58,7 +58,8 @@ export function newMatch(
   // Without a draft, which wouldn't have run.
   const ran = content.type === 'text' ? content : { type: content.type, program: content.program };
   const sides = { seed, opponent, script: { id, content: ran } };
-  const played = programToRun(content) && playPractice(sides);
+  const program = programToRun(content);
+  const played = program && program.body.length > 0 ? playPractice(sides) : null;
   if (!played) return null;
   const log = checksum(serializeLog(played.log));
   return { ...sides, name, engineVersion: ENGINE_VERSION, log };

@@ -65,8 +65,10 @@ describe('a practice match', () => {
   it.each<[string, Content]>([
     ['an error', text('mvoe')],
     ['too much text', text(`move #${'x'.repeat(10_240)}`)],
+    ['only a comment', text('# move')],
+    ['no blocks', { type: 'blocks', program: { astVersion: 1, body: [] } }],
     ['unfinished blocks', { type: 'blocks', program: hunter, draft: { version: 1, pieces: [] } }],
-  ])('isn’t played with %s', (_, content) => {
+  ])('isn’t played if the script has %s', (_, content) => {
     expect(run(content)).toBeNull();
   });
 
