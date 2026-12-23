@@ -1,6 +1,6 @@
 import { benchmark } from './benchmark.ts';
 import { check } from './check.ts';
-import { CliError, show } from './errors.ts';
+import { CliError, oneLine, show } from './errors.ts';
 import { play } from './play.ts';
 
 const usage = `Usage: pnpm match <command>
@@ -39,5 +39,18 @@ export async function run([command, ...args]: string[]): Promise<void> {
         command === undefined ? 'A command is missing' : `“${show(command)}” isn’t a command`;
       throw new CliError(`${problem}. Use play, check or benchmark, or --help for more.`);
     }
+  }
+}
+
+/** Runs a command and prints any error meant for the user. Returns the exit code. */
+export async function main(args: string[]): Promise<0 | 1> {
+  try {
+    await run(args);
+    return 0;
+  } catch (error) {
+    // Anything else is a bug in the runner, where the stack trace helps.
+    if (!(error instanceof CliError)) throw error;
+    console.error(oneLine(`Error: ${error.message}`));
+    return 1;
   }
 }

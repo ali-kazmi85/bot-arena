@@ -34,8 +34,10 @@ beforeAll(() => {
     encoding: 'utf8',
   });
   for (const file of files.split('\0')) {
-    // This test would start itself again, and a deleted file is still listed until committed.
-    if (file === '' || file === 'tests/check.test.ts' || !existsSync(join(root, file))) continue;
+    // Without the repo's own tests, or the copy would run them all a second time. That can't change
+    // the outcome here: each check below has to fail because of the files it adds. A deleted file is
+    // still listed until committed.
+    if (file === '' || /\.test\.tsx?$/.test(file) || !existsSync(join(root, file))) continue;
     cpSync(join(root, file), join(copy, file));
   }
   const install = pnpm('install', '--frozen-lockfile', '--prefer-offline');

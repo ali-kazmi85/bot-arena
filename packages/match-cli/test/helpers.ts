@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { onTestFinished, vi } from 'vitest';
+import { main } from '../src/cli.ts';
 
 // These tests start processes, which can take a while on a busy machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -38,4 +39,27 @@ export function runCli(args: string[], cwd?: string) {
     encoding: 'utf8',
   });
   return { status, stdout, stderr };
+}
+
+/**
+ * Runs a command like `runCli`, but in this process, which is many times cheaper. For tests of what
+ * a command does, and not of the process around it.
+ */
+export async function runHere(args: string[], folder: string) {
+  const printed = { stdout: '', stderr: '' };
+  const log = vi.spyOn(console, 'log').mockImplementation((line: string) => {
+    printed.stdout += `${line}\n`;
+  });
+  const error = vi.spyOn(console, 'error').mockImplementation((line: string) => {
+    printed.stderr += `${line}\n`;
+  });
+  const before = process.cwd();
+  process.chdir(folder);
+  try {
+    return { status: await main(args), ...printed };
+  } finally {
+    process.chdir(before);
+    log.mockRestore();
+    error.mockRestore();
+  }
 }
