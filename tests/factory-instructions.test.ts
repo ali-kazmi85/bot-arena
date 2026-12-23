@@ -87,6 +87,7 @@ it('starts once, then rereads the skill and only then acts on it', () => {
   const step0 = skill.slice(skill.indexOf('\n## 0.'), skill.indexOf('\n## 1.'));
   const at = [
     'node factory/start.mjs --session $PPID',
+    'After a merge, step 6 does it',
     'Reread all of it with the Read tool',
     "don't start again",
     'File approved proposals',

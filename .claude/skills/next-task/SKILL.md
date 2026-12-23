@@ -14,7 +14,7 @@ Never put free text (titles, bodies, comments) on a `gh` command line: write it 
 
 ## 0. Preflight
 - **Start:** `node factory/start.mjs --session $PPID` takes the run lock and updates `main`. If it fails, report its message, **end the loop** if under `/loop`, and stop without picking. Don't discard work.
-- **Whenever this run stops**, by any path, first give the lock back: `node scripts/run-lock.mjs release --session $PPID`. **Never run `release --force` yourself**; that's for a human.
+- **Whenever this run stops**, by any path, first give the lock back: `node scripts/run-lock.mjs release --session $PPID`. After a merge, step 6 does it. **Never run `release --force` yourself**; that's for a human.
 - **Follow the latest version of this file.** Reread all of it with the Read tool if the start command says it changed, or you can't tell that its full text was loaded for this run (a note that it was loaded earlier, or a summarised conversation, means you can't). Then carry on with the next item; don't start again.
 - **File approved proposals.** Read the pinned tracker: `gh issue list --label factory:proposals --state open --json number,body`. Rows needing action are top-level items (`-`, `*` or `+`) under its `## Pending` heading, up to the next `#` or `##` heading (code fences skipped). `./factory/next.sh` flags exactly these:
   - **approved:** ticked, `[x]` or `[X]`: `- [x] **R<id>** …`;
@@ -154,7 +154,7 @@ Propose **at most 3** improvements that would have prevented this run's friction
 - **Update the tracker:** bump a matching pending row's `seen` count with this run's evidence; skip anything matching a *Rejected* row; otherwise add `- [ ] **R<id>** · <kind> · S<n> · value <v> · effort <e> · suggested p<n> · seen 1× · <title>` with evidence sub-bullets. Write the body back once. Never tick a box yourself.
 
 ## 6. Finish
-If the PR merged, run `node factory/finish.mjs <merge commit> --session $PPID` in the background and do what its last line says before you stop. If there is none, run it again. On `1`, file a `factory,factory:p1` issue with the failing log (if that fails twice, report it), run **5b**, and only then give the lock back and end the loop.
+If the PR merged, run `node factory/finish.mjs <merge commit> --session $PPID` in the background and do what its last line says before you stop. If it printed nothing, run it again. On `1`, file a `factory,factory:p1` issue with the failing log (if that fails twice, report it), run **5b**, and only then give the lock back and end the loop.
 
 Then stop. Under `/loop`, the next iteration picks up the next task with a fresh builder.
 
