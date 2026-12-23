@@ -193,6 +193,7 @@ test('a text script with errors, or without commands, says why it can’t run', 
     await expect(run(page)).toHaveAccessibleDescription(reason);
     await expect(panel(page).getByText(reason)).toBeVisible();
     await press(run(page));
+    await expect(page).toHaveURL('/workshop?script=a');
     await seed(page).press('Enter');
     await expect(page).toHaveURL('/workshop?script=a');
     expect(await matchesIn(page)).toEqual([]);
@@ -220,7 +221,8 @@ test('blocks with problems, or none at all, say why they can’t run', async ({ 
   ];
   const empty = { astVersion: 1, body: [] };
   await store(page, {
-    a: blockScript('Mine', { program: empty, draft: { version: 1, pieces } }),
+    // Its last finished version could run, but isn't what the player sees.
+    a: blockScript('Mine', { program: builtInPrograms.hunter, draft: { version: 1, pieces } }),
     b: blockScript('Empty', { program: empty }),
   });
   await open(page, '/workshop?script=a');
@@ -347,6 +349,29 @@ test('Back and Forward keep each match, its turn and its setup', async ({ page }
   await expectReplay(page, '0000aa');
   expect(await matchesIn(page)).toHaveLength(2);
   expect(Object.keys(await stored(page)).filter((key) => key.startsWith(KEY))).toHaveLength(1);
+});
+
+test('“Edit line” in an older replay brings back that match, not the last one', async ({
+  page,
+}) => {
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await seed(page).fill('000004');
+  await run(page).click();
+  await expectReplay(page, '000004');
+  const older = page.url();
+  await edit(page).click();
+  await opponent(page).selectOption('Charger');
+  await seed(page).fill('0000aa');
+  await run(page).click();
+  await expectReplay(page, '0000aa');
+  await page.goto(older);
+  for (const turn of ['0', '26']) {
+    await timeline(page).fill(turn);
+    await edit(page).click();
+    await expect(seed(page)).toHaveValue('000004');
+    await expect(opponent(page)).toHaveValue('sentry');
+    await page.goBack();
+  }
 });
 
 test('two quick clicks run one match and stay on it, and so do two on “Edit line”', async ({

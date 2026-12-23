@@ -12,6 +12,7 @@ interface Props {
   initial: PracticeSetup | null;
   /** Why the script can't run, or `null` if it can. */
   problem: string | null;
+  /** Does nothing if the script can't run. */
   onRun: (setup: PracticeSetup) => void;
 }
 
@@ -52,7 +53,7 @@ export function PracticePanel({ scriptId, initial, problem, onRun }: Props) {
         event.preventDefault();
         setShowsProblem('problem' in read);
         if ('problem' in read) field.current?.focus();
-        else if (problem === null) onRun({ seed: read.seed, opponent: chosen });
+        else onRun({ seed: read.seed, opponent: chosen });
       }}
     >
       <h2 id={`${id}-heading`}>Practice match</h2>
