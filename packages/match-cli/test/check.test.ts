@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { playMatch, serializeLog } from '@bot-arena/engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { check, compareReruns } from '../src/check.ts';
 import type { Batch, Order, PlayedBatch } from '../src/check.ts';
 import { matchAt } from '../src/matches.ts';
@@ -16,11 +16,24 @@ it('1,000 matches on random seeds give identical logs in a separate process', ()
   );
 });
 
-it('a random check uses a new seed each time, and a given seed is kept', () => {
-  const seedOf = (args: string[]) =>
-    /--seed (\w+)/.exec(runCli(['check', '--matches', '1', ...args]).stdout)?.[1];
-  expect(seedOf(['--seed', '00002a'])).toBe('00002a');
-  expect(new Set(times(3, () => seedOf([]))).size).toBeGreaterThan(1);
+it('a random check uses a new seed each time, and a given seed is kept', async () => {
+  const print = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  onTestFinished(() => {
+    print.mockRestore();
+  });
+  /** The seed that the matches are played with, which also has to be the one printed. */
+  const seedOf = async (args: string[]) => {
+    let used = '';
+    await check(['--matches', '1', ...args], (start) => {
+      used = start;
+      return Promise.resolve({ different: [], processes: 2 });
+    });
+    const [first] = print.mock.calls.splice(0);
+    expect(first).toEqual([`Checking 1 matches. To repeat: check --matches 1 --seed ${used}`]);
+    return used;
+  };
+  expect(await seedOf(['--seed', '00002a'])).toBe('00002a');
+  expect(new Set([await seedOf([]), await seedOf([]), await seedOf([])]).size).toBeGreaterThan(1);
 });
 
 describe('the list of matches', () => {

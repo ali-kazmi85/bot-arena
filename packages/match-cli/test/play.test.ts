@@ -17,7 +17,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { run } from '../src/cli.ts';
 import { CliError } from '../src/errors.ts';
 import { describeResult } from '../src/play.ts';
-import { newFolder, randomFrom, runCli, times } from './helpers.ts';
+import { newFolder, randomFrom, runCli, runHere, times } from './helpers.ts';
 
 /** A folder with each built-in bot in a file, such as `hunter.txt`. */
 function folderWithBots(): string {
@@ -57,9 +57,9 @@ describe('a match', () => {
     expect(traceSchema.parse(JSON.parse(read('b.json')))).toEqual(expected.traces.B);
   });
 
-  it('writes only the files it is asked for', () => {
+  it('writes only the files it is asked for', async () => {
     const folder = folderWithBots();
-    expect(runCli([...playBots, '--trace-b', 'b.json'], folder).status).toBe(0);
+    expect((await runHere([...playBots, '--trace-b', 'b.json'], folder)).status).toBe(0);
     expect(readdirSync(folder).sort()).toEqual([
       'b.json',
       'charger.txt',
@@ -68,10 +68,10 @@ describe('a match', () => {
     ]);
   });
 
-  it('shows warnings and still plays', () => {
+  it('shows warnings and still plays', async () => {
     const folder = folderWithBots();
     writeFileSync(join(folder, 'warned.txt'), 'loop { move }\nshoot');
-    const { status, stdout, stderr } = runCli(
+    const { status, stdout, stderr } = await runHere(
       ['play', 'warned.txt', 'hunter.txt', '--seed', seed],
       folder,
     );
@@ -104,13 +104,41 @@ describe('a match', () => {
   });
 });
 
-/** Runs a command that must fail, and returns its error. Nothing may be printed on stdout. */
-function errorFrom(args: string[], folder: string): string {
-  const { status, stdout, stderr } = runCli(args, folder);
+/** Checks that a command failed and printed nothing on stdout. Returns its error. */
+function errorIn({ status, stdout, stderr }: ReturnType<typeof runCli>): string {
   expect({ status, stdout }).toEqual({ status: 1, stdout: '' });
   expect(stderr).toMatch(/^Error: [^\n]+\n$/);
   return stderr.slice('Error: '.length, -1);
 }
+
+const errorFrom = async (args: string[], folder: string) => errorIn(await runHere(args, folder));
+
+describe('the process', () => {
+  // The tests after these run the same code without starting a process for each error.
+  it.each<[problem: string, args: string[], error: string]>([
+    [
+      'a missing file',
+      ['play', 'bad', 'hunter.txt', '--seed', seed],
+      'Can’t read “bad”: no such file or folder.',
+    ],
+    [
+      'an error in a script',
+      ['play', 'hunter.txt', 'broken.txt', '--seed', seed],
+      'broken.txt:1:1: “mvoe” isn’t a command. Did you mean “move”?',
+    ],
+    [
+      'a bad seed',
+      [...playBots.slice(0, 3), '--seed', '8F3A2C'],
+      '--seed must be six lowercase hexadecimal digits, like 8f3a2c, not “8F3A2C”.',
+    ],
+    ['a wrong option', [...playBots, '--seed'], "Option '--seed <value>' argument missing"],
+    ['no command', [], 'A command is missing. Use play, check or benchmark, or --help for more.'],
+  ])('fails with one clear line after %s', (_, args, error) => {
+    const folder = folderWithBots();
+    writeFileSync(join(folder, 'broken.txt'), 'mvoe');
+    expect(errorIn(runCli(args, folder))).toBe(error);
+  });
+});
 
 describe('a bad script file', () => {
   it.each<[name: string, make: ((path: string) => void) | null, error: string]>([
@@ -158,36 +186,37 @@ describe('a bad script file', () => {
       write('process.exit(0)'),
       'bad:1:1: “process.exit(0)” isn’t a command. Use “move”, “shoot”, “turn”, “if” or “loop”.',
     ],
-  ])('that %s is refused, as either bot', (_, make, error) => {
+  ])('that %s is refused, as either bot', async (_, make, error) => {
     const folder = folderWithBots();
     make?.(join(folder, 'bad'));
     const output = ['--seed', seed, '--log', 'log.json'];
-    expect(errorFrom(['play', 'bad', 'hunter.txt', ...output], folder)).toBe(error);
-    expect(errorFrom(['play', 'hunter.txt', 'bad', ...output], folder)).toBe(error);
+    expect(await errorFrom(['play', 'bad', 'hunter.txt', ...output], folder)).toBe(error);
+    expect(await errorFrom(['play', 'hunter.txt', 'bad', ...output], folder)).toBe(error);
     expect(existsSync(join(folder, 'log.json'))).toBe(false);
   });
 
   // An administrator can read everything.
-  it.skipIf(process.getuid?.() === 0)('that is unreadable is refused', () => {
+  it.skipIf(process.getuid?.() === 0)('that is unreadable is refused', async () => {
     const folder = folderWithBots();
     chmodSync(join(folder, 'hunter.txt'), 0o000);
-    expect(errorFrom(playBots, folder)).toBe('Can’t read “hunter.txt”: permission denied.');
+    expect(await errorFrom(playBots, folder)).toBe('Can’t read “hunter.txt”: permission denied.');
   });
 
   it('that is not a regular file is refused without waiting for it', () => {
-    const error = errorFrom(['play', '/dev/zero', 'x', '--seed', seed], newFolder());
+    const error = errorIn(runCli(['play', '/dev/zero', 'x', '--seed', seed], newFolder()));
     expect(error).toBe('Can’t read “/dev/zero”: it is not a regular file.');
   });
 
-  it('has its name shown without characters that control the terminal', () => {
-    const error = errorFrom(['play', 'a\u001b[31m\nb', 'x', '--seed', seed], newFolder());
+  it('has its name shown without characters that control the terminal', async () => {
+    const error = await errorFrom(['play', 'a\u001b[31m\nb', 'x', '--seed', seed], newFolder());
     expect(error).toBe('Can’t read “a [31m b”: no such file or folder.');
   });
 
-  it('may be exactly at the limit and start with a byte order mark', () => {
+  it('may be exactly at the limit and start with a byte order mark', async () => {
     const folder = folderWithBots();
     writeFileSync(join(folder, 'full.txt'), `\ufeffmove #${'x'.repeat(MAX_TEXT_BYTES - 6)}`);
-    expect(runCli(['play', 'full.txt', 'hunter.txt', '--seed', seed], folder).status).toBe(0);
+    const { status } = await runHere(['play', 'full.txt', 'hunter.txt', '--seed', seed], folder);
+    expect(status).toBe(0);
   });
 });
 
@@ -231,8 +260,8 @@ describe('bad arguments', () => {
     [['check', '--matches', '1e3'], '--matches must be a whole number from 1 to 10000, not “1e3”.'],
     [['benchmark', '--runs', '19'], '--runs must be a whole number from 20 to 20000, not “19”.'],
     [['benchmark', '--runs', ''], '--runs must be a whole number from 20 to 20000, not “”.'],
-  ])('%j', (args, error) => {
-    expect(errorFrom(args, folderWithBots())).toBe(error);
+  ])('%j', async (args, error) => {
+    expect(await errorFrom(args, folderWithBots())).toBe(error);
   });
 
   it.each([
@@ -241,14 +270,15 @@ describe('bad arguments', () => {
     [[...playBots, '--force=yes'], /'--force' does not take an argument/],
     [[...playBots, '--log', '--force'], /^Option '--log' argument is ambiguous/],
     [['check', '--force'], /^Unknown option '--force'/],
-  ])('%j', (args, error) => {
-    expect(errorFrom(args, folderWithBots())).toMatch(error);
+  ])('%j', async (args, error) => {
+    expect(await errorFrom(args, folderWithBots())).toMatch(error);
   });
 
-  it('are explained by --help', () => {
+  it('are explained by --help', async () => {
     for (const args of [['--help'], ['play', '--help']]) {
-      expect(runCli(args)).toMatchObject({ status: 0, stderr: '' });
-      expect(runCli(args).stdout).toContain('Usage: pnpm match <command>');
+      const { status, stdout, stderr } = await runHere(args, newFolder());
+      expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
+      expect(stdout).toContain('Usage: pnpm match <command>');
     }
   });
 });
@@ -261,15 +291,16 @@ describe('an output file', () => {
         .map((name) => [name, readFileSync(join(folder, name), 'utf8')]),
     );
 
-  it('that exists is replaced only with --force', () => {
+  it('that exists is replaced only with --force', async () => {
     const folder = folderWithBots();
     writeFileSync(join(folder, 'log.json'), 'old'.repeat(100_000));
-    expect(errorFrom([...playBots, '--log', 'log.json'], folder)).toBe(
+    expect(await errorFrom([...playBots, '--log', 'log.json'], folder)).toBe(
       '“log.json” already exists. Use --force to replace it.',
     );
     expect(readFileSync(join(folder, 'log.json'), 'utf8')).toBe('old'.repeat(100_000));
 
-    expect(runCli([...playBots, '--log', 'log.json', '--force'], folder).status).toBe(0);
+    const { status } = await runHere([...playBots, '--log', 'log.json', '--force'], folder);
+    expect(status).toBe(0);
     expect(readFileSync(join(folder, 'log.json'), 'utf8')).toBe(serializeLog(expected.log));
   });
 
@@ -284,7 +315,7 @@ describe('an output file', () => {
     ['linked.txt', 'this command already uses that file.'],
     ['symlinked.txt', 'this command already uses that file.'],
     ['new.json', 'this command already uses that file.'],
-  ])('at %.30s is refused, even with --force, and no file changes', (path, reason) => {
+  ])('at %.30s is refused, even with --force, and no file changes', async (path, reason) => {
     const folder = folderWithBots();
     mkdirSync(join(folder, 'folder'));
     linkSync(join(folder, 'hunter.txt'), join(folder, 'linked.txt'));
@@ -293,16 +324,16 @@ describe('an output file', () => {
     const before = contentOf(folder);
     // The first two can be written, and the last one can't.
     const outputs = ['--log', 'new.json', '--trace-a', 'old.json', '--trace-b', path, '--force'];
-    const error = errorFrom([...playBots, ...outputs], folder);
+    const error = await errorFrom([...playBots, ...outputs], folder);
     const shown = path.length > 200 ? `…${path.slice(-200)}` : path;
     expect(error).toBe(`Can’t write “${shown}”: ${reason}`);
     expect(contentOf(folder)).toEqual(before);
   });
 
-  it.skipIf(process.getuid?.() === 0)('in a folder that is read-only is refused', () => {
+  it.skipIf(process.getuid?.() === 0)('in a folder that is read-only is refused', async () => {
     const folder = folderWithBots();
     mkdirSync(join(folder, 'folder'), { mode: 0o500 });
-    const error = errorFrom([...playBots, '--log', 'folder/log.json'], folder);
+    const error = await errorFrom([...playBots, '--log', 'folder/log.json'], folder);
     expect(error).toBe('Can’t write “folder/log.json”: permission denied.');
   });
 });
