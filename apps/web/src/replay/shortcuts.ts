@@ -10,37 +10,30 @@ const OWN_KEYS = [
 /** What Space presses. */
 const PRESSED_BY_SPACE = 'button, summary, input:not([type=range]), [role=button]';
 
-/** The player's own list. Others on the page keep their keys. */
-const LIST = 'select[data-replay-speed]';
+/** Around the player's own list and its label. Other lists on the page keep their keys. */
+const SPEED = '[data-replay-speed]';
 
-/** Whether a list is open. A browser that can't tell gets `true`, so that it keeps the list's keys. */
+/** Whether a list is open. Old browsers that can't tell get `false`. */
 const isOpen = (list: HTMLSelectElement) =>
-  !CSS.supports('selector(:open)') || list.matches(':open');
+  CSS.supports('selector(:open)') && list.matches(':open');
 
 /** The design's keys, for the whole page as long as the replay is open. */
 export function useShortcuts(playback: Playback) {
   useEffect(() => {
-    // A list that the player used with the pointer keeps the focus, but gives the keys back once
-    // it's closed. For someone who uses the keyboard, it stays an ordinary list.
+    // The speed list, from when the player uses it with a pointer until they press Tab. It keeps the
+    // focus, but has its own keys only while it's open. Reached by Tab, it has them all the time.
     let clicked: HTMLSelectElement | null = null;
     const onPointerDown = ({ target }: PointerEvent) => {
-      clicked = target instanceof Element ? target.closest<HTMLSelectElement>(LIST) : null;
-    };
-    const onChange = ({ target }: Event) => {
-      if (target === clicked) clicked?.blur();
+      const speed = target instanceof Element ? target.closest(SPEED) : null;
+      clicked = speed?.querySelector('select') ?? null;
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      const { key } = event;
-      let { target } = event;
+      const { key, target } = event;
       if (key === 'Tab') clicked = null;
-      if (clicked && target === clicked && !isOpen(clicked)) {
-        // These choose another speed.
-        if (key === 'ArrowUp' || key === 'ArrowDown') clicked = null;
-        else target = null;
-      }
       if (event.defaultPrevented || event.isComposing) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      const element = target instanceof Element ? target : null;
+      const isLeft = clicked !== null && target === clicked && !isOpen(clicked);
+      const element = target instanceof Element && !isLeft ? target : null;
       if (element?.closest(OWN_KEYS)) return;
       if (key === ' ') {
         if (element?.closest(PRESSED_BY_SPACE)) return;
@@ -55,11 +48,9 @@ export function useShortcuts(playback: Playback) {
       event.preventDefault();
     };
     window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('change', onChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('change', onChange);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [playback]);

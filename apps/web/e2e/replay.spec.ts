@@ -251,72 +251,91 @@ test('Space presses a button reached by keyboard, but plays after a click', asyn
   await expectTurn(page, 10);
 });
 
-test('the keys work after the speed was chosen with the pointer', async ({ page }) => {
-  await show(page);
-  const speed = page.getByRole('combobox', { name: 'Speed' });
-  const expectKeysWork = async () => {
+test.describe('the speed list', () => {
+  test.use({ hasTouch: true });
+  const speed = (page: Page) => page.getByRole('combobox', { name: 'Speed' });
+  const label = (page: Page) => page.getByText('Speed', { exact: true });
+  const openLists = (page: Page) => page.locator('select:open');
+
+  /** Closes the list as a choice or Escape does. Tests can't do either on every system. */
+  async function close(page: Page) {
+    await speed(page).evaluate((list) => {
+      list.blur();
+      list.focus();
+    });
+    await expect(openLists(page)).toHaveCount(0);
+    await expect(speed(page)).toBeFocused();
+  }
+
+  const ways: [string, (page: Page) => Promise<void>][] = [
+    ['a click on it', (page) => speed(page).click()],
+    ['a click on its label', (page) => label(page).click()],
+    ['a tap on it', (page) => speed(page).tap()],
+    ['a tap on its label', (page) => label(page).tap()],
+  ];
+  for (const [way, open] of ways) {
+    test(`gives the keys back once it closes, after ${way}`, async ({ page }) => {
+      await show(page);
+      for (const choice of ['2x', null]) {
+        await open(page);
+        await expect(openLists(page)).toHaveCount(1);
+        // While it's open, the keys are its own.
+        await page.keyboard.press('End');
+        await expectTurn(page, 0);
+        if (choice) await speed(page).selectOption(choice);
+        await close(page);
+        // Some systems take the option that End had moved to.
+        const chosen = await speed(page).inputValue();
+
+        await page.keyboard.press('End');
+        await expectTurn(page, 11);
+        await page.keyboard.press('ArrowLeft');
+        await expectTurn(page, 10);
+        await page.keyboard.press('Space');
+        await expect(button(page, 'Pause')).toBeVisible();
+        await page.keyboard.press('Home');
+        await expectTurn(page, 0);
+        await page.keyboard.press('ArrowRight');
+        await expectTurn(page, 1);
+        await page.keyboard.press('Home');
+        // None of them reached the list too.
+        await expect(speed(page)).toHaveValue(chosen);
+        await expect(openLists(page)).toHaveCount(0);
+      }
+    });
+  }
+
+  test('keeps its keys when it’s reached with Tab, even after a click', async ({ page }) => {
+    await show(page);
+    await speed(page).click();
+    await close(page);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(speed(page)).toBeFocused();
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.press('End');
-    await expectTurn(page, 11);
-    await page.keyboard.press('ArrowLeft');
-    await expectTurn(page, 10);
-    await page.keyboard.press('Home');
     await expectTurn(page, 0);
     await page.keyboard.press('Space');
-    await expect(button(page, 'Pause')).toBeVisible();
-    await page.keyboard.press('Space');
+    await expect(openLists(page)).toHaveCount(1);
     await expect(button(page, 'Play')).toBeVisible();
-    await page.keyboard.press('Home');
-    await expectTurn(page, 0);
-  };
-  // Tests can't click an option in the browser's own list, so this one is set while it's open.
-  await speed.click();
-  await speed.selectOption('2x');
-  await expectKeysWork();
-  await expect(speed).toHaveValue('2');
-
-  // Open, the list has its own keys. Closed again without a choice, or with the same one, it
-  // looks the same to the page.
-  await speed.click();
-  await expect(page.locator('select:open')).toHaveCount(1);
-  await page.keyboard.press('End');
-  await expectTurn(page, 0);
-  await speed.click();
-  await expect(page.locator('select:open')).toHaveCount(0);
-  await expect(speed).toBeFocused();
-  await expectKeysWork();
-
-  // Reached with Tab, it's an ordinary list, even if it was clicked before.
-  await speed.click();
-  await speed.click();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Shift+Tab');
-  await expect(speed).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('End');
-  await expectTurn(page, 0);
-
-  // Another list on the page isn't the replay's.
-  await page.evaluate(() => {
-    const list = document.createElement('select');
-    list.id = 'other';
-    list.style.cssText = 'position: fixed; top: 0';
-    list.innerHTML = '<option>one<option>two';
-    document.body.append(list);
   });
-  await page.locator('#other').click();
-  await page.locator('#other').click();
-  await page.keyboard.press('End');
-  await expectTurn(page, 0);
 
-  // The up and down arrows still choose a speed, and from then on the list has its keys again.
-  await speed.click();
-  await speed.click();
-  await page.keyboard.press('ArrowDown');
-  // Some systems open the list for that key, and others choose at once.
-  await speed.selectOption('4x');
-  await expect(speed).toBeFocused();
-  await page.keyboard.press('End');
-  await expectTurn(page, 0);
+  test('is the only list that gives its keys back', async ({ page }) => {
+    await show(page);
+    await page.evaluate(() => {
+      const list = document.createElement('select');
+      list.style.cssText = 'position: fixed; top: 0';
+      list.innerHTML = '<option>one<option>two';
+      document.body.append(list);
+    });
+    const other = page.locator('body > select');
+    await other.click();
+    await other.click();
+    await expect(openLists(page)).toHaveCount(0);
+    await expect(other).toBeFocused();
+    await page.keyboard.press('End');
+    await expectTurn(page, 0);
+  });
 });
 
 test('dragging the timeline while it plays pauses it where the player lets go', async ({
@@ -657,12 +676,12 @@ test('closing a replay while it plays leaves nothing running', async ({ page }) 
   await button(page, 'Play').click();
   await page.clock.runFor(1000);
   await expectTurn(page, 2);
-  // A frame, and listeners for the keys, the pointer, a choice, the tab and the motion setting.
-  expect(await running()).toBe(6);
+  // A frame, and listeners for the keys, the pointer, the tab and the motion setting.
+  expect(await running()).toBe(5);
   await button(page, 'Pause').click();
-  await expect.poll(running).toBe(4);
+  await expect.poll(running).toBe(3);
   await button(page, 'Play').click();
-  await expect.poll(running).toBe(6);
+  await expect.poll(running).toBe(5);
   await page.evaluate(() => {
     window.replay.close();
   });
