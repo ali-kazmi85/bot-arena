@@ -201,7 +201,7 @@ describe('a bot that is wrongly marked as built-in', () => {
     expect(Object.keys(opened.replay?.traces ?? {})).toEqual(['A']);
   });
 
-  it('shows nothing of it if only the kind of sensor or the end of a turn is another', () => {
+  it('shows nothing of it if only the kind of sensor is another', () => {
     const idler = parse('move');
     const match = playMatch({ map: arena1, seed: '000004', scripts: { A: idler, B: sentry } });
     const { B } = match.traces;
@@ -223,12 +223,22 @@ describe('a bot that is wrongly marked as built-in', () => {
       problem: null,
     });
     expect(Object.keys(open({ ...B, turns }).replay?.traces ?? {})).toEqual([]);
-    // Sentry turns on every turn here, so the log fits it even if a turn goes on after its action.
-    const longer = B.turns.map(({ turn, steps }, index) => {
-      const later = B.turns[index + 1]?.steps ?? steps;
+  });
+
+  it('has turns that end with their action', () => {
+    const spinner = parse('loop { turn right }');
+    const { log: played, traces: kept } = play(spinner);
+    const { turns } = kept.B;
+    // It does the same on every turn, so the log fits it even if one goes on after its action.
+    const longer = turns.map(({ turn, steps }, index) => {
+      const later = turns[index + 1]?.steps ?? steps;
       return { turn, steps: index === 0 ? [...steps, ...later] : later };
     });
-    expect(Object.keys(open({ ...B, turns: longer }).replay?.traces ?? {})).toEqual([]);
+    const script = { id: 'x', content: { type: 'blocks', program: spinner } };
+    const open = (given: object) =>
+      openReplay(played, { cast: { names, you: 'B' }, traces: { B: given }, script });
+    expect(open(kept.B).problem).toBeNull();
+    expect(open({ ...kept.B, turns: longer }).problem).toMatch(/^The script doesn’t fit/);
   });
 
   it('is told when it’s the player’s own script that doesn’t fit, as before', () => {
