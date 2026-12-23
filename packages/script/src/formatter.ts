@@ -1,6 +1,24 @@
-import type { Program, Statement } from '@bot-arena/contracts';
+import type { Condition } from '@bot-arena/contracts';
 import { MAX_TEXT_BYTES } from './parser.ts';
 import { measureText } from './tokens.ts';
+
+type WithoutId<Node> = Node extends unknown ? Omit<Node, 'id'> : never;
+
+/**
+ * A statement of a script that may be unfinished: a condition can be missing, and IDs are optional.
+ * Every statement of a `Program` is one too.
+ */
+export type OpenStatement = { id?: number } & (
+  | { type: 'move' | 'shoot' }
+  | { type: 'turn'; direction: 'left' | 'right' }
+  | { type: 'loop'; count: number | null; body: OpenStatement[] }
+  | {
+      type: 'if';
+      branches: { condition: OpenCondition | null; body: OpenStatement[] }[];
+      else: OpenStatement[] | null;
+    }
+);
+export type OpenCondition = { id?: number } & WithoutId<Condition>;
 
 export interface FormatResult {
   /** The whole script, however long it is. It has no line break at the end. */
@@ -14,18 +32,23 @@ export interface FormatResult {
   bytes: number;
 }
 
+/** Stands for a condition that is missing. No parser takes it. */
+const MISSING = '…';
+
 /**
- * Writes a valid program as text. Up to `MAX_TEXT_BYTES`, `parseScript` turns the text back into
- * the same program.
+ * Writes a program as text, even an unfinished one. `parseScript` turns the text of a valid program
+ * back into the same program, up to `MAX_TEXT_BYTES`.
  */
-export function formatProgram(program: Program): FormatResult {
+export function formatProgram(program: { body: OpenStatement[] }): FormatResult {
   const written: string[] = [];
   const lines = new Map<number, number>();
-  const startNode = (id: number) => lines.set(id, written.length + 1);
+  const startNode = (id?: number) => {
+    if (id !== undefined) lines.set(id, written.length + 1);
+  };
 
-  const writeAll = (statements: Statement[], indent: string): void => {
+  const writeAll = (statements: OpenStatement[], indent: string): void => {
     const write = (line: string) => written.push(indent + line);
-    const writeBody = (body: Statement[]) => {
+    const writeBody = (body: OpenStatement[]) => {
       writeAll(body, `${indent}  `);
     };
     for (const statement of statements) {
@@ -45,9 +68,11 @@ export function formatProgram(program: Program): FormatResult {
           break;
         case 'if':
           for (const [index, { condition, body }] of statement.branches.entries()) {
-            startNode(condition.id);
+            startNode(condition?.id);
             const start = index === 0 ? 'if' : '} else if';
-            write(`${start} ${condition.sensor} is ${condition.value} {`);
+            write(
+              `${start} ${condition ? `${condition.sensor} is ${condition.value}` : MISSING} {`,
+            );
             writeBody(body);
           }
           if (statement.else) {
