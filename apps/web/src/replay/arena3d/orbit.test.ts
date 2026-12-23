@@ -1,6 +1,6 @@
 import { facingSchema } from '@bot-arena/contracts';
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
-import { Box3, Mesh, Vector3, type Object3D } from 'three';
+import { Box3, Mesh, Quaternion, Vector3, type Object3D } from 'three';
 import { expect, it } from 'vitest';
 import { HIGHEST, OVERHEAD } from '../cameraModel.ts';
 import { STEP } from '../grid.ts';
@@ -108,6 +108,24 @@ it('keeps health above its bot and close to it, from everywhere', () => {
           expect(Math.abs(health.x - from.x)).toBeLessThan(0.75);
         }
       }
+    }
+  }
+});
+
+it('turns health, the rays of a hit and rising energy to the camera, wherever it is', () => {
+  const { log } = matchFixtures['full-match'];
+  const turn = log.turns.findIndex(({ events }) => events.some(({ type }) => type === 'hit')) + 1;
+  const view = turnView({ log, traces: {} }, turn);
+  const cell = { x: 3, y: 3 };
+  const effects = [...view.effects, { type: 'pickup' as const, bot: 'A' as const, cell }];
+  for (const angle of ORBITS) {
+    arena.orbit(angle);
+    arena.draw(pictureOf({ ...view, effects }, phaseOf(1, 1)));
+    for (const name of ['health', 'hit', 'energy']) {
+      const thing = named(arena.scene, name);
+      expect(
+        thing.getWorldQuaternion(new Quaternion()).angleTo(arena.camera.quaternion),
+      ).toBeCloseTo(0);
     }
   }
 });

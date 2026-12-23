@@ -242,6 +242,8 @@ test.describe('orbit', () => {
   test('changes nothing but the view, also at 4x in the middle of a turn', async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 600 });
     await show(page, everyEffect);
+    // After a change, only the new way to draw may be left.
+    await page.getByLabel('Show sensors').uncheck();
     await speed(page).selectOption('4x');
     await cameraButton(page, 'Orbit').click();
     await page.keyboard.press('Space');
@@ -466,7 +468,7 @@ for (const [width, height] of [
       for (const name of [/^Overhead/, /^Follow/, /^Orbit/]) {
         await switchOf(page).getByRole('button', { name }).click();
         await goTo(page, turn);
-        if (name.test('Orbit')) await press(page, 'Shift+ArrowLeft', 6 * index);
+        if (name.test('Orbit')) await press(page, 'Shift+ArrowLeft', 3 * index);
         await page.evaluate(() => {
           scrollTo(0, 0);
         });
