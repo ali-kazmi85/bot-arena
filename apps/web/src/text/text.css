@@ -5,9 +5,19 @@
   color: var(--color-text);
 }
 
-.cm-editor.cm-focused {
-  outline: 3px solid var(--color-sensor);
-  outline-offset: -3px;
+.cm-editor.cm-focused,
+.cm-editor .cm-content {
+  outline: none;
+}
+
+/* Drawn over the numbers and the marked lines, which would hide parts of an outline. */
+.cm-editor.cm-focused::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 300;
+  border: 3px solid var(--color-sensor);
+  pointer-events: none;
 }
 
 .cm-editor .cm-scroller {

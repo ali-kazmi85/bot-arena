@@ -42,6 +42,8 @@ export class TextEditor {
           keymap.of([...standardKeymap, ...historyKeymap]),
           highlightSpecialChars(),
           placeholder('Type commands here to build your bot.'),
+          // So that the frame around the focused editor doesn't cover the cursor's line.
+          EditorView.scrollMargins.of(() => ({ top: 8, bottom: 8 })),
           EditorView.darkTheme.of(true),
           EditorView.contentAttributes.of({ 'aria-label': 'Script' }),
           EditorView.updateListener.of(({ docChanged, state }) => {
