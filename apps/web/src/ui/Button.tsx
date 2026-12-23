@@ -2,7 +2,8 @@ import type { ComponentProps } from 'react';
 import styles from './ButtonLink.module.css';
 
 interface Props extends ComponentProps<'button'> {
-  variant: 'secondary' | 'outline';
+  /** `solid` is for the one that is used most, where there is no main button. */
+  variant: 'secondary' | 'outline' | 'solid';
 }
 
 /** A button that does something on this screen. `ButtonLink` leads to another one. */

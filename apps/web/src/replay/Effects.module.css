@@ -1,0 +1,52 @@
+.you {
+  color: var(--color-you);
+}
+
+.opponent {
+  color: var(--color-opponent);
+}
+
+.beam {
+  stroke: currentColor;
+  stroke-width: 0.15;
+}
+
+.core {
+  stroke: var(--color-beam);
+  stroke-width: 0.07;
+}
+
+.burst {
+  stroke: currentColor;
+  stroke-width: 0.09;
+}
+
+.bar {
+  stroke: var(--color-text);
+  stroke-width: 0.1;
+}
+
+.scan {
+  fill: var(--color-sensor);
+  fill-opacity: 0.25;
+  stroke: var(--color-sensor);
+  stroke-width: 0.03;
+}
+
+.radar {
+  fill: none;
+  stroke: var(--color-sensor);
+  stroke-width: 0.08;
+}
+
+.gem {
+  fill: var(--color-energy);
+  stroke: var(--color-background);
+  stroke-width: 0.03;
+}
+
+.arrow {
+  fill: none;
+  stroke: var(--color-energy);
+  stroke-width: 0.08;
+}

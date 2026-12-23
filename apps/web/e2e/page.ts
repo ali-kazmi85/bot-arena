@@ -106,8 +106,8 @@ export async function boxOf(locator: Locator) {
 export function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const things: { name: string; node: Node; rect: DOMRect }[] = [];
-    // Only what these show: the rest of a long script, list or palette is scrolled out of them.
-    const scrolled = '.injectionDiv, .cm-scroller, section[aria-labelledby] ul';
+    // Only what these show: the rest of a long script, list, palette or name is cut off.
+    const scrolled = 'bdi, .injectionDiv, .cm-scroller, section[aria-labelledby] ul';
     const cut = (rect: DOMRect, { left, top, right, bottom }: DOMRect) => {
       const [x, y] = [Math.max(rect.left, left), Math.max(rect.top, top)];
       const width = Math.min(rect.right, right) - x;
@@ -118,9 +118,9 @@ export function layoutProblems(page: Page): Promise<string[]> {
       return area ? cut(rect, area) : rect;
     };
     for (const element of document.querySelectorAll('a, button, label, input, svg')) {
-      // Blockly draws its workspace, palette and scrollbars as pictures on top of each other. The
-      // texts in them are still checked.
-      if (element.matches('.injectionDiv svg')) continue;
+      // Blockly draws its workspace, palette and scrollbars as pictures on top of each other, and a
+      // replay has its bots' names over the arena. The texts in them are still checked.
+      if (element.matches('.injectionDiv svg, [role=img] svg')) continue;
       const name = `<${element.tagName.toLowerCase()}> ${element.textContent}`;
       things.push({ name, node: element, rect: shownOf(element.getBoundingClientRect(), element) });
     }

@@ -1,0 +1,114 @@
+.caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.moments {
+  position: relative;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moments li {
+  position: absolute;
+  height: 100%;
+}
+
+.moments button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.moments button:hover,
+.moments button[aria-current] {
+  background: var(--color-control);
+}
+
+.moments svg {
+  flex: 0 1 16px;
+  min-width: 0;
+  height: 16px;
+  fill: currentColor;
+}
+
+.moments path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.moments .line {
+  stroke-width: 2.5;
+}
+
+.you {
+  color: var(--color-you);
+}
+
+.opponent {
+  color: var(--color-opponent);
+}
+
+.energy {
+  color: var(--color-energy);
+}
+
+.neutral {
+  color: var(--color-text);
+}
+
+/* The browser's own slider lies over the track, and draws only the thumb. */
+.timeline {
+  position: relative;
+  height: 24px;
+  margin-bottom: 8px;
+}
+
+.track {
+  position: absolute;
+  inset: 8px 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-line);
+}
+
+.played {
+  height: 100%;
+  background: var(--color-you);
+}
+
+.timeline input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.timeline input::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-you);
+  appearance: none;
+}
+
+.timeline input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-you);
+}
