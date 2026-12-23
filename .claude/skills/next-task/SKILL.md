@@ -15,7 +15,12 @@ Never put free text (titles, bodies, comments) on a `gh` command line: write it 
 ## 0. Preflight
 - **Take the run lock:** `node scripts/run-lock.mjs take --session $PPID`. Only one coordinator session may run the factory in a checkout: a second would resume the first one's in-progress issue while it's still being worked on. If it exits non-zero, report its message, **end the loop** if under `/loop`, and stop without picking. Whenever this run stops, by any path in this skill, first give it back: `node scripts/run-lock.mjs release --session $PPID`. **Never run `release --force` yourself**; that's for a human.
 - `git status --porcelain` must be empty. If there's unknown dirt, stop and report it. Don't discard work.
-- `git checkout main && git pull --ff-only`.
+- Note `git rev-parse HEAD`, then `git checkout main && git pull --ff-only`.
+- **Follow the latest version of this file.** Reread all of `.claude/skills/next-task/SKILL.md` with the Read tool if either holds:
+  - `git diff --quiet <noted SHA> HEAD -- .claude/skills/next-task/SKILL.md` exits non-zero: the pull changed it.
+  - You can't tell that its full text was loaded for this run. A note that the skill was loaded earlier, or a summarised conversation, means you can't tell.
+
+  Then carry on from the next item, following the version you just read. The items above are done: don't repeat them, and don't take the lock again.
 - **File approved proposals.** Read the pinned tracker: `gh issue list --label factory:proposals --state open --json number,body`. Rows needing action are top-level items (`-`, `*` or `+`) under its `## Pending` heading, up to the next `#` or `##` heading (code fences skipped). `./factory/next.sh` flags exactly these:
   - **approved:** ticked, `[x]` or `[X]`: `- [x] **R<id>** …`;
   - **rejected:** unticked, with the whole row struck (`- [ ] ~~**R<id>** …~~`) or its title, the last field, struck (`… · ~~title~~`, optionally followed by `→ p<n>`). Ticked wins over struck.
@@ -50,7 +55,7 @@ Act on its report:
 
 ### Open decisions
 **Never ask the owner mid-run.** Under `/loop` nobody is watching, and a question stalls the run. Sort each open product decision (the docs and the issue don't settle it):
-- **Reversible, with a safe default** (a config value, or a default from an accepted ADR or the current code; changing it later is a small PR with no data migration and no broken links): ship with the default and record it in the PR. Step 4 says when it also gets an issue.
+- **Reversible, with a safe default** (a config value, or a default from an accepted ADR or the current code; changing it later is a small PR with no data migration and no broken links): ship with the default and record it in the PR. Step 4 says when it also goes in a comment on the issue.
 - **No safe default, or irreversible** (the data model or stored data, public URLs, a wire protocol or public API, deleting data, anything against an accepted ADR, money or account actions): **Blocked**, with the options.
 
 When in doubt, it's the second kind.
@@ -117,8 +122,15 @@ Then act on the verdict:
 - `git push -u origin HEAD`.
 - `gh pr create --title "<conventional title> (#<n>)" --body-file …` with: `Closes #<n>`; a summary; the builder's full `CRITERIA` table; the gate results; QA evidence with screenshots **embedded as inline images** (`![…](https://github.com/<owner>/<repo>/blob/<head-sha>/docs/screenshots/<file>.png?raw=true)`); the reviewer verdict (and that the last round was a light re-check, if it was); a **Decisions** section with every default shipped in this task, each with its options, trade-off and cost to change; and a **Follow-ups** section with one line for each, plus its issue number if filed. Include those recorded on the issue. If the branch already has a PR, update it with `gh pr edit <pr> --body-file …` instead, and do the same whenever a later fix adds, changes or removes a decision or follow-up.
 - `gh pr checks --watch --fail-fast`. CI runs the full suite on the branch merged with `main`: no merge until it passes. On failure, get `gh run view --log-failed`, send it to the builder, push its fix and watch again. A failure that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder. Max 3 attempts, then **Blocked**.
-- **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), file no decision issue (the owner reads the decisions in the PR), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
-- **File at most one decision issue** if the PR merges on its own. It lists together the decisions a player or the owner would notice; internal details stay in the PR only, and if there are only those, file nothing. Write each decision (title, options, trade-off, default shipped, cost to change) to a file, ending with the line `From #<n>.`, then run `node factory/decision-issue.mjs --file <that path>`. If the issue has an `area:<name>` label, add `--area <name>` with the bare name (`--area contracts`, not `area:contracts`). If it exits non-zero, fix the cause and retry once; if it still fails, merge anyway and say in the run report that the decision issue wasn't filed. If it prints `existing` and any decision is missing from that issue's body and comments, comment it there and reopen the issue if it's closed; otherwise leave it as it is. Add the issue's number to the PR's **Decisions** section.
+- **Factory and contract changes wait for a human.** If `git diff --name-only origin/main...HEAD | grep -E '^(\.claude/|factory/|\.github/|CLAUDE\.md$|docs/factory\.md$|packages/contracts/)'` prints anything, don't merge: add `factory:needs-human-merge` to the PR and the issue (removing `factory:in-progress`), post no `## Decisions shipped` comment (the owner reads the decisions in the PR), comment the factory or contract files it changes (for contracts, also what the owner is approving: each schema change and rule clarification in plain words), `git checkout main`, skip 4b, and go to step 5.
+- **Comment the decisions on the task's issue**, once CI is green and just before merging. Of the decisions in the PR, list only those a player or the owner would notice; internal details stay in the PR.
+  1. Look for this comment from an earlier attempt at the task: `node scripts/gh-read.mjs 'repos/{owner}/{repo}/issues/<n>/comments?per_page=100' --paginate --jq '.[] | select(.author_association == "OWNER" and (.body | startswith("## Decisions shipped"))) | .id'`. Anyone can comment on a public repo, so only the owner's account counts. If it prints several ids, use the last. If it fails twice, skip the comment and the label, and say so in the run report.
+  2. Nothing to list and no id → post nothing and add no label.
+  3. Otherwise write the comment to a file. Its first line is the heading `## Decisions shipped`, so that a later run finds it; then each decision with its options, trade-off, default shipped and cost to change, or a note that there are none any more.
+  4. No id → `gh issue comment <n> --body-file <file>`. An id → replace that comment: `gh api --method PATCH 'repos/{owner}/{repo}/issues/comments/<id>' -F body=@<file>`. Not `--edit-last`, which could overwrite a progress comment.
+  5. `gh issue edit <n> --add-label factory:decisions`, or `--remove-label` if there is nothing to list any more.
+
+  If a command in 4 or 5 still fails on a second try, merge anyway and say in the run report what is missing.
 - `gh pr merge --squash --delete-branch`, then `gh issue edit <n> --remove-label factory:in-progress`, then `git checkout main && git pull --ff-only`.
 - **Watch main's CI** for the merge commit (`gh run list --branch main --limit 1`, then `gh run watch <id>`). A red main gets a `factory,factory:p1` issue with the failing log, and the loop ends.
 
@@ -133,7 +145,7 @@ Read `docs/production.md`.
 ## 5. Report
 Remove this run's verifier worktrees: only those for agent ids you launched, `git worktree remove -f -f .claude/worktrees/agent-<id>` and `git branch -D worktree-agent-<id>`. Never remove other worktrees.
 
-Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, and the triage issues filed (follow-ups, and the decision issue with its defaults).
+Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, the triage issues filed for follow-ups, and, if the PR merged on its own, each decision a player or the owner would notice, in a line or two.
 
 **Triage digest:** if 5 or more issues are labelled `factory:triage`, add one line per issue: what it is in plain words and your recommendation (promote with a priority, keep, or close). Don't change triage labels yourself.
 
