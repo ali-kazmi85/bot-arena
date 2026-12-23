@@ -19,6 +19,11 @@ for (const path of screens) {
     test('only the main button has the cut corner', async ({ page }) => {
       await page.setViewportSize({ width: 1350, height: 844 });
       await open(page, path);
+      // Where letters and underlines fall differs between systems, and some reach a link's corners.
+      // Without them, only the shapes of the controls are left.
+      await page.addStyleTag({
+        content: '* { color: transparent !important; text-decoration: none !important }',
+      });
       const cut: string[] = [];
       for (const control of await page.locator('a, button, label').all()) {
         const { x, y, right, bottom } = await boxOf(control);
@@ -28,7 +33,7 @@ for (const path of screens) {
           [x + 2, bottom - 3],
           [right - 3, bottom - 3],
         ]);
-        // One corner unlike the other three. An underline changes two.
+        // One corner unlike the other three. The current page's line in the header changes two.
         const odd = corners.filter((color) => corners.filter((c) => c === color).length === 1);
         if (odd.length > 0) cut.push(await control.innerText());
       }
@@ -80,8 +85,8 @@ test('a change of screen inside the workshop moves the focus too', async ({ page
   await expect(page.getByRole('main')).toBeFocused();
 
   for (const [name, script] of [
-    ['Build with blocks', 'Block script.'],
-    ['Write it as text', 'Text script.'],
+    ['Build with blocks', 'Block script, saved in this browser'],
+    ['Write it as text', 'Text script, saved in this browser'],
   ] as const) {
     await open(page, '/workshop?bot=sentry&editor=voice');
     await page.getByRole('link', { name }).focus();

@@ -4,7 +4,7 @@ import styles from './ButtonLink.module.css';
 
 interface Props {
   /** Use `main` once per screen. */
-  variant: 'main' | 'secondary' | 'text';
+  variant: 'main' | 'secondary' | 'outline' | 'text';
   to: string;
   children: ReactNode;
 }

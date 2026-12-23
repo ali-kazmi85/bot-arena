@@ -75,6 +75,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@bot-arena/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@bot-arena/script':
         specifier: workspace:*
         version: link:../../packages/script
@@ -87,6 +90,9 @@ importers:
       react-router:
         specifier: ^8.5.5
         version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@playwright/test':
         specifier: ^1.66.1

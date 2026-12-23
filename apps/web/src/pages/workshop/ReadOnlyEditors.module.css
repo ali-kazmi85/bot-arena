@@ -1,0 +1,14 @@
+.script {
+  padding: 24px 32px;
+}
+
+.script p {
+  color: var(--color-text-muted);
+}
+
+.script pre {
+  margin: 16px 0 0;
+  font: 400 var(--text-body) / 1.65 var(--font-code);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
