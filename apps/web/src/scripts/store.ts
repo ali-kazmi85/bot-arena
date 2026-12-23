@@ -56,7 +56,7 @@ interface Entry {
 const current = ({ script, changes }: Entry): Script => ({ ...script, ...changes });
 
 /** Works without a secure context, unlike `crypto.randomUUID`. */
-const randomId = () =>
+export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
@@ -67,7 +67,7 @@ const byName = (a: SavedScript, b: SavedScript) =>
   collator.compare(a.content.type, b.content.type) ||
   collator.compare(a.id, b.id);
 
-const isQuotaError = (error: unknown) =>
+export const isQuotaError = (error: unknown) =>
   error instanceof DOMException &&
   ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'].includes(error.name);
 
@@ -80,6 +80,7 @@ export class ScriptStore {
   private readonly getStorage: () => Storage | null;
   private readonly events: EventTarget;
   private readonly newId: () => string;
+  private readonly freeRoom: () => boolean;
   private readonly entries = new Map<string, Entry>();
   private readonly unreadable = new Map<string, UnreadableScript>();
   private readonly removed = new Map<string, RemovedScript>();
@@ -90,11 +91,20 @@ export class ScriptStore {
   private available = true;
   private snapshot: Snapshot;
 
-  /** `getStorage` may throw, as `window.localStorage` does if the player blocks it. */
-  constructor(getStorage: () => Storage | null, events: EventTarget, newId = randomId) {
+  /**
+   * `getStorage` may throw, as `window.localStorage` does if the player blocks it. `freeRoom` removes
+   * something less important than a script from storage, and returns false if there is nothing left.
+   */
+  constructor(
+    getStorage: () => Storage | null,
+    events: EventTarget,
+    newId = randomId,
+    freeRoom = () => false,
+  ) {
     this.getStorage = getStorage;
     this.events = events;
     this.newId = newId;
+    this.freeRoom = freeRoom;
     this.syncAll();
     this.snapshot = this.takeSnapshot();
   }
@@ -346,9 +356,12 @@ export class ScriptStore {
       entry.problem = 'unavailable';
       return;
     }
-    const write = this.use((storage) => {
-      storage.setItem(KEY_PREFIX + id, raw);
-    });
+    const tryToWrite = () =>
+      this.use((storage) => {
+        storage.setItem(KEY_PREFIX + id, raw);
+      });
+    let write = tryToWrite();
+    while ('problem' in write && write.problem === 'full' && this.freeRoom()) write = tryToWrite();
     if ('problem' in write) entry.problem = write.problem;
     else Object.assign(entry, { raw, script: record.script, changes: {}, problem: null });
   }

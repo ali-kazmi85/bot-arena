@@ -4,7 +4,7 @@ import { usePageTitle } from './usePageTitle.ts';
 
 interface Props {
   title: string;
-  message: string;
+  message: ReactNode;
   /** Links to what the player can do next. */
   children: ReactNode;
 }

@@ -7,7 +7,8 @@ for (const path of screens) {
       test(`nothing overlaps at ${width} px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 768 });
         await open(page, path);
-        expect(await layoutProblems(page)).toEqual([]);
+        // The text editor puts its line numbers in place a frame after it appears.
+        await expect.poll(() => layoutProblems(page)).toEqual([]);
       });
     }
 
@@ -37,12 +38,11 @@ for (const path of screens) {
         const odd = corners.filter((color) => corners.filter((c) => c === color).length === 1);
         if (odd.length > 0) cut.push(await control.innerText());
       }
-      // The practice panel isn't built yet (#33), so an opened bot has nothing to make the main button.
-      const main = path.includes('bot=hunter&editor=')
-        ? []
-        : [/^(Build with blocks|Choose a bot|Go to the home page)$/];
-      expect(cut).toHaveLength(main.length);
-      for (const [index, name] of main.entries()) expect(cut[index]).toMatch(name);
+      expect(cut).toEqual([
+        path.includes('bot=hunter&editor=')
+          ? 'Run match'
+          : expect.stringMatching(/^(Build with blocks|Choose a bot|Go to the home page)$/),
+      ]);
     });
 
     test('nothing comes from another site', async ({ page, baseURL }) => {

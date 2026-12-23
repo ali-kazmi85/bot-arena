@@ -1,4 +1,5 @@
 import { findBuiltInBot, type BuiltInBot, type BuiltInBotId } from '@bot-arena/script/bots';
+import type { PracticeSetup } from '../../practice/setup.ts';
 
 const editors = ['blocks', 'text'] as const;
 export type Editor = (typeof editors)[number];
@@ -66,6 +67,12 @@ export function readEditRequest(state: unknown): EditRequest | null {
   if (!isPlace(node) || !isPlace(line) || !isPlace(column)) return null;
   if (typeof was !== 'string' || typeof hasChanged !== 'boolean') return null;
   return { node, line, column, was, hasChanged };
+}
+
+/** The history entry of a script that just ran: Back then starts the practice panel with the same. */
+export function stateAfterRun(state: unknown, practice: PracticeSetup) {
+  const script = readBotLinkState(state);
+  return script === null ? { practice } : { script, practice };
 }
 
 export function readWorkshopLink(search: URLSearchParams): WorkshopRequest {

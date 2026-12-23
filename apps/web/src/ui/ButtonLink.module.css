@@ -14,8 +14,11 @@
   isolation: isolate;
   min-height: 56px;
   padding: 0 32px 0 28px;
+  border: 0;
+  background: none;
   color: var(--color-text-on-main);
   font: 700 var(--text-large) / 1.3 var(--font-display);
+  cursor: pointer;
 }
 
 /* The shape is behind the label, so that it can't clip the focus ring. */
@@ -26,6 +29,15 @@
   z-index: -1;
   background: var(--color-you);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+}
+
+.main[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.main[aria-disabled='true']::before {
+  background: var(--color-control);
 }
 
 .secondary,

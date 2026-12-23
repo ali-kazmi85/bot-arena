@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { practiceStore } from '../../practice/store.ts';
 import { isNameTaken, nameProblem } from '../../scripts/names.ts';
 import type { SavedScript, UnreadableScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
@@ -68,6 +69,7 @@ interface DeleteProps {
 
 export function DeleteDialog({ script, onDeleted, onClose }: DeleteProps) {
   const [failed, setFailed] = useState(false);
+  const [hasCopies] = useState(() => practiceStore.hasCopyOf(script.id));
   return (
     <Dialog
       title={
@@ -92,6 +94,12 @@ export function DeleteDialog({ script, onDeleted, onClose }: DeleteProps) {
       }}
     >
       <p>You can’t undo this. To keep a copy, export the file first.</p>
+      {hasCopies && (
+        <p>
+          The practice matches you ran with it keep a copy in this browser, until newer matches
+          replace them.
+        </p>
+      )}
       <p className={styles.error} role="alert">
         {failed && cantDelete}
       </p>

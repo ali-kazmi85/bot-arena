@@ -73,7 +73,10 @@ export default function TextEditor({ initial, start, onChange }: EditorProps<str
                   <Button
                     variant="secondary"
                     aria-describedby={`${id}-${index}`}
-                    onClick={() => editor.current?.fix(problem)}
+                    onClick={({ detail }) => {
+                      // The next problem's button may be here by the second click of a double click.
+                      if (detail < 2) editor.current?.fix(problem);
+                    }}
                   >
                     Change to {problem.suggestion}
                   </Button>

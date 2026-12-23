@@ -15,7 +15,7 @@ type Action = Extract<ScriptNode, { kind: 'action' }>['does'];
 
 /**
  * Where the script can continue after a turn with these steps that started at `start`, or `null` if
- * it can't have left them. The order of the steps is in the engine's `RULES.md`.
+ * it can't have left them. The order of the steps is in `packages/contracts/RULES.md`.
  */
 function after(nodes: Nodes, steps: readonly TraceStep[], start: Next): Next | null {
   let next = start;

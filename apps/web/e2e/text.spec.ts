@@ -246,6 +246,18 @@ test('“Change to move” fixes the text in one step, and undo restores it', as
   await expect.poll(() => savedText(page)).toBe(designScript);
 });
 
+test('a double click on a fix changes one line, and the text shows as it was typed', async ({
+  page,
+}) => {
+  await store(page, { a: textScript('Mine', '# a != b -> c\nmvoe\nmvoe\nmvoe') });
+  await open(page, '/workshop?script=a');
+  await page.getByRole('button', { name: 'Change to move' }).first().dblclick();
+  await expect(items(page)).toHaveCount(2);
+  await expect.poll(() => savedText(page)).toBe('# a != b -> c\nmove\nmvoe\nmvoe');
+  // The font would draw “!=” and “->” as one sign each.
+  await expect(code(page).locator('.cm-line').first()).toHaveCSS('font-variant-ligatures', 'none');
+});
+
 test('errors keep a script from running, and warnings don’t', async ({ page }) => {
   await openText(page, designScript);
   const program = async () => programToRun(await contentOf(page));

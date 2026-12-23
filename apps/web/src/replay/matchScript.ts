@@ -4,7 +4,7 @@ import type { BuiltInBotId } from '@bot-arena/script/bots';
 import { z } from 'zod';
 
 /** What a match has to remember of the player's script. */
-const matchScriptSchema = z.strictObject({
+export const matchScriptSchema = z.strictObject({
   /** Finds the script to edit in this browser. It may have been changed or deleted since. */
   id: z.string(),
   /** What ran, as it was. For blocks that is the finished program, without a draft. */

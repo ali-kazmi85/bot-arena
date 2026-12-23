@@ -129,6 +129,14 @@ describe('a build served on this machine', () => {
     },
   );
 
+  it.each([
+    ['sprites.svg', 'image/svg+xml'],
+    ['handclosed.cur', 'image/x-icon'],
+  ])('answers the picture %s with its type, or a browser wouldn’t show it', async (name, type) => {
+    const response = await fetch(`${address}/blockly/${name}`);
+    expect(response.headers.get('content-type')).toBe(type);
+  });
+
   it("doesn't answer a missing script with a page", async () => {
     const response = await fetch(`${address}/assets/index-old.js`);
 
