@@ -7,7 +7,8 @@ for (const path of screens) {
       test(`nothing overlaps at ${width} px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 768 });
         await open(page, path);
-        expect(await layoutProblems(page)).toEqual([]);
+        // The text editor puts its line numbers in place a frame after it appears.
+        await expect.poll(() => layoutProblems(page)).toEqual([]);
       });
     }
 
