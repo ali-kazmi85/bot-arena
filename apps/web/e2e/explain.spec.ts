@@ -553,12 +553,15 @@ test.describe('“Edit line N”', () => {
     await expect(selected(page)).toHaveCount(1);
     // Without the blocks below it, which are inside it.
     await expect(selected(page).locator('> .blocklyPath').first()).toBeInViewport({ ratio: 0.9 });
-    const isIt = await selected(page).evaluate((block) => {
-      const top = block.getBoundingClientRect().top;
-      const all = [...document.querySelectorAll('.blocklyBlockCanvas .blocklyDraggable')];
-      return all.filter((other) => other.getBoundingClientRect().top < top - 1).length;
+    // Each block is drawn inside the one above it.
+    const above = await selected(page).evaluate((block) => {
+      let count = 0;
+      for (let up = block.parentElement; up; up = up.parentElement) {
+        if (up.matches('.blocklyDraggable')) count += 1;
+      }
+      return count;
     });
-    expect(isIt).toBe(159);
+    expect(above).toBe(159);
     await expect(notice(page)).toHaveCount(0);
   });
 

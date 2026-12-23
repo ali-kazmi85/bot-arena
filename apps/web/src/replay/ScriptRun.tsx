@@ -36,13 +36,16 @@ const Line = memo(function Line({ text, action, from = text.length, to, returned
 /** Room beside the words, if the box has to scroll sideways to show them. */
 const MARGIN = 60;
 
+/** Room for one more line below the words. What led to them is mostly above. */
+const LINE_BELOW = 30;
+
 /** Scrolls the box, and nothing around it, so that the words where the script stopped are in view. */
 function reveal(box: HTMLElement) {
   const words = box.querySelector('[data-part=stopped]')?.getBoundingClientRect();
   if (!words) return;
   const area = box.getBoundingClientRect();
   if (words.top < area.top || words.bottom > area.bottom) {
-    box.scrollTop += words.top - area.top - (area.height - words.height) / 2;
+    box.scrollTop += words.bottom - area.bottom + LINE_BELOW;
   }
   const left = words.left - area.left + box.scrollLeft;
   // Back to the start of the lines wherever that shows the words too.
