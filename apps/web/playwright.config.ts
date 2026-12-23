@@ -9,6 +9,14 @@ const env = { WEB_PORT: String(WEB_PORT), API_PORT: String(API_PORT) };
 const site = `node_modules/.cache/e2e/${WEB_PORT}`;
 const harness = 'harness.spec.ts';
 
+// Chromium only until #36, so that runs are quick. `E2E_BROWSERS=all` runs all three.
+const browsers = process.env['E2E_BROWSERS'] ?? '';
+if (!['', 'all'].includes(browsers)) {
+  throw new Error(
+    `E2E_BROWSERS must be "all", or unset for Chromium only, but it is "${browsers}".`,
+  );
+}
+
 // Playwright stops its servers on SIGINT only. Other signals would end it and leave them running
 // with the ports held. Workers load this file too, but the main process owns the servers.
 if (process.env['TEST_WORKER_INDEX'] === undefined) {
@@ -30,8 +38,12 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${WEB_PORT}`, trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', testIgnore: harness, use: devices['Desktop Chrome'] },
-    { name: 'firefox', testIgnore: harness, use: devices['Desktop Firefox'] },
-    { name: 'webkit', testIgnore: harness, use: devices['Desktop Safari'] },
+    ...(browsers === 'all'
+      ? [
+          { name: 'firefox', testIgnore: harness, use: devices['Desktop Firefox'] },
+          { name: 'webkit', testIgnore: harness, use: devices['Desktop Safari'] },
+        ]
+      : []),
     // Tests of this setup itself, which start other runs. Those runs leave these tests out, or
     // a mistake here could start runs without end.
     ...(process.env['E2E_NESTED']

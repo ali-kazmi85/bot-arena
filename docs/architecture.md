@@ -24,7 +24,7 @@ You need Node 24 (`.nvmrc`) and the pnpm version in `package.json`.
 
 ```
 pnpm install --frozen-lockfile
-pnpm --filter @bot-arena/web exec playwright install chromium firefox webkit   # once, for the end-to-end tests
+pnpm --filter @bot-arena/web exec playwright install chromium   # once, for the end-to-end tests
 pnpm dev                                    # web app and API, restarting on changes
 pnpm check                                  # lint, formatting, types and unit tests
 pnpm format                                 # fix formatting
@@ -39,6 +39,15 @@ pnpm test:e2e apps/web/e2e/home.spec.ts     # one file
 | `API_HOST` | The address the API listens on. By default, only this machine can reach it | 127.0.0.1 | 127.0.0.1 |
 
 To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
+
+**Browsers.** `pnpm test:e2e` runs in Chromium only, here and in CI, so that runs stay quick while features are being built. The owner decided this on 2026-12-23, and #36 brings Firefox and WebKit back. The PRD still supports Chrome, Edge, Firefox and Safari, so write standard, portable code, and keep the test code that handles differences between browsers. To run all three:
+
+```
+pnpm --filter @bot-arena/web exec playwright install firefox webkit   # once, in addition to Chromium
+E2E_BROWSERS=all pnpm test:e2e                                        # add --project=firefox for just one
+```
+
+If `E2E_BROWSERS` is unset or empty, only Chromium runs. Any value other than `all` is an error. CI's Docker image has all three browsers, but `.github/workflows/ci.yml` doesn't pass this variable into it. To run all three in CI, make them the default in `apps/web/playwright.config.ts`, which needs no workflow change. For a choice made in the workflow, set `E2E_BROWSERS` on the `pnpm test:e2e` step and add its name to that step's `--env-file` filter.
 
 `pnpm check` also tests database migrations if `DATABASE_URL` is set to a Postgres on localhost. Without it, those tests are skipped, except in CI, where a missing `DATABASE_URL` is an error. Each test makes a database of its own and removes it:
 

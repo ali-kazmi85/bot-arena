@@ -15,6 +15,7 @@ const hasIPv6 = Object.values(networkInterfaces()).some((addresses) =>
 );
 
 type Ports = Record<'WEB_PORT' | 'API_PORT', number>;
+type Env = Record<keyof Ports, string | number> & { E2E_BROWSERS?: string };
 interface Result {
   code: number | null;
   output: string;
@@ -33,9 +34,9 @@ interface Harness {
   /** Two ports that were free a moment ago. */
   freePorts: () => Promise<Ports>;
   /** Starts `pnpm test:e2e <args>` in a process group of its own. */
-  start: (args: string[], env: Record<keyof Ports, string | number>) => Run;
+  start: (args: string[], env: Env) => Run;
   /** Runs `pnpm test:e2e <args>` to its end. */
-  run: (args: string[], env: Record<keyof Ports, string | number>) => Promise<Result>;
+  run: (args: string[], env: Env) => Promise<Result>;
 }
 
 async function open(host: string): Promise<{ server: Server; port: number }> {
@@ -76,9 +77,12 @@ const test = base.extend<{ harness: Harness }>({
     const start: Harness['start'] = (args, env) => {
       usedPorts.push(env.WEB_PORT);
       // PLAYWRIGHT_BROWSERS_PATH stays: in CI the browsers aren't in the default folder.
+      // E2E_BROWSERS goes, so that these tests don't depend on how the outer run was started.
       const inherited = Object.entries(process.env).filter(
         ([name]) =>
-          !/^(TEST_|PLAYWRIGHT_(?!BROWSERS_PATH$)|PW_|CI$|GITHUB_|FORCE_COLOR$)/.test(name),
+          !/^(TEST_|PLAYWRIGHT_(?!BROWSERS_PATH$)|PW_|E2E_BROWSERS$|CI$|GITHUB_|FORCE_COLOR$)/.test(
+            name,
+          ),
       );
       const child = spawn('pnpm', ['test:e2e', ...args], {
         cwd: root,
@@ -144,17 +148,43 @@ const test = base.extend<{ harness: Harness }>({
   },
 });
 
-test('a file argument runs only that file, in all three browsers', async ({ harness }) => {
+/** The tests that a run with `--list` printed, as `[project] › file`. */
+const listed = (output: string) =>
+  output.match(/^ +\[\w+\] › [\w.]+/gm)?.map((line) => line.trim());
+
+test('a file argument runs only that file, once, in Chromium', async ({ harness }) => {
   for (const file of ['health.spec.ts', 'e2e/health.spec.ts', 'apps/web/e2e/health.spec.ts']) {
     const { code, output } = await harness.run([file, '--list'], await harness.freePorts());
 
     expect(code, output).toBe(0);
-    const tests = output.match(/^ +\[\w+\] › [\w.]+/gm)?.map((line) => line.trim());
-    expect(tests).toEqual([
-      '[chromium] › health.spec.ts',
-      '[firefox] › health.spec.ts',
-      '[webkit] › health.spec.ts',
-    ]);
+    expect(listed(output)).toEqual(['[chromium] › health.spec.ts']);
+  }
+});
+
+test('E2E_BROWSERS=all runs all three browsers, and an empty value only Chromium', async ({
+  harness,
+}) => {
+  for (const [E2E_BROWSERS, browsers] of [
+    ['all', ['chromium', 'firefox', 'webkit']],
+    ['', ['chromium']],
+  ] as const) {
+    const env = { ...(await harness.freePorts()), E2E_BROWSERS };
+    const { code, output } = await harness.run(['health.spec.ts', '--list'], env);
+
+    expect(code, output).toBe(0);
+    expect(listed(output)).toEqual(browsers.map((name) => `[${name}] › health.spec.ts`));
+  }
+});
+
+test('a run stops if E2E_BROWSERS has an unknown value', async ({ harness }) => {
+  for (const E2E_BROWSERS of ['firefox', 'ALL', ' all', 'all,webkit', ' ', 'älle']) {
+    const env = { ...(await harness.freePorts()), E2E_BROWSERS };
+    const { code, output } = await harness.run(['health.spec.ts', '--list'], env);
+
+    expect(code, output).toBe(1);
+    expect(output).toContain(
+      `E2E_BROWSERS must be "all", or unset for Chromium only, but it is "${E2E_BROWSERS}".`,
+    );
   }
 });
 
@@ -165,7 +195,7 @@ test('two runs on different ports work at the same time', async ({ harness }) =>
 
   for (const [index, { code, output }] of results.entries()) {
     expect(code, output).toBe(0);
-    expect(output).toContain('3 passed');
+    expect(output).toContain(' 1 passed');
     const report = `apps/web/playwright-report/${ports[index]?.WEB_PORT ?? ''}/index.html`;
     expect(existsSync(resolve(root, report)), report).toBe(true);
   }
