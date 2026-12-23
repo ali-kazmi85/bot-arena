@@ -229,6 +229,7 @@ test('Space presses a button reached by keyboard, but plays after a click', asyn
   await button(page, 'Step forward').focus();
   await page.keyboard.press('Space');
   await expectTurn(page, 1);
+  await expect(button(page, 'Play')).toBeVisible();
   await expect(button(page, 'Step forward')).toBeFocused();
 
   for (const control of [button(page, 'Step forward'), page.getByLabel('Show sensors')]) {
