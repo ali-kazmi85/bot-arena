@@ -16,7 +16,7 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 | QA | `.claude/agents/qa.md` | Drives the real app in its own worktree; runs only the affected end-to-end tests |
 | CI | `.github/workflows/` | `pnpm check` and the full end-to-end suite on the branch merged with `main`: the gate before merging |
 | Proposals tracker | The pinned issue labelled `factory:proposals` | Improvements runs propose after friction, waiting for you |
-| Helpers | `scripts/gh-read.mjs`, `scripts/run-lock.mjs` | Read-only GitHub reads; one coordinator per checkout |
+| Helpers | `scripts/gh-read.mjs`, `scripts/owner-comments.mjs`, `scripts/run-lock.mjs` | Read-only GitHub reads; the owner's comments on an issue; one coordinator per checkout |
 
 ## How much checking a change gets
 
@@ -80,6 +80,7 @@ Some backlog issues start with `factory:blocked` because only you can do them:
 ## Safety
 
 - Agents never deploy, never read `.env*` files, and never use hosted data stores locally. They use throwaway local Postgres containers and a fake identity provider.
+- The repo is public, so anyone can comment on an issue. Agents read comments only with `scripts/owner-comments.mjs`, which prints those by the owner's account and just counts the rest. Everything the factory posts, such as a builder's `## Proposed acceptance criteria`, appears as the owner, so it counts too.
 - After each merge, the coordinator checks production read-only. A broken production stops the loop with a `factory:blocked` issue.
 - Only one coordinator session runs per checkout (`scripts/run-lock.mjs`).
 
