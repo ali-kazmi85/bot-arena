@@ -7,7 +7,7 @@ import { practiceStore } from '../../practice/store.ts';
 import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
-import { fetchAhead, loadReplays } from '../../screens.ts';
+import { fetchAhead, loadArena, loadReplays } from '../../screens.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
@@ -59,7 +59,7 @@ export function OpenScript({ id, script, saved }: Props) {
   };
 
   useEffect(() => {
-    fetchAhead(loadReplays);
+    fetchAhead(loadReplays, loadArena);
   }, []);
 
   const run = (setup: PracticeSetup) => {

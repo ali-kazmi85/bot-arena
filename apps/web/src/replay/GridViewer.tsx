@@ -1,21 +1,15 @@
-import {
-  arena1,
-  GRID_SIZE,
-  type ArenaMap,
-  type BotId,
-  type Cell,
-  type EventLog,
-} from '@bot-arena/contracts';
+import { GRID_SIZE, type ArenaMap, type BotId, type Cell } from '@bot-arena/contracts';
 import { memo, useMemo, useSyncExternalStore } from 'react';
-import { describeState, isTriangle, labelOf } from './cast.ts';
+import { BotName } from './BotName.tsx';
+import { describeState, isTriangle, type Cast } from './cast.ts';
 import { EffectShape, SensorShape } from './Effects.tsx';
 import styles from './GridViewer.module.css';
 import { angleOf, STEP } from './grid.ts';
+import { MAPS } from './maps.ts';
 import { botIn, otherBot, turnView, type TurnView } from './turnView.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
 import { healthAt, phaseOf, type Phase, type ViewerProps } from './viewer.ts';
 
-const MAPS: Record<EventLog['mapId'], ArenaMap> = { 'arena-1': arena1 };
 const LINES = Array.from({ length: GRID_SIZE - 1 }, (_, index) => index + 1)
   .map((n) => `M${n} 0V${GRID_SIZE}M0 ${n}H${GRID_SIZE}`)
   .join('');
@@ -71,8 +65,8 @@ function BotShape({ triangle, destroyed }: { triangle: boolean; destroyed: boole
 }
 
 interface TagProps {
-  label: string;
-  triangle: boolean;
+  cast: Cast;
+  bot: BotId;
   isAbove: boolean;
   x: number;
   /** The row that it's above or below. */
@@ -80,20 +74,18 @@ interface TagProps {
 }
 
 /** A bot's name. It shifts towards the middle, so that it never leaves the grid. */
-function Tag({ label, triangle, isAbove, x, y }: TagProps) {
+function Tag({ cast, bot, isAbove, x, y }: TagProps) {
   const across = `${(x / (GRID_SIZE - 1)) * 100}%`;
   const down = (cells: number) => `${(cells / GRID_SIZE) * 100}%`;
   return (
-    <div
-      className={`${styles.tag} ${triangle ? styles.you : styles.opponent}`}
+    <BotName
+      {...{ cast, bot }}
       style={{
         left: across,
         transform: `translateX(-${across})`,
         ...(isAbove ? { bottom: down(GRID_SIZE - y) } : { top: down(y + 1) }),
       }}
-    >
-      <bdi>{label}</bdi>
-    </div>
+    />
   );
 }
 
@@ -157,8 +149,8 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
             );
           })}
         </svg>
-        {bots.map(({ id, x, y, triangle, isAbove, skipped }) => (
-          <Tag key={id} label={labelOf(cast, id)} y={y + skipped} {...{ x, triangle, isAbove }} />
+        {bots.map(({ id, x, y, isAbove, skipped }) => (
+          <Tag key={id} bot={id} y={y + skipped} {...{ cast, x, isAbove }} />
         ))}
         {/* On top, because a name mustn't hide where the energy is. */}
         <svg className={styles.pickups} viewBox={VIEW_BOX}>

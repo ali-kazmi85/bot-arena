@@ -54,6 +54,13 @@
   font: 400 1em var(--font-code);
 }
 
+.view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+}
+
 .sensors {
   display: flex;
   flex: none;

@@ -1,19 +1,12 @@
 import { botIdSchema, MAX_HEALTH } from '@bot-arena/contracts';
-import { useMemo, useSyncExternalStore } from 'react';
 import { isTriangle } from './cast.ts';
 import styles from './Health.module.css';
-import { turnView } from './turnView.ts';
-import { useReducedMotion } from './useReducedMotion.ts';
-import { healthAt, phaseOf, type ViewerProps } from './viewer.ts';
+import { useTurn } from './useTurn.ts';
+import { healthAt, type ViewerProps } from './viewer.ts';
 
 /** Who is fighting and the health they have left, with the viewer's own bot first. */
 export function Health({ replay, playback, cast }: Omit<ViewerProps, 'showSensors'>) {
-  const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
-  const isStill = useReducedMotion();
-  const phase = () => phaseOf(isStill ? 1 : playback.progress);
-  const hasActed = useSyncExternalStore(playback.subscribe, () => phase().hasActed);
-  const hasArrived = useSyncExternalStore(playback.subscribe, () => phase().hasArrived);
-  const view = useMemo(() => turnView(replay, turn), [replay, turn]);
+  const { view, hasActed, hasArrived } = useTurn(replay, playback);
   const bots = cast.you === 'B' ? botIdSchema.options.toReversed() : botIdSchema.options;
 
   return (

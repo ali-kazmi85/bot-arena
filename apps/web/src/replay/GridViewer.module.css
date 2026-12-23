@@ -98,23 +98,3 @@
 [data-destroyed] .front {
   stroke: currentColor;
 }
-
-.tag {
-  position: absolute;
-  display: flex;
-  max-width: 150px;
-  padding-block: 4px;
-  font: 600 16px/1.2 var(--font-display);
-  pointer-events: none;
-}
-
-.tag bdi {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow:
-    0 0 3px var(--color-background),
-    0 0 3px var(--color-background),
-    0 0 3px var(--color-background);
-  white-space: nowrap;
-}
