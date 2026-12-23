@@ -16,7 +16,7 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 | QA | `.claude/agents/qa.md` | Drives the real app in its own worktree; runs only the affected end-to-end tests |
 | CI | `.github/workflows/` | `pnpm check` and the full end-to-end suite on the branch merged with `main`: the gate before merging |
 | Proposals tracker | The pinned issue labelled `factory:proposals` | Improvements runs propose after friction, waiting for you |
-| Helpers | `factory/decision-issue.mjs`, `scripts/gh-read.mjs`, `scripts/run-lock.mjs` | File a PR's decision issue without shell quoting; read-only GitHub reads; one coordinator per checkout |
+| Helpers | `scripts/gh-read.mjs`, `scripts/run-lock.mjs` | Read-only GitHub reads; one coordinator per checkout |
 
 ## How much checking a change gets
 
@@ -29,11 +29,11 @@ CI runs the full suite before every merge. The exact rules are in step 3 of `/ne
 
 ## Decisions and follow-ups
 
-Every PR lists all its decisions (defaults the run chose) and follow-ups. Only some also become `factory:triage` issues:
+Every PR lists all its decisions (defaults the run chose) and follow-ups. Some are also recorded elsewhere:
 
-- **Decisions, when you merge the PR:** none. You read them in the PR.
-- **Decisions, when the PR merges on its own:** at most one issue, listing together the choices a player or you would notice.
-- **Follow-ups:** only those we'd realistically do, plus every security problem and anything in the engine, script privacy or contracts.
+- **Decisions, when you merge the PR:** nowhere else. You read them in the PR.
+- **Decisions, when the PR merges on its own:** one `## Decisions shipped` comment on the task's own issue, listing the choices a player or you would notice, and the label `factory:decisions` on that issue. If there are only internal details, there is no comment and no label. A resumed run updates the comment instead of adding another. The run report names these decisions too.
+- **Follow-ups:** a `factory:triage` issue each, but only for those we'd realistically do, plus every security problem and anything in the engine, script privacy or contracts.
 
 ## Running it
 
@@ -47,7 +47,8 @@ claude                      # auto mode (or acceptEdits), so a loop isn't stalle
 
 - `factory`: part of the backlog. `factory:in-progress`: claimed by a run (a dead run's issue is resumed next time).
 - `factory:blocked`: needs you; the latest comment says what. Fix it, then remove the label.
-- `factory:triage`: a follow-up or decision issue a run filed (see **Decisions and follow-ups**). Remove the label (optionally adding a priority) to queue it, or close it.
+- `factory:decisions`: shipped with decisions for you to look at (see **Decisions and follow-ups**). To list them all, filter on the label with closed issues included. Remove it once you've read them, if you like; nothing depends on it, and the picker ignores it.
+- `factory:triage`: a follow-up issue a run filed (see **Decisions and follow-ups**). Remove the label (optionally adding a priority) to queue it, or close it.
 - `factory:needs-human-merge`: the PR changes the factory itself or `packages/contracts/`. CI and review passed; you review and merge, including the decisions it lists. Merging a contracts PR is the human approval the PRD requires.
 - `factory:p1` / `p2` / `p3`: priority (unlabelled is p2). A prerequisite inherits the priority of the work depending on it.
 - `area:<name>`: the product area; `area:factory` and `area:infra` mark factory and CI changes.
@@ -59,6 +60,11 @@ claude                      # auto mode (or acceptEdits), so a loop isn't stalle
 - **Reorder:** priority labels. Use `Depends on` only for real dependencies.
 - **Change a decision:** edit the architecture decisions on `main`. Every run reads them.
 - **Pause:** stop the loop, or add `factory:blocked` to the next issue.
+
+## When a merged change takes effect
+
+- **The skill** (`.claude/skills/next-task/SKILL.md`): from the next run. Step 0 pulls `main`, then rereads the skill if it changed or if the run can't tell, and follows the new version from there. The items of step 0 before that point still come from the copy the run started with, so a change to them can take one run more.
+- **The agent definitions** (`.claude/agents/`): from the next subagent launched after a run pulls the change. Claude Code watches that folder and picks up edits within a few seconds, [with no restart](https://code.claude.com/docs/en/sub-agents).
 
 ## Reflection
 

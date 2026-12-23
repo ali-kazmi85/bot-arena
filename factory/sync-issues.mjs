@@ -33,7 +33,7 @@ console.log(`Parsed ${tasks.length} tasks`);
 if (dry) { for (const t of tasks) console.log(t.title, '| deps:', t.depends.join(',') || '-', '|', t.milestone); process.exit(0); }
 
 // Labels
-const labelColors = { factory: 'B0502C', 'factory:in-progress': 'C68B2C', 'factory:blocked': 'B93A2E', 'factory:triage': '6B6158' };
+const labelColors = { factory: 'B0502C', 'factory:in-progress': 'C68B2C', 'factory:blocked': 'B93A2E', 'factory:triage': '6B6158', 'factory:decisions': '0E8A16' };
 const existingLabels = new Set(ghJson('label', 'list', '--limit', '200', '--json', 'name').map((l) => l.name));
 for (const name of new Set([...Object.keys(labelColors), ...tasks.flatMap((t) => t.labels)])) {
   if (!existingLabels.has(name)) gh('label', 'create', name, '--color', labelColors[name] || 'E6DDD0');
