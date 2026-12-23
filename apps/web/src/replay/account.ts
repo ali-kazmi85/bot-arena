@@ -2,8 +2,10 @@ import {
   MAX_INSTRUCTIONS,
   type BotId,
   type EventLog,
+  type IdleReason,
   type MatchEvent,
   type MatchState,
+  type MoveFailure,
 } from '@bot-arena/contracts';
 import type { Cast } from './cast.ts';
 import { botIn, otherBot } from './turnView.ts';
@@ -30,6 +32,25 @@ function wordsFor({ names, you }: Cast, bot: BotId) {
 }
 
 const WASTED = 'The turn was wasted.';
+
+const IDLE: Record<IdleReason, string> = {
+  'script-ended': 'had ended',
+  'instruction-limit': `ran ${MAX_INSTRUCTIONS} instructions without reaching an action`,
+};
+
+/** What stopped a move. `other` is the other bot. */
+function obstacle(reason: MoveFailure, other: ReturnType<typeof wordsFor>): Sentence {
+  switch (reason) {
+    case 'wall':
+      return ['a wall or the arena’s edge was in the way.'];
+    case 'same-cell':
+      return [other.object, ' tried to enter the same cell.'];
+    case 'swap':
+      return [other.object, ` ${other.was} coming the other way.`];
+    case 'occupied':
+      return [other.object, ` ${other.was} in the way.`];
+  }
+}
 
 /**
  * What an event means, in words for the player. It only says what the log does. A shot that hit is
@@ -60,48 +81,11 @@ export function sentenceFor(
     case 'move':
       return [subject, ` moved ${botIn(before, event.bot).facing}.`];
     case 'move-failed':
-      switch (event.reason) {
-        case 'wall':
-          return [
-            subject,
-            ` tried to move, but a wall or the arena’s edge was in the way. ${WASTED}`,
-          ];
-        case 'same-cell':
-          return [
-            subject,
-            ' tried to move, but ',
-            other.object,
-            ` tried to enter the same cell. ${WASTED}`,
-          ];
-        case 'swap':
-          return [
-            subject,
-            ' tried to move, but ',
-            other.object,
-            ` ${other.was} coming the other way. ${WASTED}`,
-          ];
-        case 'occupied':
-          return [
-            subject,
-            ' tried to move, but ',
-            other.object,
-            ` ${other.was} in the way. ${WASTED}`,
-          ];
-      }
-    // Every reason returns, but the linter can't tell.
-    // eslint-disable-next-line no-fallthrough
+      return [subject, ' tried to move, but ', ...obstacle(event.reason, other), ` ${WASTED}`];
     case 'pickup':
       return [subject, ` picked up energy and now ${has} ${event.health} health.`];
     case 'idle':
-      switch (event.reason) {
-        case 'script-ended':
-          return [owner, ` script had ended, so ${pronoun} did nothing.`];
-        case 'instruction-limit':
-          return [
-            owner,
-            ` script ran ${MAX_INSTRUCTIONS} instructions without reaching an action, so ${pronoun} did nothing.`,
-          ];
-      }
+      return [owner, ` script ${IDLE[event.reason]}, so ${pronoun} did nothing.`];
   }
 }
 

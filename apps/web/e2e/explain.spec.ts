@@ -434,7 +434,8 @@ test.describe('“Edit line N”', () => {
   /** The line and column of the cursor, if it can be seen. */
   const cursor = (page: Page) =>
     editor(page).evaluate((element) => {
-      const range = getSelection()?.getRangeAt(0);
+      const selection = getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
       const node = range?.startContainer;
       const row = (node instanceof Element ? node : node?.parentElement)?.closest('.cm-line');
       const area = document.querySelector('.cm-scroller')?.getBoundingClientRect();

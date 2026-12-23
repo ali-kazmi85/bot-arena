@@ -19,6 +19,11 @@
   font: 700 var(--text-large) / 1.3 var(--font-display);
 }
 
+.heading button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .legend {
   color: var(--color-text-muted);
   font-size: var(--text-small);
