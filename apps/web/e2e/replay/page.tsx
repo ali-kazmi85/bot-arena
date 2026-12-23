@@ -8,6 +8,7 @@ import { Layout } from '../../src/layout/Layout.tsx';
 import { WorkshopPage } from '../../src/pages/workshop/WorkshopPage.tsx';
 import { Replay } from '../../src/replay/Replay.tsx';
 import '../../src/styles/global.css';
+import { drawnArena } from './drawnArena.ts';
 
 type Shown = ComponentProps<typeof Replay>;
 
@@ -48,6 +49,7 @@ const replay = {
   close: () => {
     render(null);
   },
+  arena: drawnArena,
 };
 Object.assign(window, { replay });
 export type ReplayPage = typeof replay;

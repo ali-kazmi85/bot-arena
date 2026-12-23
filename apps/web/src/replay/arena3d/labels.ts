@@ -1,4 +1,7 @@
-import type { Size } from './camera.ts';
+import type { Cell, MatchState } from '@bot-arena/contracts';
+import type { OrthographicCamera } from 'three';
+import { project, type Size } from './camera.ts';
+import { placeOf } from './place.ts';
 
 export interface Box {
   left: number;
@@ -7,9 +10,13 @@ export interface Box {
   bottom: number;
 }
 
+/** What a bot with its health and energy cover on the screen, in cells from the middle of their own. */
+const BOT: Box = { left: -0.55, top: -1.16, right: 0.55, bottom: 0.4 };
+const ENERGY: Box = { left: -0.33, top: -0.82, right: 0.33, bottom: 0 };
+
 const GAP = 2;
-/** Pixels of overlap are worse than any less usual place. Hiding a bot is worse than energy. */
-const COVERS = { edge: 1000, name: 1000, bot: 1000, energy: 10 };
+/** How bad each pixel of a name over these is. One step down the list of places is 1. */
+const COVERS = { name: 1000, bot: 1000, energy: 10 };
 
 const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
@@ -38,30 +45,44 @@ function placesFor(bot: Box, { width, height }: Size, stage: Size): Box[] {
   });
 }
 
+interface Picture {
+  camera: OrthographicCamera;
+  stage: Size;
+  /** How many pixels a cell is. */
+  cell: number;
+}
+
 /**
  * Where to write the two names, so that they don't cover each other, a bot or, if it can be helped,
  * energy. Mostly that's above each bot.
  */
 export function placeNames(
-  bots: readonly [Box, Box],
+  { bots: [a, b], pickups }: MatchState,
   names: readonly [Size, Size],
-  energy: readonly Box[],
-  stage: Size,
+  { camera, stage, cell }: Picture,
 ): [Box, Box] {
-  const cost = (place: Box, order: number) => {
-    const covered = bots.reduce((sum, bot) => sum + overlap(place, bot), 0) * COVERS.bot;
-    return energy.reduce((sum, gem) => sum + overlap(place, gem) * COVERS.energy, covered) + order;
+  const around = (at: Cell, { left, top, right, bottom }: Box): Box => {
+    const { x, y } = project(camera, placeOf(at), stage);
+    return {
+      left: x + left * cell,
+      top: y + top * cell,
+      right: x + right * cell,
+      bottom: y + bottom * cell,
+    };
   };
-  const [first, second] = [0, 1].map((index) =>
-    placesFor(bots[index as 0 | 1], names[index as 0 | 1], stage).map((place, order) => ({
-      place,
-      cost: cost(place, order),
-    })),
-  ) as [{ place: Box; cost: number }[], { place: Box; cost: number }[]];
-  const pairs = first.flatMap((a) =>
-    second.map((b) => ({
-      places: [a.place, b.place] as [Box, Box],
-      cost: a.cost + b.cost + overlap(a.place, b.place) * COVERS.name,
+  const [boxA, boxB] = [around(a, BOT), around(b, BOT)];
+  const energy = pickups.map((pickup) => around(pickup, ENERGY));
+  const options = (bot: Box, name: Size) =>
+    placesFor(bot, name, stage).map((place, order) => {
+      const onBots = overlap(place, boxA) + overlap(place, boxB);
+      const onEnergy = energy.reduce((sum, gem) => sum + overlap(place, gem), 0);
+      return { place, cost: order + onBots * COVERS.bot + onEnergy * COVERS.energy };
+    });
+  const forB = options(boxB, names[1]);
+  const pairs = options(boxA, names[0]).flatMap((first) =>
+    forB.map((second) => ({
+      places: [first.place, second.place] satisfies [Box, Box],
+      cost: first.cost + second.cost + overlap(first.place, second.place) * COVERS.name,
     })),
   );
   return pairs.reduce((best, pair) => (pair.cost < best.cost ? pair : best)).places;

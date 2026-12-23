@@ -58,10 +58,10 @@ export function triangle(): BufferGeometry {
 /** The arrow on top of a bot, which shows where its front is. */
 export function arrow(height: number): BufferGeometry {
   const y = height + 0.01;
-  const tip: Point = [0, y, -0.2];
-  const inside: Point = [0, y, 0.12];
+  const tip: Point = [0, y, -0.26];
+  const inside: Point = [0, y, 0.13];
   return faceted(
-    ...([tip, [-0.23, y, 0.24], inside] as Point[]),
-    ...([tip, inside, [0.23, y, 0.24]] as Point[]),
+    ...([tip, [-0.19, y, 0.24], inside] as Point[]),
+    ...([tip, inside, [0.19, y, 0.24]] as Point[]),
   );
 }

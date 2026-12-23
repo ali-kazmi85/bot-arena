@@ -18,9 +18,10 @@ const test = base.extend<{ quiet: undefined }>({
         }
       });
       context.on('console', (message) => {
-        // About a file that the browser couldn't get, which some tests cause.
-        if (!/^(TypeError: )?Failed to (load|fetch)/.test(message.text()))
-          heard.push(message.text());
+        // About a file that the browser couldn't get, which some tests cause, or about its own work
+        // to show 3D graphics without a graphics card.
+        const isExpected = /^(TypeError: )?Failed to (load|fetch)|GPU stall due to ReadPixels/;
+        if (!isExpected.test(message.text())) heard.push(message.text());
       });
       context.on('weberror', (error) => heard.push(error.error().message));
       await use(undefined);
@@ -50,6 +51,8 @@ const workspace = (page: Page) => page.getByRole('region', { name: 'Blocks works
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const code = (page: Page) => page.getByRole('textbox', { name: 'Script' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Turn' });
+const canvas = (page: Page) => page.getByRole('img', { name: 'health' }).locator('canvas');
+const view = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const edit = (page: Page) => page.getByRole('link', { name: /^Edit (line|script)/ });
 const expectReplay = async (page: Page, of: string) => {
   await expect(page.getByText(`Practice match, seed ${of}`)).toBeVisible();
@@ -158,6 +161,11 @@ for (const editor of ['blocks', 'text'] as const) {
       await page.keyboard.press('End');
       await expect(page.getByText(/^Turn (\d+) of \1$/)).toBeVisible();
       await page.keyboard.press('ArrowLeft');
+      if (word === 'energy') {
+        await view(page, '3D arena').click();
+      }
+      // The second replay opens in it.
+      await expect(canvas(page)).toHaveCount(1);
       await edit(page).click();
       await expect(seed(page)).toHaveValue('000004');
     }
@@ -197,6 +205,82 @@ test('a replay opened first also leads back to its editor without a connection',
   await expect(code(page)).toBeFocused();
   await run(page).click();
   await expectReplay(page, '000004');
+});
+
+const ARENA_FILE = /\/ArenaViewer-[^/]*\.js$/;
+
+test('the 3D arena is downloaded only where there are matches', async ({ page }) => {
+  const files: string[] = [];
+  page.on('request', (request) => {
+    if (ARENA_FILE.test(request.url())) files.push(request.url());
+  });
+  for (const path of ['/', '/workshop', '/replays', '/leaderboard']) {
+    await open(page, path);
+    await page.waitForLoadState('networkidle');
+    expect(files).toEqual([]);
+  }
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await expect.poll(() => files.length).toBe(1);
+});
+
+test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and until it can', async ({
+  page,
+}) => {
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await seed(page).fill('000004');
+  let answer: 'wait' | 'fail' | 'go on' = 'wait';
+  const waiting: (() => void)[] = [];
+  await page.route(ARENA_FILE, async (route) => {
+    if (answer === 'wait') await new Promise<void>((resolve) => waiting.push(resolve));
+    if (answer === 'fail') await route.abort();
+    else await route.fallback();
+  });
+  await run(page).click();
+  await expectReplay(page, '000004');
+  // Asks for the file for the first time, since this page is new.
+  await page.reload();
+  await timeline(page).fill('5');
+  await view(page, '3D arena').click();
+  await expect(page.getByText('The 3D arena is loading…')).toBeVisible();
+  await expect(page.locator('[data-part=floor]')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => waiting.length).toBeGreaterThan(0);
+
+  // Leaving meanwhile is fine, and so is coming back.
+  await edit(page).click();
+  await expect(run(page)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('Turn 6 of 27', { exact: true })).toBeVisible();
+  await expect(page.getByText('The 3D arena is loading…')).toBeVisible();
+  // A player who no longer wants it hears nothing about it.
+  await view(page, '2D grid').click();
+  const isRefused = page.waitForEvent('requestfailed');
+  answer = 'fail';
+  for (const go of waiting.splice(0)) go();
+  await isRefused;
+  await expect(page.getByText('The 3D arena is loading…')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await view(page, '3D arena').click();
+  await expect(page.getByRole('alert')).toHaveText(/^The 3D arena couldn’t be loaded/);
+  await expect(page.locator('[data-part=floor]')).toBeVisible();
+  await expect(view(page, '2D grid')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Turn 6 of 27', { exact: true })).toBeVisible();
+
+  answer = 'go on';
+  await view(page, '3D arena').click();
+  await expect(canvas(page)).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('Turn 6 of 27', { exact: true })).toBeVisible();
+
+  // Back and forward keep the turn and the view, and a reload starts again.
+  await edit(page).click();
+  await expect(run(page)).toBeVisible();
+  await page.goBack();
+  await expect(canvas(page)).toHaveCount(1);
+  await expect(page.getByText('Turn 6 of 27', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-part=floor]')).toBeVisible();
+  await expect(page.getByText('Start of 27 turns')).toBeVisible();
 });
 
 test('a text script with errors, or without commands, says why it can’t run', async ({ page }) => {

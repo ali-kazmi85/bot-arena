@@ -1,17 +1,12 @@
-import { type ArenaMap, type BotId, type Cell, type MatchState } from '@bot-arena/contracts';
+import type { ArenaMap, BotId, MatchState } from '@bot-arena/contracts';
 import { WebGLRenderer } from 'three';
-import { createCamera, fit, project } from './camera.ts';
+import { createCamera, fit } from './camera.ts';
 import { colorsFrom } from './colors.ts';
-import { placeNames, type Box } from './labels.ts';
-import { placeOf } from './place.ts';
+import { placeNames } from './labels.ts';
 import { createScene } from './scene.ts';
 
 /** More pixels than this can't be seen, but would have to be drawn. */
 const MAX_PIXEL_RATIO = 2;
-
-/** What a bot with its health and energy cover on the screen, in cells from the middle of their own. */
-const BOT: Box = { left: -0.5, top: -1.18, right: 0.5, bottom: 0.32 };
-const ENERGY: Box = { left: -0.33, top: -0.82, right: 0.33, bottom: 0 };
 
 interface Options {
   /** Where to draw. It gives the arena its size. */
@@ -75,31 +70,16 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
     let shown: MatchState | null = null;
     let cell = 0;
     const size = () => ({ width: host.clientWidth, height: host.clientHeight });
+    const sizeOf = (name: HTMLElement) => ({
+      width: name.offsetWidth,
+      height: name.offsetHeight,
+    });
 
     const draw = () => {
       if (!shown || cell === 0) return;
       renderer.render(arena.scene, camera);
-      const stage = size();
-      const around = (at: Cell, { left, top, right, bottom }: Box): Box => {
-        const { x, y } = project(camera, placeOf(at), stage);
-        return {
-          left: x + left * cell,
-          top: y + top * cell,
-          right: x + right * cell,
-          bottom: y + bottom * cell,
-        };
-      };
-      const [a, b] = shown.bots;
-      const sizeOf = ({ offsetWidth: width, offsetHeight: height }: HTMLElement) => ({
-        width,
-        height,
-      });
-      const places = placeNames(
-        [around(a, BOT), around(b, BOT)],
-        [sizeOf(names[0]), sizeOf(names[1])],
-        shown.pickups.map((pickup) => around(pickup, ENERGY)),
-        stage,
-      );
+      const [a, b] = names;
+      const places = placeNames(shown, [sizeOf(a), sizeOf(b)], { camera, cell, stage: size() });
       names.forEach((name, index) => {
         const { left, top } = places[index as 0 | 1];
         name.style.transform = `translate(${left}px, ${top}px)`;

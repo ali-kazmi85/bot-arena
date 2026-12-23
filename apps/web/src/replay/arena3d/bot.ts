@@ -13,7 +13,7 @@ import { placeOf } from './place.ts';
 import { arrow, block, BLOCK_HEIGHT, tile, triangle, TRIANGLE_HEIGHT } from './shapes.ts';
 
 /** A bot's health floats over it, as a row of bars. */
-export const HEALTH = { height: 1.38, bar: 0.2, tall: 0.14, gap: 0.05 };
+export const HEALTH = { height: 1.38, bar: 0.18, tall: 0.14, gap: 0.09 };
 
 /**
  * A bot, and a function that shows it as the log has it. `yellow` is the viewer's own, or the first
@@ -50,6 +50,7 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
   turning.add(body, edges, front);
 
   const health = new Group();
+  health.name = 'health';
   health.position.y = HEALTH.height;
   health.quaternion.copy(toCamera);
   const [full, empty] = [kit.flat(color), kit.flat('background')];
