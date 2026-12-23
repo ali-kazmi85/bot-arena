@@ -38,8 +38,8 @@ function prProblems(pr, issue) {
   const closes = pr.closingIssuesReferences;
   const problems = [];
   if (pr.state !== 'OPEN') {
-    const merged = pr.mergeCommit ? `, as ${pr.mergeCommit.oid}` : '';
-    problems.push(`the PR is ${pr.state}${merged}, not open`);
+    const merged = pr.mergeCommit ? ` as ${pr.mergeCommit.oid} (go on after the merge)` : '';
+    problems.push(`the PR isn't open but ${pr.state}${merged}`);
   }
   if (pr.isDraft !== false) problems.push('the PR is a draft');
   if (pr.isCrossRepository !== false) problems.push("the PR's branch isn't in this repo");
@@ -158,7 +158,7 @@ function squash(gh, pr, head, say) {
   try {
     after = view(gh, pr);
   } catch (error) {
-    say(`merge: can't tell whether #${pr} merged, look at it first: ${failure ?? reason(error)}`);
+    say(`merge: can't tell whether #${pr} merged (gh pr view ${pr} --json state,mergeCommit): ${failure ?? reason(error)}`);
     return 1;
   }
   if (after.state !== 'MERGED' || !after.mergeCommit) {

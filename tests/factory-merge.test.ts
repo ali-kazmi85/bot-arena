@@ -163,8 +163,8 @@ it('only says whether it would merge with --check', () => {
 
 const closes = (url: string) => ({ closingIssuesReferences: [{ url }] });
 it.each<[string, object, string]>([
-  ['is merged already', { state: 'MERGED', mergeCommit: { oid: MERGED } }, `MERGED, as ${MERGED}`],
-  ['is closed', { state: 'CLOSED' }, 'CLOSED, not open'],
+  ['is merged already', { state: 'MERGED', mergeCommit: { oid: MERGED } }, `MERGED as ${MERGED}`],
+  ['is closed', { state: 'CLOSED' }, "isn't open but CLOSED"],
   ['is a draft', { isDraft: true }, 'a draft'],
   ['comes from a fork', { isCrossRepository: true }, "isn't in this repo"],
   ['merges into another branch', { baseRefName: 'next' }, 'into next, not main'],
@@ -349,7 +349,9 @@ it('says so when it can’t tell whether the PR merged', () => {
 
   expect(code).toBe(1);
   expect(merges).toHaveLength(1);
-  expect(out).toBe("merge: can't tell whether #9 merged, look at it first: GitHub is down");
+  expect(out).toBe(
+    "merge: can't tell whether #9 merged (gh pr view 9 --json state,mergeCommit): GitHub is down",
+  );
 });
 
 it.each([

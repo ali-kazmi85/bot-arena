@@ -51,7 +51,8 @@
       "Bash(neonctl:*)",
       "Bash(gh secret:*)",
       "Bash(gh repo edit:*)",
-      "Bash(gh pr merge --admin:*)"
+      "Bash(gh pr merge --admin:*)",
+      "Bash(gh pr merge:*)"
     ]
   }
 }

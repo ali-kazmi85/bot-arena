@@ -1,7 +1,7 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '..');
@@ -83,46 +83,61 @@ exit 1
   expect(run(comments.filter(({ id }) => id !== 3))).toBe('');
 });
 
-it('sees whether a pull changed the skill', () => {
-  const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-    }).trim();
-  const commit = (path: string, content: string) => {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), content);
-    git('add', '.');
-    git('commit', '-qm', 'change', '--no-gpg-sign');
-    return git('rev-parse', 'HEAD');
-  };
-  const changedSince = (sha: string) =>
-    spawnSync('bash', ['-c', commandFrom('git diff --quiet').replace('<noted SHA>', sha)], {
-      cwd: dir,
-    }).status;
-  git('init', '-q');
-
-  const before = commit(SKILL, 'old');
-  const other = commit('README.md', 'other');
-  expect(changedSince(before)).toBe(0);
-  commit(SKILL, 'new');
-  expect(changedSince(other)).toBe(1);
-});
-
-it('takes the lock once, then pulls, rereads the skill and only then acts on it', () => {
+it('starts once, then rereads the skill and only then acts on it', () => {
   const step0 = skill.slice(skill.indexOf('\n## 0.'), skill.indexOf('\n## 1.'));
   const at = [
-    'run-lock.mjs take',
-    'Note `git rev-parse HEAD`',
-    'git pull --ff-only',
-    'git diff --quiet',
-    "don't take the lock again",
+    'node factory/start.mjs --session $PPID',
+    'Reread all of it with the Read tool',
+    "don't start again",
     'File approved proposals',
   ].map((text) => step0.indexOf(text));
 
   expect(at).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
-  expect(skill.split('run-lock.mjs take')).toHaveLength(2);
+  expect(skill.split('factory/start.mjs')).toHaveLength(2);
+});
+
+it('merges and finishes with the commands, in that order, and only from main', () => {
+  const at = [
+    'git checkout main && git pull --ff-only && node factory/merge.mjs <pr> --issue <n> --check',
+    "Comment the decisions on the task's issue",
+    'the same command without `--check`, and never another way',
+    '### 4b. Verify production',
+    '### 5b. Reflect',
+    'node factory/finish.mjs <merge commit> --session $PPID',
+    'file a `factory,factory:p1` issue',
+    'only then give the lock back',
+  ].map((text) => skill.indexOf(text));
+
+  expect(at).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+});
+
+it.each([SKILL, 'docs/factory.md', 'CLAUDE.md', '.claude/agents/builder.md'])(
+  '%s neither replaces a run command nor repeats the owner’s list',
+  (path) => {
+    const text = read(path);
+
+    expect(text).not.toMatch(/`gh pr merge [^`]*--squash/);
+    expect(text).not.toMatch(/run-lock\.mjs take|gh run (?:watch|list)/);
+    expect(text).not.toMatch(/\.claude\\?\/[^\n]*factory\\?\/[^\n]*\.github\\?\//);
+  },
+);
+
+it('denies the plain merge command, and says what that doesn’t cover', () => {
+  const settings = JSON.parse(read('.claude/settings.json')) as { permissions: { deny: string[] } };
+  const docs = read('docs/factory.md');
+  const merging = docs.slice(docs.indexOf('\n## Merging'), docs.indexOf('\n## Decisions and'));
+
+  expect(settings.permissions.deny).toContain('Bash(gh pr merge:*)');
+  for (const text of [
+    'node factory/merge.mjs <pr> --issue <n>` is the approved way',
+    "It doesn't cover:",
+    '`gh api`',
+    '**You merge as before**, on GitHub',
+  ]) {
+    expect(merging).toContain(text);
+  }
 });
 
 it('docs/factory.md describes every label the skill uses, and the decisions comment', () => {
