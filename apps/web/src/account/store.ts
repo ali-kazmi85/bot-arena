@@ -1,16 +1,26 @@
 import type { ApiErrorCode, Me } from '@bot-arena/contracts';
+import { retryAfterOf } from '../retryAfter.ts';
 
 export type Account =
   | { kind: 'signed-out' }
   /** The server hasn't said yet who is signed in. */
   | { kind: 'loading' }
   | { kind: 'signed-in'; me: Me }
-  /** Someone may be signed in, but the server can't be reached or can't say. */
-  | { kind: 'unavailable' };
+  /** Someone may be signed in, but the server can't be reached or can't say. It may ask to wait, in seconds. */
+  | { kind: 'unavailable'; retryAfter?: number };
 
-/** `failed` is anything that trying again could solve. */
+/**
+ * `failed` is anything that trying again could solve. `other-player` is another sign-in than the
+ * one that the name was for, which may have come before or after it was saved.
+ */
 export type NameResult =
-  'saved' | 'name-taken' | 'name-reserved' | 'invalid-request' | 'signed-out' | 'failed';
+  | 'saved'
+  | 'name-taken'
+  | 'name-reserved'
+  | 'invalid-request'
+  | 'signed-out'
+  | 'other-player'
+  | 'failed';
 
 /** What the store needs from the browser. */
 export interface AccountPage {
@@ -32,6 +42,9 @@ const readMe = async (response: Response): Promise<Me> => {
   return meSchema.parse(await response.json());
 };
 
+const readRefusal = async (response: Response) =>
+  ((await response.json()) as { error: ApiErrorCode } | null)?.error;
+
 /**
  * Who is signed in, for the whole tab. Someone who isn't makes no request at all: the server sets a
  * cookie that says only that there is a session. So practice works as if there were no accounts.
@@ -42,14 +55,15 @@ export class AccountStore {
   private account: Account;
   private askedAt = -Infinity;
   /** The sign-in that `account` is about. The server gives each one a random number. */
-  private session: string | null = null;
+  private session: string | null;
   private asking: Promise<void> | undefined;
   /** Goes up with every change, so that an answer from before it is dropped. */
   private change = 0;
 
   constructor(page: AccountPage) {
     this.page = page;
-    this.account = { kind: this.sessionNow() === null ? 'signed-out' : 'loading' };
+    this.session = this.sessionNow();
+    this.account = { kind: this.session === null ? 'signed-out' : 'loading' };
   }
 
   readonly getSnapshot = (): Account => this.account;
@@ -87,33 +101,60 @@ export class AccountStore {
     return this.look();
   };
 
+  /**
+   * Remembers the sign-in that is on the screen. What it returns says whether the browser still has
+   * that one. It reads the cookie, so it's right even before anything told this tab. Whatever is
+   * sent or shown for a player has to ask it first, and again when the answer comes.
+   */
+  readonly hold = (): (() => boolean) => {
+    const { session } = this;
+    return () => this.sessionNow() === session;
+  };
+
   /** Returns whether it worked. If not, the player is still signed in. */
   readonly signOut = async (): Promise<boolean> => {
-    const response = await this.send('/api/auth/sign-out', { method: 'POST' });
+    const isStill = this.hold();
+    // Never signs out someone who isn't on the screen.
+    const response = isStill() ? await this.send('/api/auth/sign-out', { method: 'POST' }) : null;
+    // The player who was here is gone, either way.
+    if (!isStill()) {
+      void this.look();
+      return true;
+    }
     if (!response?.ok) return false;
     this.set({ kind: 'signed-out' });
     return true;
   };
 
-  readonly setName = async (name: string): Promise<NameResult> => {
+  /** The name is for the sign-in that `isStill` is about, if it was typed a while ago. */
+  readonly setName = async (name: string, isStill = this.hold()): Promise<NameResult> => {
+    if (!isStill()) {
+      void this.look();
+      return this.sessionNow() === null ? 'signed-out' : 'other-player';
+    }
     const response = await this.send('/api/me/name', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name }),
     });
-    if (!response) return 'failed';
     try {
-      if (response.ok) {
-        const me = await readMe(response);
+      const me = response?.ok ? await readMe(response) : null;
+      const refusal = response && !me ? await readRefusal(response) : null;
+      if (!isStill()) {
+        void this.look();
+        return refusal === 'signed-out' ? refusal : 'other-player';
+      }
+      if (me) {
         this.set({ kind: 'signed-in', me });
         return 'saved';
       }
-      const { error } = (await response.json()) as { error: ApiErrorCode };
-      if (error === 'signed-out') this.set({ kind: 'signed-out' });
+      if (refusal === 'signed-out') this.set({ kind: 'signed-out' });
       const known = ['name-taken', 'name-reserved', 'invalid-request', 'signed-out'] as const;
-      return known.find((code) => code === error) ?? 'failed';
+      return known.find((code) => code === refusal) ?? 'failed';
     } catch {
-      return 'failed';
+      if (isStill()) return 'failed';
+      void this.look();
+      return 'other-player';
     }
   };
 
@@ -124,10 +165,13 @@ export class AccountStore {
   private async ask(): Promise<void> {
     if (this.account.kind !== 'signed-in') this.set({ kind: 'loading' });
     const { change } = this;
+    const isStill = this.hold();
     this.askedAt = this.page.now();
     const account = await this.whoIsSignedIn();
     // Signed out or changed the name in the meantime.
     if (change !== this.change) return;
+    // It can be about someone who isn't signed in any more.
+    if (!isStill()) return this.look();
     // Nothing says that the session ended, so what the player sees can stay.
     if (account.kind === 'unavailable' && this.account.kind === 'signed-in') {
       this.askedAt = -Infinity;
@@ -144,7 +188,8 @@ export class AccountStore {
     } catch {
       // Not an answer that this version knows, or the download failed.
     }
-    return { kind: 'unavailable' };
+    const retryAfter = retryAfterOf(response);
+    return { kind: 'unavailable', ...(retryAfter !== undefined && { retryAfter }) };
   }
 
   private async send(path: string, init: RequestInit = {}): Promise<Response | null> {

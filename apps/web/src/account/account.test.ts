@@ -273,6 +273,105 @@ describe('the account', () => {
     expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
   });
 
+  describe('when someone else signs in while the server is busy', () => {
+    const FIRST = 'bot-arena-signed-in=first';
+    const SECOND = 'bot-arena-signed-in=second';
+    const names = { ...me, name: 'someone' };
+
+    /** The first player is on the screen, and `act` is what they did last. */
+    async function during<T>(act: (store: AccountStore) => Promise<T>, cookie = FIRST) {
+      const opened = openPage(cookie);
+      void opened.store.look();
+      await opened.next().answer(200, me);
+      const done = act(opened.store);
+      return { ...opened, done, late: opened.next() };
+    }
+
+    it('a late answer about the first one never replaces the second', async () => {
+      const answers = [
+        [200, names],
+        [200, { name: 1 }],
+        [401, { error: 'signed-out' }],
+        [409, { error: 'name-taken' }],
+        [502, null],
+        [0],
+      ] as const;
+      for (const [status, body] of answers) {
+        for (const hasNoticed of [true, false]) {
+          // A session from before the cookie had a random value is one like any other.
+          for (const cookie of [FIRST, 'bot-arena-signed-in=1']) {
+            const { page, store, waiting, next, done, late } = await during(
+              (one) => one.setName('someone'),
+              cookie,
+            );
+            page.cookie = SECOND;
+            if (hasNoticed) void store.look();
+            await late.answer(status, body);
+            expect(await done).toBe(status === 401 ? 'signed-out' : 'other-player');
+            expect(store.getSnapshot()).toEqual({ kind: 'loading' });
+            expect(waiting).toHaveLength(1);
+            await next().answer(200, other);
+            expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+          }
+        }
+      }
+    });
+
+    it('the same goes for signing out, and for asking who it is', async () => {
+      for (const status of [204, 500, 0]) {
+        const { page, store, next, done, late } = await during((one) => one.signOut());
+        page.cookie = SECOND;
+        await late.answer(status);
+        expect(await done).toBe(true);
+        await next().answer(200, other);
+        expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+      }
+      // Nothing told this tab about the change.
+      const { page, store, next, late } = await during((one) => one.lookAgain());
+      page.cookie = SECOND;
+      await late.answer(200, me);
+      expect(store.getSnapshot()).toEqual({ kind: 'loading' });
+      await next().answer(200, other);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+    });
+
+    it('nothing is sent for the first one, and the second one isn’t renamed or signed out', async () => {
+      for (const [cookie, result] of [
+        [SECOND, 'other-player'],
+        ['', 'signed-out'],
+      ] as const) {
+        const { page, store, next, waiting } = openPage(FIRST);
+        void store.look();
+        await next().answer(200, me);
+        const isStill = store.hold();
+        expect(isStill()).toBe(true);
+        page.cookie = cookie;
+        expect(isStill()).toBe(false);
+        const paths = () => waiting.splice(0).map(({ path }) => path);
+        expect(await store.setName('someone')).toBe(result);
+        expect(paths()).toEqual(cookie ? ['/api/me'] : []);
+        // Such as a dialog that was open the whole time, though the tab knows by now.
+        expect(await store.setName('someone', isStill)).toBe(result);
+        expect(paths()).toEqual([]);
+      }
+      const { page, store, next, waiting } = openPage(FIRST);
+      void store.look();
+      await next().answer(200, me);
+      page.cookie = SECOND;
+      expect(await store.signOut()).toBe(true);
+      expect(waiting.map(({ path }) => path)).toEqual(['/api/me']);
+    });
+
+    it('signing out ends with the cookie gone, as the server does it', async () => {
+      const { page, store, waiting, done, late } = await during((one) => one.signOut());
+      page.cookie = '';
+      await late.answer(204);
+      expect(await done).toBe(true);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+      expect(waiting).toEqual([]);
+    });
+  });
+
   it('is still there if signing out fails', async () => {
     for (const status of [0, 500, 403]) {
       const { store, next } = openPage();

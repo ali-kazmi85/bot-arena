@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { SignInLink } from '../../account/SignInLink.tsx';
+import type { Account } from '../../account/store.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
+import { pauseAfter } from '../../ranked/pauses.ts';
 import { MessagePage } from '../../ui/MessagePage.tsx';
 import { FollowVersion } from './FollowVersion.tsx';
-import { CutOff, Loading } from './VersionMessages.tsx';
-
-/** How long to wait before asking again who is signed in, in milliseconds. */
-const PAUSE = 5_000;
+import { CutOff, Limited, Loading } from './VersionMessages.tsx';
 
 /**
  * Design 06-ranked-result, and before that the ranking's progress, at one address. What it shows
@@ -30,20 +29,27 @@ export function VersionPage() {
       );
     case 'loading':
     case 'unavailable':
-      return <Waiting isCutOff={account.kind === 'unavailable'} />;
+      return <Waiting account={account} />;
   }
 }
 
-/** Until the server says who is signed in. If it can't, it's asked again now and then. */
-function Waiting({ isCutOff }: { isCutOff: boolean }) {
-  const [wasCutOff, setWasCutOff] = useState(isCutOff);
-  if (isCutOff && !wasCutOff) setWasCutOff(true);
+/** Until the server says who is signed in. If it can't, it's asked again, less and less often. */
+function Waiting({ account }: { account: Extract<Account, { kind: 'loading' | 'unavailable' }> }) {
+  /** The last trouble stays on the screen while it's asking again. */
+  const [last, setLast] = useState(account);
+  if (account.kind === 'unavailable' && last !== account) setLast(account);
+  const failures = useRef(0);
   useEffect(() => {
-    if (!isCutOff) return;
-    const timer = setTimeout(() => void accountStore.look(), PAUSE);
+    if (account.kind !== 'unavailable') return;
+    const isHidden = document.visibilityState === 'hidden';
+    const pause = pauseAfter(failures.current, account.retryAfter, isHidden);
+    failures.current += 1;
+    const timer = setTimeout(() => void accountStore.look(), pause);
     return () => {
       clearTimeout(timer);
     };
-  }, [isCutOff]);
-  return wasCutOff ? <CutOff onRetry={() => void accountStore.look()} /> : <Loading />;
+  }, [account]);
+  if (last.kind === 'loading') return <Loading />;
+  if (last.retryAfter !== undefined) return <Limited />;
+  return <CutOff onRetry={() => void accountStore.look()} />;
 }

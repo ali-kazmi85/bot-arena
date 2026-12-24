@@ -16,6 +16,15 @@ export const CutOff = ({ onRetry }: { onRetry: () => void }) => (
   </MessagePage>
 );
 
+export const tooMany =
+  'The server got too many requests from here in a short time. This page goes on by itself in a moment.';
+
+export const Limited = () => (
+  <MessagePage title="The ranking comes in a moment" message={tooMany}>
+    {null}
+  </MessagePage>
+);
+
 export const NotFound = () => (
   <MessagePage
     title="Version not found"

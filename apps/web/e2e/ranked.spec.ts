@@ -317,6 +317,13 @@ test.describe('with a database', () => {
     );
     await toSubmit(page).click();
     await expect(message(page)).toContainText('Your session has expired');
+    // The button that was used is gone.
+    await expect(
+      page
+        .locator('[tabindex="-1"]')
+        .filter({ has: signInHere(page) })
+        .last(),
+    ).toBeFocused();
     await expect(signInHere(page)).toBeVisible();
     await expect(signInButton(page)).toBeVisible();
     expect(await stored(page)).toEqual({ [`${KEY}a`]: textScript('Mine', 'shoot') });
@@ -337,8 +344,81 @@ test.describe('with a database', () => {
     await page.unroute('**/retry');
     await again.click();
     await expect(heading(page)).toHaveText(/^Earlier (climbed|dropped|stayed)/);
+    // The button that was used is gone.
+    await expect(
+      page
+        .locator('[tabindex="-1"]')
+        .filter({ has: heading(page) })
+        .last(),
+    ).toBeFocused();
     expect(await versionsOf(account)).toHaveLength(1);
   });
+
+  test('a script is never submitted for someone who signed in meanwhile', async ({
+    page,
+    context,
+  }) => {
+    const [first, second] = [await newPlayer(), await newPlayer()];
+    await store(page, { a: textScript('Mine', 'shoot') });
+    await page.goto(submitAddress);
+    await signIn(page, first.account);
+    const other = await context.newPage();
+    await open(other, '/replays');
+    // The page asks who it is, and the answer takes until someone else has signed in.
+    const asked = Promise.withResolvers<undefined>();
+    const held = Promise.withResolvers<undefined>();
+    await page.route(
+      '**/api/me',
+      async (route) => {
+        const response = await route.fetch();
+        asked.resolve(undefined);
+        await held.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await toSubmit(page).click();
+    await asked.promise;
+    await header(other).getByRole('button').click();
+    await other.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(other, second.account);
+    held.resolve(undefined);
+    await expect(message(page)).toContainText('Who is signed in to this browser has changed');
+    await expect(page.getByRole('heading', { name: `Submit as ${second.name}` })).toBeVisible();
+    expect(await versionsOf(first.account)).toEqual([]);
+    expect(await versionsOf(second.account)).toEqual([]);
+  });
+
+  for (const button of ['Improve this bot', 'Try again'])
+    test(`“${button}” does nothing for someone who signed in meanwhile`, async ({
+      page,
+      context,
+    }) => {
+      const { account } = await newPlayer();
+      await addVersions(account, 1, 'failed', builtInPrograms.hunter);
+      const [version] = await versionsOf(account);
+      // As in a browser that can't tell a page about a change of its cookies.
+      await page.addInitScript(() => {
+        Object.defineProperty(window, 'cookieStore', { value: undefined });
+      });
+      await page.goto(`/ranked/${version?.id}`);
+      await signIn(page, account);
+      await expect(heading(page)).toContainText('Earlier');
+      const other = await context.newPage();
+      await open(other, '/replays');
+      await header(other).getByRole('button').click();
+      await other.getByRole('button', { name: 'Sign out' }).click();
+      await signIn(other);
+      await expect(heading(page)).toContainText('Earlier');
+      const posted: string[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'POST') posted.push(request.url());
+      });
+      await page.getByRole('button', { name: button }).click();
+      await expect(heading(page)).toHaveText('Version not found');
+      expect(await stored(page)).toEqual({});
+      expect(posted).toEqual([]);
+    });
 
   test('results go when someone else signs in, also in a window that nobody touches', async ({
     page,
@@ -446,6 +526,44 @@ test('progress goes on through a reload and a server that is away, and is said o
   await page.getByRole('link', { name: 'Replays' }).click();
   await expect(heading(page)).toHaveText('Replays');
   expect(asked).toBe(last);
+});
+
+test('too many requests have their own words, and a server that is down is asked less and less', async ({
+  page,
+}) => {
+  await pretend(page);
+  let asked = 0;
+  await page.route('**/api/versions/*', async (route) => {
+    asked += 1;
+    await route.fulfill({
+      status: 429,
+      json: { error: 'rate-limited' },
+      headers: { 'retry-after': '60' },
+    });
+  });
+  await open(page, address);
+  await expect(heading(page)).toHaveText('The ranking comes in a moment');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  expect(asked).toBe(1);
+
+  // The account, on a clock that the test moves.
+  await page.clock.install();
+  let times = 0;
+  await page.route('**/api/me', async (route) => {
+    times += 1;
+    await route.abort();
+  });
+  await page.reload();
+  await expect(heading(page)).toHaveText('The server can’t be reached');
+  for (const [index, pause] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
+    const before = header(page).getByText('Your account can’t be reached');
+    await expect(before).toBeVisible();
+    expect(times).toBe(index + 1);
+    await page.clock.runFor(pause - 500);
+    expect(times).toBe(index + 1);
+    await page.clock.runFor(500);
+    await expect.poll(() => times).toBe(index + 2);
+  }
 });
 
 test('the results say what a table says, to everyone', async ({ page }) => {

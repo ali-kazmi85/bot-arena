@@ -1,13 +1,14 @@
 import type { Version } from '@bot-arena/contracts';
 import type { Answer, Ask } from './api.ts';
+import { askedPause, HIDDEN_PAUSE, PAUSE, pauseAfter } from './pauses.ts';
 
 export interface Watched {
   /** The newest that the server said. `null` until it has. */
   version: Version | null;
   /** Why there is nothing to show, and nothing more to ask. */
   end: 'signed-out' | 'not-found' | null;
-  /** Whether the last try got no answer. It goes on asking. */
-  isCutOff: boolean;
+  /** Why the last try said nothing about the version. It goes on asking. */
+  trouble: 'cut-off' | 'rate-limited' | null;
   /** Whether nothing has moved for a while, as when the run has to be picked up again. */
   isSlow: boolean;
 }
@@ -21,13 +22,6 @@ export interface WatchedPage {
   now: () => number;
 }
 
-/** The pause after an answer, in milliseconds. In a hidden tab nobody is waiting for it. */
-export const PAUSE = 1_000;
-export const HIDDEN_PAUSE = 10_000;
-/** The longest pause while the server doesn't answer. */
-export const MAX_PAUSE = 15_000;
-/** The longest pause that the server can ask for, in seconds. */
-const MAX_RETRY_AFTER = 60;
 /** After so long without a step, the page says that it takes longer. A step takes a second or two. */
 export const SLOW_AFTER = 8_000;
 
@@ -44,9 +38,11 @@ export class VersionWatch {
   private readonly page: WatchedPage;
   private readonly id: string;
   private readonly listeners = new Set<() => void>();
-  private watched: Watched = { version: null, end: null, isCutOff: false, isSlow: false };
+  private watched: Watched = { version: null, end: null, trouble: null, isSlow: false };
   private asking: AbortController | undefined;
   private stopWaiting: (() => void) | undefined;
+  /** The server asked not to be asked before this time. */
+  private notBefore = -Infinity;
   /** How many tries in a row got no answer. */
   private failures = 0;
   private step = '';
@@ -69,9 +65,11 @@ export class VersionWatch {
     };
   };
 
-  /** Asks now, unless it's asking already. */
+  /** Asks now, unless it's asking already, or as soon as the server lets it. */
   readonly refresh = (): void => {
-    if (!this.asking) void this.look();
+    if (this.asking) return;
+    if (this.page.now() < this.notBefore) this.askAfter(0);
+    else void this.look();
   };
 
   /** Takes over what another request said, which is newer than any answer still on its way. */
@@ -105,24 +103,26 @@ export class VersionWatch {
       if (step !== this.step) Object.assign(this, { step, steppedAt: this.page.now() });
       const isRanking = version.ranking.status === 'ranking';
       const isSlow = isRanking && this.page.now() - this.steppedAt >= SLOW_AFTER;
-      this.publish({ version, end: null, isCutOff: false, isSlow });
-      if (isRanking) this.askAfter(PAUSE);
+      this.publish({ version, end: null, trouble: null, isSlow });
+      if (isRanking) this.askAfter(this.page.isHidden() ? HIDDEN_PAUSE : PAUSE);
       return;
     }
-    const { error, retryAfter = 0 } = answer.refusal;
+    const { error, retryAfter } = answer.refusal;
     if (error === 'signed-out' || error === 'not-found' || error === 'invalid-request') {
       const end = error === 'signed-out' ? error : 'not-found';
-      this.publish({ version: null, end, isCutOff: false, isSlow: false });
+      this.publish({ version: null, end, trouble: null, isSlow: false });
       return;
     }
-    this.publish({ ...this.watched, isCutOff: true });
-    const asked = Math.min(retryAfter, MAX_RETRY_AFTER) * 1_000;
-    this.askAfter(Math.max(asked, Math.min(PAUSE * 2 ** this.failures, MAX_PAUSE)));
+    const trouble = error === 'rate-limited' ? error : 'cut-off';
+    if (trouble === 'rate-limited') this.notBefore = this.page.now() + askedPause(retryAfter);
+    this.publish({ ...this.watched, trouble });
+    this.askAfter(pauseAfter(this.failures, retryAfter, this.page.isHidden()));
     this.failures += 1;
   }
 
   private askAfter(pause: number): void {
-    const time = this.page.isHidden() ? Math.max(pause, HIDDEN_PAUSE) : pause;
+    this.stopWaiting?.();
+    const time = Math.max(pause, this.notBefore - this.page.now());
     this.stopWaiting = this.page.wait(time, this.refresh);
   }
 

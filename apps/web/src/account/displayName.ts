@@ -14,7 +14,7 @@ export function displayNameProblem(name: string): string | null {
 
 /** Why the server didn't save a name. */
 export const nameRefusals: Record<
-  Exclude<NameResult, 'saved' | 'signed-out'>,
+  Exclude<NameResult, 'saved' | 'signed-out' | 'other-player'>,
   (name: string) => string
 > = {
   'name-taken': (name) => `“${name}” is already taken. Try another name.`,

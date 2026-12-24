@@ -32,6 +32,10 @@ class FakeServer {
   readonly versions: Version[] = [];
   readonly calls: EndpointName[] = [];
   playerId = PLAYER;
+  /** Changes with every sign-in, as the cookie does. */
+  session = 1;
+  /** Runs once the named call was answered, before the page has the answer. */
+  after: Partial<Record<EndpointName, () => void>> = {};
   /** By the endpoint, for its next call. */
   troubles: Partial<Record<EndpointName, Trouble | undefined>> = {};
 
@@ -58,6 +62,7 @@ class FakeServer {
     if (trouble === 'lost') return none;
     if (typeof trouble === 'object') return { refusal: trouble } as never;
     const answer = this.answer(name, id, body);
+    this.after[name]?.();
     return trouble === 'silent' ? none : (answer as never);
   };
 
@@ -90,7 +95,9 @@ function screenOf(server: FakeServer, request = hunter) {
   let past: Submission['past'] = null;
   let isRetry = false;
   return async (): Promise<SubmitResult> => {
-    const result = await submit(server.ask, { playerId: PLAYER, request, past, isRetry });
+    const { session } = server;
+    const isStill = () => server.session === session;
+    const result = await submit(server.ask, { playerId: PLAYER, isStill, request, past, isRetry });
     if (result.kind === 'same') past = result.id;
     if (result.kind === 'unknown') isRetry = true;
     return result;
@@ -190,6 +197,52 @@ describe('submitting', () => {
     server.playerId = '10000000-0000-4000-8000-000000000002';
     expect(await screenOf(server)()).toEqual({ kind: 'other-player' });
     expect(server.calls).toEqual(['getMe']);
+  });
+
+  it('sends nothing once someone else signed in, even after the first answer', async () => {
+    // The active version has another script, so that it's asked for before anything is sent.
+    for (const [name, calls] of [
+      ['getMe', ['getMe', 'getVersion']],
+      ['getVersion', ['getMe', 'getVersion']],
+    ] as const) {
+      for (const playerId of ['10000000-0000-4000-8000-000000000002', PLAYER]) {
+        const server = new FakeServer();
+        server.store(sentry);
+        server.finish();
+        server.after = { [name]: () => Object.assign(server, { playerId, session: 2 }) };
+        expect(await screenOf(server)(), name).toEqual({ kind: 'other-player' });
+        expect(server.calls).toEqual(calls);
+        expect(server.versions).toHaveLength(1);
+      }
+    }
+    // Without an active version, nothing else is asked in between.
+    const server = new FakeServer();
+    server.after = { getMe: () => (server.session = 2) };
+    expect(await screenOf(server)()).toEqual({ kind: 'other-player' });
+    expect(server.calls).toEqual(['getMe']);
+  });
+
+  it('says nothing of the player’s version if someone else signed in meanwhile', async () => {
+    const change = (server: FakeServer) => () => (server.session = 2);
+    // The same script, ranked already.
+    const same = new FakeServer();
+    same.store(hunter);
+    same.finish();
+    same.after = { getVersion: change(same) };
+    expect(await screenOf(same)()).toEqual({ kind: 'other-player' });
+    // Another one, under way.
+    const busy = new FakeServer();
+    busy.store({ ...sentry, botName: 'Other' });
+    busy.after = { submitVersion: change(busy) };
+    expect(await screenOf(busy)()).toEqual({ kind: 'other-player' });
+    // While it was on its way. Nobody can tell whose it is by now.
+    const late = new FakeServer();
+    late.after = { submitVersion: change(late) };
+    expect(await screenOf(late)()).toEqual({ kind: 'unsure' });
+    const lost = new FakeServer();
+    lost.after = { submitVersion: change(lost) };
+    lost.troubles = { submitVersion: 'silent' };
+    expect(await screenOf(lost)()).toEqual({ kind: 'unsure' });
   });
 
   it.each<[EndpointName, Trouble, SubmitResult]>([

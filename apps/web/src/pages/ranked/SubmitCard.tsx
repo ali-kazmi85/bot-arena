@@ -179,9 +179,9 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
   };
 
   /** Returns why it didn't work, or `null`. */
-  const send = async (): Promise<SubmitProblem | null> => {
+  const send = async (isStill: () => boolean): Promise<SubmitProblem | null> => {
     const request = { botName, script: program };
-    const result = await submit(ask, { playerId: me.id, request, past, isRetry });
+    const result = await submit(ask, { playerId: me.id, isStill, request, past, isRetry });
     if (result.kind === 'submitted') {
       // The header and this screen know the player's active version from it.
       void accountStore.lookAgain();
@@ -193,13 +193,25 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
     }
     if (result.kind === 'same') setPast(result.id);
     if (result.kind === 'unknown') setIsRetry(true);
-    if (result.kind === 'signed-out' || result.kind === 'other-player') {
-      await accountStore.lookAgain();
-    }
     return result;
   };
 
+  /** Says it to whoever is there by then, so it says nothing of the player who may be gone. */
+  const explain = async (problem: SubmitProblem) => {
+    let { kind } = problem;
+    if (kind === 'signed-out' || kind === 'other-player' || kind === 'unsure') {
+      await accountStore.lookAgain();
+      const now = accountStore.getSnapshot().kind;
+      if (kind !== 'unsure' && now === 'signed-out') kind = 'signed-out';
+      if (kind === 'signed-out' && now === 'signed-in') kind = 'other-player';
+      onMessage(submitMessage({ kind }, new Date()));
+    } else {
+      onMessage(submitMessage(problem, new Date()));
+    }
+  };
+
   const press = async (typed: string) => {
+    const isStill = accountStore.hold();
     onMessage(null);
     setNameProblem(null);
     if (me.name === null) {
@@ -208,17 +220,9 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
         refuseName(problem);
         return;
       }
-      // If someone else signed in meanwhile, it would be their name that changes.
-      await accountStore.look();
-      const now = accountStore.getSnapshot();
-      if (now.kind !== 'signed-in' || now.me.id !== me.id) {
-        const kind = now.kind === 'signed-out' ? 'signed-out' : 'other-player';
-        onMessage(submitMessage({ kind }, new Date()));
-        return;
-      }
-      const saved = await accountStore.setName(typed);
-      if (saved === 'signed-out') {
-        onMessage(submitMessage({ kind: 'signed-out' }, new Date()));
+      const saved = await accountStore.setName(typed, isStill);
+      if (saved === 'signed-out' || saved === 'other-player') {
+        await explain({ kind: saved });
         return;
       }
       if (saved !== 'saved') {
@@ -226,8 +230,8 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
         return;
       }
     }
-    const problem = await send();
-    if (problem) onMessage(submitMessage(problem, new Date()));
+    const problem = await send(isStill);
+    if (problem) await explain(problem);
   };
 
   return (

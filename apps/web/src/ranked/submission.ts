@@ -8,8 +8,10 @@ export type SubmitResult =
   | { kind: 'same'; id: string; number: number }
   /** Another script of the player's is still being ranked. */
   | { kind: 'in-progress'; id: string }
-  /** Someone else is signed in now than the screen says. */
+  /** The browser has another sign-in now than the screen is about. Nothing was submitted. */
   | { kind: 'other-player' }
+  /** The same, but it happened while the script was on its way. */
+  | { kind: 'unsure' }
   | { kind: 'signed-out' }
   | { kind: 'daily-limit'; resetsAt: string }
   | { kind: 'rate-limited'; retryAfter: number | undefined }
@@ -23,6 +25,8 @@ export type SubmitResult =
 export interface Submission {
   /** Who the screen says is submitting. */
   playerId: string;
+  /** Whether the browser still has the sign-in from when the button was pressed. */
+  isStill: () => boolean;
   request: SubmitRequest;
   /** A version that the player was told is the same as this script, and wants to go past. */
   past: string | null;
@@ -55,14 +59,23 @@ function read(refusal: Known, wasSent: boolean): SubmitResult {
   }
 }
 
+/** Submits a script, once, and only for the player who pressed the button. */
+export async function submit(ask: Ask, submission: Submission): Promise<SubmitResult> {
+  const result = await send(ask, submission);
+  // The rest is about a version of someone who isn't signed in any more.
+  if (submission.isStill() || result.kind === 'signed-out') return result;
+  const mayBeStored = result.kind === 'submitted' || result.kind === 'unknown';
+  return { kind: mayBeStored ? 'unsure' : 'other-player' };
+}
+
 /**
- * Submits a script, once. It first looks at the player's active version, because the server takes
+ * It first looks at the player's active version, because the server takes
  * the same script again as soon as the first one is ranked: after an answer that got lost, that
  * would be a second version of the same.
  */
-export async function submit(
+async function send(
   ask: Ask,
-  { playerId, request, past, isRetry }: Submission,
+  { playerId, isStill, request, past, isRetry }: Submission,
 ): Promise<SubmitResult> {
   const me = await ask('getMe');
   if (me.refusal) return read(me.refusal, false);
@@ -80,6 +93,8 @@ export async function submit(
     }
   }
 
+  // Both answers can have taken a while. The server stores it for whoever is signed in by now.
+  if (!isStill()) return { kind: 'other-player' };
   const sent = await ask('submitVersion', { body: request });
   if (!sent.refusal) return { kind: 'submitted', id: sent.value.id };
   if (sent.refusal.error !== 'ranking-in-progress') return read(sent.refusal, true);

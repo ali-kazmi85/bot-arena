@@ -1,7 +1,8 @@
 import type { Version } from '@bot-arena/contracts';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { accountStore } from '../../account/useAccount.ts';
-import { ask } from '../../ranked/api.ts';
+import { ask, type Ask } from '../../ranked/api.ts';
+import { askAs } from '../../ranked/askAs.ts';
 import { VersionWatch } from '../../ranked/versionWatch.ts';
 import { headline } from '../../ranked/words.ts';
 import { Notice } from '../../ui/Notice.tsx';
@@ -10,10 +11,9 @@ import { Failed } from './Failed.tsx';
 import { Progress } from './Progress.tsx';
 import { Results } from './Results.tsx';
 import styles from './Results.module.css';
-import { CutOff, Loading, NotFound } from './VersionMessages.tsx';
+import { CutOff, Limited, Loading, NotFound, tooMany } from './VersionMessages.tsx';
 
 const page = {
-  ask,
   isHidden: () => document.visibilityState === 'hidden',
   wait: (milliseconds: number, done: () => void) => {
     const timer = setTimeout(done, milliseconds);
@@ -26,8 +26,12 @@ const page = {
 
 /** One version of the signed-in player: its ranking, or how that ended. */
 export function FollowVersion({ id }: { id: string }) {
-  const [watch] = useState(() => new VersionWatch(page, id));
-  const { version, end, isCutOff, isSlow } = useSyncExternalStore(
+  // The player whose screen this is. The one that comes after them gets a new one.
+  const [askForPlayer] = useState(() =>
+    askAs(ask, accountStore.hold(), () => void accountStore.look()),
+  );
+  const [watch] = useState(() => new VersionWatch({ ...page, ask: askForPlayer }, id));
+  const { version, end, trouble, isSlow } = useSyncExternalStore(
     watch.subscribe,
     watch.getSnapshot,
   );
@@ -52,14 +56,16 @@ export function FollowVersion({ id }: { id: string }) {
 
   if (end === 'not-found') return <NotFound />;
   if (!version) {
-    return isCutOff ? <CutOff onRetry={watch.refresh} /> : <Loading />;
+    if (trouble === 'rate-limited') return <Limited />;
+    return trouble ? <CutOff onRetry={watch.refresh} /> : <Loading />;
   }
   return (
     <>
-      {isCutOff && (
+      {trouble === 'rate-limited' && <Notice message={tooMany} />}
+      {trouble === 'cut-off' && (
         <Notice message="The server can’t be reached right now. This page keeps trying, and shows how things are as soon as it can." />
       )}
-      <Shown version={version} isSlow={isSlow} watch={watch} />
+      <Shown version={version} isSlow={isSlow} watch={watch} ask={askForPlayer} />
     </>
   );
 }
@@ -68,6 +74,7 @@ interface ShownProps {
   version: Version;
   isSlow: boolean;
   watch: VersionWatch;
+  ask: Ask;
 }
 
 /** What a screen reader hears when the ranking gets somewhere. Every single step would be too much. */
@@ -82,7 +89,7 @@ function spoken({ botName, ranking }: Version): string {
   }
 }
 
-function Shown({ version, isSlow, watch }: ShownProps) {
+function Shown({ version, isSlow, watch, ask }: ShownProps) {
   const { ranking } = version;
   const { status } = ranking;
   usePageTitle({ ranking: 'Ranking', ranked: 'Ranked results', failed: 'Ranking stopped' }[status]);
@@ -105,7 +112,7 @@ function Shown({ version, isSlow, watch }: ShownProps) {
   } else if (ranking.status === 'ranked') {
     screen = <Results version={version} ranking={ranking} />;
   } else {
-    screen = <Failed version={version} series={ranking.series} watch={watch} />;
+    screen = <Failed version={version} series={ranking.series} watch={watch} ask={ask} />;
   }
   return (
     <div className={styles.page} ref={area} tabIndex={-1}>

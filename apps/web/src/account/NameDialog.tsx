@@ -17,11 +17,13 @@ export function NameDialog({ name, onClose }: Props) {
   const [isSaving, setIsSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
+  /** The name is only for the player who opened this. */
+  const [isStill] = useState(() => accountStore.hold());
 
   const save = async (typed: string): Promise<boolean> => {
     setIsSaving(true);
     setProblem(null);
-    const result = await accountStore.setName(typed);
+    const result = await accountStore.setName(typed, isStill);
     setIsSaving(false);
     if (result === 'saved') return true;
     setProblem(
@@ -29,6 +31,8 @@ export function NameDialog({ name, onClose }: Props) {
         <>
           You’re no longer signed in, so the name wasn’t saved. <SignInLink>Sign in</SignInLink>
         </>
+      ) : result === 'other-player' ? (
+        'Who is signed in to this browser has changed. Close this and check who it is.'
       ) : (
         nameRefusals[result](typed)
       ),

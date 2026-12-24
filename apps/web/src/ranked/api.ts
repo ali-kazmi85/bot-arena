@@ -1,5 +1,6 @@
 import { apiErrors, endpoints, type ApiError, type EndpointName } from '@bot-arena/contracts';
 import type { z } from 'zod';
+import { retryAfterOf } from '../retryAfter.ts';
 
 type Value<Name extends EndpointName> = z.infer<(typeof endpoints)[Name]['response']['body']>;
 type Codes<Name extends EndpointName> = (typeof endpoints)[Name]['errors'][number];
@@ -50,8 +51,8 @@ export const createAsk =
         const { status, body: schema } = apiErrors[code];
         const read = status === answer.status ? schema.safeParse(json) : undefined;
         if (!read?.success) continue;
-        const retryAfter = Number(answer.headers.get('retry-after') ?? NaN);
-        const wait = Number.isInteger(retryAfter) && retryAfter > 0 ? { retryAfter } : {};
+        const retryAfter = retryAfterOf(answer);
+        const wait = retryAfter === undefined ? {} : { retryAfter };
         return { refusal: { ...read.data, ...wait } as Refusal<typeof name> };
       }
       return none;

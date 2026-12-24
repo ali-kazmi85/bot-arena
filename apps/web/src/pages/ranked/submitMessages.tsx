@@ -26,9 +26,11 @@ export function submitMessage(problem: SubmitProblem, now: Date): ReactNode {
         </>
       );
     case 'other-player':
-      return 'Someone else has signed in to this browser since, so nothing was submitted. Check who is signed in, then submit again.';
+      return 'Who is signed in to this browser has changed, so nothing was submitted. Check who it is, then submit again.';
+    case 'unsure':
+      return 'Who is signed in to this browser changed while the script was on its way, so it may have been submitted or not. Check who it is before you go on.';
     case 'signed-out':
-      return 'Your session has expired, so nothing was submitted. Sign in again to go on. Your script is still here.';
+      return 'Your session has expired or was ended, so nothing was submitted. Sign in again to go on. Your script is still here.';
     case 'daily-limit':
       return `You’ve submitted ${MAX_VERSIONS_PER_DAY} versions today, and that’s the limit. You can submit again at ${whenText(new Date(problem.resetsAt), now)}, your time. Your script is still here.`;
     case 'rate-limited':

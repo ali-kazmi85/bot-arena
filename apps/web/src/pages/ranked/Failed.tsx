@@ -1,7 +1,7 @@
 import type { Series, Version } from '@bot-arena/contracts';
 import { useRef, useState } from 'react';
 import { accountStore } from '../../account/useAccount.ts';
-import { ask, type Refusal } from '../../ranked/api.ts';
+import type { Ask, Refusal } from '../../ranked/api.ts';
 import type { VersionWatch } from '../../ranked/versionWatch.ts';
 import { waitText } from '../../ranked/words.ts';
 import { Button } from '../../ui/Button.tsx';
@@ -23,10 +23,12 @@ interface Props {
   /** Those that were finished, which count. */
   series: Series[];
   watch: VersionWatch;
+  /** Only for the player whose version it is. */
+  ask: Ask;
 }
 
 /** A ranking that the server gave up on. The player can have it continued, if it's their latest. */
-export function Failed({ version, series, watch }: Props) {
+export function Failed({ version, series, watch, ask }: Props) {
   const { id, number, active, botName } = version;
   const [message, setMessage] = useState('');
   const [isBusy, setIsBusy] = useState(false);

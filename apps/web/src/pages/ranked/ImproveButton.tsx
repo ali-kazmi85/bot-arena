@@ -1,5 +1,7 @@
 import type { Version } from '@bot-arena/contracts';
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { accountStore } from '../../account/useAccount.ts';
 import { isSame } from '../../ranked/submission.ts';
 import { programToRun } from '../../scripts/content.ts';
 import { scriptStore } from '../../scripts/useScripts.ts';
@@ -35,11 +37,14 @@ export function ImproveButton({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [isStill] = useState(() => accountStore.hold());
+  const open = () => {
+    // The script stays in this browser, so it must be asked for by the player it belongs to.
+    if (isStill()) void navigate(scriptLink(scriptOf(version, readBotLinkState(location.state))));
+    else void accountStore.look();
+  };
   return (
-    <Button
-      variant={variant}
-      onClick={() => void navigate(scriptLink(scriptOf(version, readBotLinkState(location.state))))}
-    >
+    <Button variant={variant} onClick={open}>
       Improve this bot
     </Button>
   );

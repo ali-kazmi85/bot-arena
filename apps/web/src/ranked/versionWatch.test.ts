@@ -2,14 +2,8 @@ import type { Version } from '@bot-arena/contracts';
 import { apiExamples } from '@bot-arena/contracts/fixtures';
 import { describe, expect, it } from 'vitest';
 import type { Answer } from './api.ts';
-import {
-  HIDDEN_PAUSE,
-  MAX_PAUSE,
-  PAUSE,
-  SLOW_AFTER,
-  VersionWatch,
-  type Watched,
-} from './versionWatch.ts';
+import { HIDDEN_PAUSE, MAX_PAUSE, PAUSE } from './pauses.ts';
+import { SLOW_AFTER, VersionWatch, type Watched } from './versionWatch.ts';
 
 const [waiting, halfway, ranked, failed] = apiExamples.getVersion.success as [
   Version,
@@ -78,7 +72,7 @@ function open() {
 describe('following a ranking', () => {
   it('asks again only a pause after the last answer, and stops at the end', async () => {
     const { world, watch, answer, pass } = open();
-    expect(watch.getSnapshot()).toMatchObject({ version: null, isCutOff: false });
+    expect(watch.getSnapshot()).toMatchObject({ version: null, trouble: null });
     for (const version of [waiting, halfway, halfway]) {
       expect(world.asked).toHaveLength(1);
       // However long the answer takes, nothing else is asked, whatever happens on the page.
@@ -86,7 +80,7 @@ describe('following a ranking', () => {
       expect(world.asked).toHaveLength(1);
       expect(world.pauses).toEqual([]);
       await answer(version);
-      expect(watch.getSnapshot()).toMatchObject({ version, isCutOff: false });
+      expect(watch.getSnapshot()).toMatchObject({ version, trouble: null });
       expect(world.asked).toEqual([]);
       expect(pass()).toBe(PAUSE);
     }
@@ -120,12 +114,12 @@ describe('following a ranking', () => {
     const times: (number | undefined)[] = [];
     for (let index = 0; index < 7; index += 1) {
       await answer(index % 2 ? cutOff : { refusal: { error: 'internal' } });
-      expect(watch.getSnapshot()).toMatchObject({ version: halfway, isCutOff: true });
+      expect(watch.getSnapshot()).toMatchObject({ version: halfway, trouble: 'cut-off' });
       times.push(pass());
     }
     expect(times).toEqual([1_000, 2_000, 4_000, 8_000, MAX_PAUSE, MAX_PAUSE, MAX_PAUSE]);
     await answer(ranked);
-    expect(watch.getSnapshot()).toMatchObject({ version: ranked, isCutOff: false });
+    expect(watch.getSnapshot()).toMatchObject({ version: ranked, trouble: null });
 
     // It starts from the short pause the next time.
     watch.refresh();
@@ -143,6 +137,44 @@ describe('following a ranking', () => {
       await answer({ refusal: { error: 'rate-limited', retryAfter } });
       expect(pass()).toBe(pause);
     }
+  });
+
+  it('doesn’t ask before the server lets it, whatever happens on the page', async () => {
+    const limited = { refusal: { error: 'rate-limited', retryAfter: 20 } } as const;
+    for (const isHidden of [false, true]) {
+      const { world, watch, answer, pass, stop } = open();
+      await answer(halfway);
+      pass();
+      world.isHidden = isHidden;
+      await answer(limited);
+      expect(watch.getSnapshot()).toMatchObject({ version: halfway, trouble: 'rate-limited' });
+      world.isHidden = false;
+      world.now += 5_000;
+      // The tab is shown again, and then the connection is back.
+      watch.refresh();
+      watch.refresh();
+      expect(world.asked).toEqual([]);
+      expect(world.pauses.map(({ time }) => time)).toEqual([15_000]);
+      // The page is left, and React starts again.
+      stop();
+      expect(world.pauses).toEqual([]);
+      watch.subscribe(() => undefined);
+      expect(world.asked).toEqual([]);
+      // What a retry said doesn't shorten it.
+      watch.take(halfway);
+      expect(pass()).toBe(15_000);
+      await answer(ranked);
+      expect(watch.getSnapshot()).toMatchObject({ version: ranked, trouble: null });
+      watch.refresh();
+      expect(world.asked).toHaveLength(1);
+    }
+    // A short wait that ends in a hidden tab doesn't make it ask more often there.
+    const { world, watch, answer, pass } = open();
+    world.isHidden = true;
+    await answer({ refusal: { error: 'rate-limited', retryAfter: 2 } });
+    expect(world.pauses[0]?.time).toBe(HIDDEN_PAUSE);
+    watch.refresh();
+    expect(pass()).toBe(2_000);
   });
 
   it('says that it’s slow only when nothing has moved for a while', async () => {
