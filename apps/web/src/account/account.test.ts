@@ -181,6 +181,42 @@ describe('the account', () => {
     expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
   });
 
+  it('is gone from the screen at once when someone signed in again, and asked for anew', async () => {
+    const { page, store, waiting, next } = openPage('bot-arena-signed-in=first');
+    void store.look();
+    await next().answer(200, me);
+    // Nothing changed, so nothing is asked.
+    await store.look();
+    expect(waiting).toEqual([]);
+
+    page.cookie = 'bot-arena-signed-in=second';
+    void store.look();
+    expect(store.getSnapshot()).toEqual({ kind: 'loading' });
+    const late = next();
+    // And once more, before the server answered.
+    page.cookie = 'bot-arena-signed-in=third';
+    void store.look();
+    const last = next();
+    await late.answer(200, me);
+    expect(store.getSnapshot()).toEqual({ kind: 'loading' });
+    await last.answer(200, other);
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+
+    page.cookie = '';
+    void store.look();
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    expect(waiting).toEqual([]);
+  });
+
+  it('is asked for within the minute if something else doesn’t fit', async () => {
+    const { store, next } = openPage();
+    void store.look();
+    await next().answer(200, me);
+    void store.lookAgain();
+    await next().answer(401, { error: 'signed-out' });
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+  });
+
   it('stays when the server is down later, and ends when the server says so', async () => {
     const { page, store, next } = openPage();
     void store.look();

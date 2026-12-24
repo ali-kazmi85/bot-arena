@@ -41,13 +41,15 @@ export class AccountStore {
   private readonly listeners = new Set<() => void>();
   private account: Account;
   private askedAt = -Infinity;
+  /** The sign-in that `account` is about. The server gives each one a random number. */
+  private session: string | null = null;
   private asking: Promise<void> | undefined;
   /** Goes up with every change, so that an answer from before it is dropped. */
   private change = 0;
 
   constructor(page: AccountPage) {
     this.page = page;
-    this.account = { kind: this.hasSession() ? 'loading' : 'signed-out' };
+    this.account = { kind: this.sessionNow() === null ? 'signed-out' : 'loading' };
   }
 
   readonly getSnapshot = (): Account => this.account;
@@ -59,17 +61,30 @@ export class AccountStore {
 
   /**
    * Looks again whether someone is signed in, which can have changed in another tab. Cheap enough
-   * for every time the tab is shown.
+   * for every time the tab is shown. If it's another sign-in than before, perhaps of someone else,
+   * nothing stays on the screen of the player who was here.
    */
   readonly look = async (): Promise<void> => {
-    if (!this.hasSession()) {
-      this.set({ kind: 'signed-out' });
-    } else if (this.account.kind !== 'signed-in' || this.page.now() - this.askedAt >= FRESH_TIME) {
-      // The first look and the browser's own events come together.
-      await (this.asking ??= this.ask().finally(() => {
-        this.asking = undefined;
-      }));
+    const session = this.sessionNow();
+    if (session !== this.session) {
+      this.session = session;
+      this.asking = undefined;
+      this.set({ kind: session === null ? 'signed-out' : 'loading' });
     }
+    if (session === null) return;
+    if (this.account.kind !== 'signed-in' || this.page.now() - this.askedAt >= FRESH_TIME) {
+      // The first look and the browser's own events come together.
+      const asking = (this.asking ??= this.ask().finally(() => {
+        if (this.asking === asking) this.asking = undefined;
+      }));
+      await asking;
+    }
+  };
+
+  /** The same, but it always asks the server: something else it said doesn't fit what is known. */
+  readonly lookAgain = (): Promise<void> => {
+    this.askedAt = -Infinity;
+    return this.look();
   };
 
   /** Returns whether it worked. If not, the player is still signed in. */
@@ -102,8 +117,8 @@ export class AccountStore {
     }
   };
 
-  private hasSession(): boolean {
-    return /(?:^|; )bot-arena-signed-in=1(?:;|$)/.test(this.page.cookies());
+  private sessionNow(): string | null {
+    return /(?:^|; )bot-arena-signed-in=([^;]+)/.exec(this.page.cookies())?.[1] ?? null;
   }
 
   private async ask(): Promise<void> {

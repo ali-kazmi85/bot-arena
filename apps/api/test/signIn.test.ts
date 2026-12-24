@@ -72,8 +72,14 @@ describe('signing in', () => {
       expect.stringMatching(
         /^__Host-bot-arena-session=[\w-]{43}; Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
       ),
-      'bot-arena-signed-in=1; Max-Age=2592000; Path=/; Secure; SameSite=Lax',
+      expect.stringMatching(
+        /^bot-arena-signed-in=[\da-f-]{36}; Max-Age=2592000; Path=\/; Secure; SameSite=Lax$/,
+      ),
     ]);
+    // The page can read this one, so it's nothing but a new number for each sign-in.
+    const hint = browser.cookies.get('bot-arena-signed-in');
+    await browser.signIn('1');
+    expect(browser.cookies.get('bot-arena-signed-in')).not.toBe(hint);
   });
 
   it('works on localhost, without Secure', async ({ world }) => {

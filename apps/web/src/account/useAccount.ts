@@ -22,10 +22,16 @@ export function useAccountUpdates(): void {
     document.addEventListener('visibilitychange', look);
     window.addEventListener('pageshow', look);
     window.addEventListener('online', look);
+    // For two windows side by side, neither of which is ever hidden. Not every browser has it.
+    const cookies = 'cookieStore' in window ? window.cookieStore : undefined;
+    cookies?.addEventListener('change', look);
+    window.addEventListener('focus', look);
     return () => {
       document.removeEventListener('visibilitychange', look);
       window.removeEventListener('pageshow', look);
       window.removeEventListener('online', look);
+      cookies?.removeEventListener('change', look);
+      window.removeEventListener('focus', look);
     };
   }, []);
 }

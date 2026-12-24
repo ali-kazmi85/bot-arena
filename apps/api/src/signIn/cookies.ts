@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, getSignedCookie, setCookie, setSignedCookie } from 'hono/cookie';
 import type { CookieOptions } from 'hono/utils/cookie';
@@ -7,7 +7,10 @@ import type { Checks } from './provider.ts';
 import { pageSchema } from './returnTo.ts';
 
 const SESSION = 'bot-arena-session';
-/** Has no secret, and tells the page whether asking who is signed in makes sense. */
+/**
+ * Has no secret. It tells the page whether asking who is signed in makes sense. Its value is a new
+ * random one for each sign-in, so that every tab notices when the player can be someone else.
+ */
 const HINT = 'bot-arena-signed-in';
 /** One for each sign-in that is under way, so that two tabs don't get in each other's way. */
 const PENDING = 'bot-arena-sign-in-';
@@ -58,7 +61,7 @@ export function createCookies(siteUrl: string, clientSecret: string): Cookies {
     session: (c) => getCookie(c, prefix + SESSION),
     setSession(c, token, seconds) {
       setCookie(c, prefix + SESSION, token, { ...hidden, maxAge: seconds });
-      setCookie(c, HINT, '1', { ...shared, maxAge: seconds });
+      setCookie(c, HINT, randomUUID(), { ...shared, maxAge: seconds });
     },
     clearSession(c) {
       deleteCookie(c, prefix + SESSION, hidden);
