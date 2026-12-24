@@ -59,6 +59,8 @@ test.describe('with a database', () => {
     await expect(page.getByRole('textbox', { name: 'Display name' })).toBeFocused();
     await keyboard.press('Escape');
     await expect(choose).toBeFocused();
+    // Closed for the browser is a moment before closed for the page.
+    await expect(page.locator('dialog')).toHaveCount(0);
     await keyboard.press('Enter');
     await expect(page.getByRole('textbox', { name: 'Display name' })).toBeFocused();
     await keyboard.type(name);
