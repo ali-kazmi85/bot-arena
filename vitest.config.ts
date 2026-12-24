@@ -19,8 +19,11 @@ export default defineConfig({
   test: {
     include: ['{apps,packages}/*/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     sequence: { sequencer: SlowestFirst },
-    // For a hang, not for speed. Tests over thousands of generated cases need seconds, and up to
-    // four times as long on a busy CI runner. Tests that start other tools set limits of their own.
-    testTimeout: 20_000,
+    // For a hang, not for speed. Tests over thousands of generated cases need seconds, and many
+    // times as long on a busy machine. Tests that start other tools set limits of their own.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+    // The same for `expect.poll`, which would give up after a second. `vi.waitUntil` still does.
+    expect: { poll: { timeout: 10_000 } },
   },
 });
