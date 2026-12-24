@@ -6,7 +6,8 @@ import { globSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { postgres } from './database.ts';
 
 const root = resolve(import.meta.dirname, '../../..');
 const commit = 'fa1eade47b73733d6312d5abfad33ce9e4068081';
@@ -25,7 +26,7 @@ async function freePort(): Promise<number> {
 async function start(env: Record<string, string>) {
   const server = spawn(process.execPath, [resolve(root, 'apps/api/src/server.ts')], {
     env,
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
   const [output] = (await Promise.race([
     once(server.stdout, 'data'),
@@ -67,11 +68,51 @@ it.each([
 it('answers requests and reports its commit', async () => {
   const health = await fetch(`${address}/api/health`);
   expect(health.status).toBe(200);
-  expect(await health.json()).toEqual({ status: 'ok', commit });
+  expect(await health.json()).toEqual({ status: 'ok', commit, database: 'not-configured' });
 
   const unknown = await fetch(`${address}/api/nope`);
   expect(unknown.status).toBe(404);
   expect(await unknown.json()).toEqual({ error: 'not-found' });
+});
+
+describe('with a DATABASE_URL', () => {
+  const remote = 'postgres://me:s3cret@db.invalid/arena';
+
+  async function health(env: Record<string, string>) {
+    const port = await freePort();
+    const { server } = await start({ ...env, API_PORT: String(port) });
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+      return { status: response.status, body: await response.json() };
+    } finally {
+      await stop(server);
+    }
+  }
+
+  it.skipIf(postgres === undefined)('reports a database that answers', async () => {
+    expect(await health({ DATABASE_URL: postgres ?? '' })).toEqual({
+      status: 200,
+      body: { status: 'ok', commit: null, database: 'ok' },
+    });
+  });
+
+  it('starts while the database is down, and says so', async () => {
+    expect(await health({ DATABASE_URL: 'postgres://me:s3cret@127.0.0.1:1/arena' })).toEqual({
+      status: 503,
+      body: { status: 'unavailable', commit: null, database: 'unreachable' },
+    });
+  });
+
+  // As in a container on another host.
+  it('uses a database elsewhere only if it is told that it may', async () => {
+    const allowed = await health({ DATABASE_URL: remote, ALLOW_REMOTE_DATABASE: 'true' });
+    expect(allowed.status).toBe(503);
+
+    for (const ALLOW_REMOTE_DATABASE of ['', 'false', '1', 'TRUE', ' true']) {
+      const env = { DATABASE_URL: remote, ALLOW_REMOTE_DATABASE };
+      await expect(health(env), ALLOW_REMOTE_DATABASE).rejects.toThrow('the server stopped');
+    }
+  });
 });
 
 it('names no host outside apps/vercel', () => {

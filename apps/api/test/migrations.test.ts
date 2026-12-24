@@ -164,7 +164,8 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     await withDatabase(async (url) => {
       const slow = applyMigrations(url, { folder: migrations([1, 'select pg_sleep(1.5)']) });
       // Until the other run has the lock.
-      const locks = "select count(*)::int from pg_locks where locktype = 'advisory' and granted";
+      const locks = `select count(*)::int from pg_locks join pg_database d on d.oid = database
+        where locktype = 'advisory' and granted and d.datname = current_database()`;
       await expect.poll(() => rows(url, locks)).toEqual([1]);
 
       const { message } = await failure(url, { folder: migrations(first), waitForOthers: 50 });

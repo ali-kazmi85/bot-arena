@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import type { RequestListener, Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { localAddress } from '@bot-arena/api/local-address';
 import { portFromEnv } from '../../../scripts/port.ts';
 import type { Route } from './output.ts';
 
@@ -84,6 +85,9 @@ export async function serveBuild(folder: string, port: number): Promise<Server> 
 if (import.meta.main) {
   const port = portFromEnv('WEB_PORT', 4173);
   const folder = process.argv[2] ?? resolve(import.meta.dirname, '../../../.vercel/output');
+  // The API in the build accepts any database, because that is what production needs.
+  const url = process.env['DATABASE_URL'];
+  if (url) process.env['DATABASE_URL'] = localAddress(url);
   await serveBuild(resolve(folder), port);
   console.log(`The production build is on http://127.0.0.1:${port}`);
 }

@@ -1,12 +1,12 @@
 // Runs the build command from vercel.json, without Vercel's tools or an account.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connect, postgres, withDatabase } from '../../api/test/database.ts';
 import { serveBuild } from '../src/serve.ts';
 
@@ -52,11 +52,13 @@ describe('a build served on this machine', () => {
     const { code, log } = await build(`"${folder}"`);
     expect(code, log).toBe(0);
     // Vercel sets this where the function runs.
-    process.env['VERCEL_GIT_COMMIT_SHA'] = commit;
+    vi.stubEnv('VERCEL_GIT_COMMIT_SHA', commit);
+    // As in a preview, whatever this run has.
+    vi.stubEnv('DATABASE_URL', undefined);
     try {
       server = await serveBuild(folder, 0);
     } finally {
-      delete process.env['VERCEL_GIT_COMMIT_SHA'];
+      vi.unstubAllEnvs();
     }
     address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }, 60_000);
@@ -100,7 +102,7 @@ describe('a build served on this machine', () => {
     const response = await fetch(`${address}/api/health`);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: 'ok', commit });
+    expect(await response.json()).toEqual({ status: 'ok', commit, database: 'not-configured' });
   });
 
   it.each([
@@ -142,6 +144,43 @@ describe('a build served on this machine', () => {
 
     expect(response.status).toBe(404);
     await response.arrayBuffer();
+  });
+});
+
+describe('the API of a build that has a database', () => {
+  /** Serves a copy of the build above, since a module reads its variables only once. */
+  async function health(name: string, address: string) {
+    const folder = join(temporary, name);
+    cpSync(join(temporary, 'served'), folder, { recursive: true });
+    vi.stubEnv('DATABASE_URL', address);
+    const server = await serveBuild(folder, 0).finally(() => {
+      vi.unstubAllEnvs();
+    });
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+      return { status: response.status, body: await response.json() };
+    } finally {
+      await once(server.close(), 'close');
+    }
+  }
+
+  it.skipIf(postgres === undefined)('reaches it', async () => {
+    expect(await health('reachable', postgres ?? '')).toEqual({
+      status: 200,
+      body: { status: 'ok', commit: null, database: 'ok' },
+    });
+  });
+
+  it('accepts a hosted address, and says that it is unreachable without repeating it', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(await health('hosted', 'postgres://owner:s3cret@db-host.invalid/arena-db')).toEqual({
+      status: 503,
+      body: { status: 'unavailable', commit: null, database: 'unreachable' },
+    });
+    expect(log.mock.calls).toEqual([['Database: unreachable (ENOTFOUND).']]);
+    log.mockRestore();
   });
 });
 
@@ -200,8 +239,7 @@ describe('the migration step', () => {
         expect(log).toContain('Database migrations: done.');
         const client = await connect(database);
         try {
-          const { rows } = await client.query("select to_regclass('drizzle.__drizzle_migrations')");
-          expect(rows).not.toEqual([{ to_regclass: null }]);
+          expect((await client.query('select * from players')).rows).toEqual([]);
         } finally {
           await client.end();
         }

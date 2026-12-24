@@ -1,3 +1,6 @@
 packages:
   - apps/*
   - packages/*
+# esbuild works without its install script, which is only a shortcut. drizzle-kit needs it.
+allowBuilds:
+  esbuild: false

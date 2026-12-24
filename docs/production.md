@@ -29,7 +29,7 @@ Then add these:
 | Variable | Value | Environments | Secret |
 |---|---|---|---|
 | `DATABASE_URL_UNPOOLED` | The string with pooling **off**. Only the build uses it, to update the database | **Production only** | Yes |
-| `DATABASE_URL` | The string with pooling **on**. The API uses it, starting with T24 | **Production only** | Yes |
+| `DATABASE_URL` | The string with pooling **on**. The API uses it | **Production only** | Yes |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`. Makes Vercel use the pnpm version in `package.json` | All | No |
 
 A preview runs code that hasn't been reviewed yet, so it must never have the production database's address. If you use the Neon integration from Vercel's Marketplace instead of copying the strings, it sets both database variables itself, but **untick Preview** when you connect it, because it's ticked by default.
@@ -42,7 +42,7 @@ If the database isn't in N. Virginia, open **Settings → Functions → Function
 
 1. Redeploy the failed deployment. The build log should end with `Database migrations: done.`
 2. Open `/`, then open `/workshop?bot=hunter&editor=blocks` and refresh it. Both should show the app.
-3. Open `/api/health`. `commit` should be the latest commit on `main`. If it's `null`, system variables are still off: go back to step 3.
+3. Open `/api/health`. `commit` should be the latest commit on `main`. If it's `null`, system variables are still off: go back to step 3. `database` should be `ok`. If it's `not-configured`, `DATABASE_URL` is missing. If it's `unreachable`, the function's log in Vercel has the reason, as a code: see the table below.
 4. Open `/api/nope`. It should show `{"error":"not-found"}`.
 5. Open `/assets/nope.js`. It should be a 404 error, not the app.
 6. Open a pull request's preview and look at its build log. It should say `Database migrations: skipped, because this is not a production build.`

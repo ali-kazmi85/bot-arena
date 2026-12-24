@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
+import { localAddress } from '../src/database/localAddress.ts';
 
 /**
  * A local Postgres that tests can create databases in, or undefined if there is none. CI always
@@ -8,33 +9,57 @@ import { Client } from 'pg';
 export const postgres = readAddress(process.env['DATABASE_URL']);
 
 function readAddress(url: string | undefined): string | undefined {
-  if (!url) {
-    if (process.env['CI']) throw new Error('DATABASE_URL must be set in CI.');
-    return undefined;
-  }
-  if (!['localhost', '127.0.0.1'].includes(URL.parse(url)?.hostname ?? '')) {
-    throw new Error('Tests only use a DATABASE_URL on localhost.');
-  }
-  return url;
+  if (url) return localAddress(url);
+  if (process.env['CI']) throw new Error('DATABASE_URL must be set in CI.');
+  return undefined;
 }
 
-export async function connect(url: string): Promise<Client> {
-  const client = new Client({ connectionString: url });
+export async function connect(url: string, applicationName?: string): Promise<Client> {
+  const client = new Client({
+    connectionString: url,
+    application_name: applicationName,
+    connectionTimeoutMillis: 10_000,
+  });
   await client.connect();
   return client;
 }
 
-/** Creates an empty database, runs `use` with its address, and removes it. */
-export async function withDatabase(use: (url: string) => Promise<void>): Promise<void> {
+/** A name that no other database has, now or later. */
+export const newDatabaseName = () => `bot_arena_test_${randomUUID().replaceAll('-', '')}`;
+
+/** The address of another database on the same server. */
+export function addressOf(name: string): string {
   if (postgres === undefined) throw new Error('Set DATABASE_URL to a local Postgres.');
-  const name = `test_${randomUUID().replaceAll('-', '')}`;
   const url = new URL(postgres);
   url.pathname = name;
-  const admin = await connect(postgres);
+  return url.href;
+}
+
+/**
+ * Removes the databases of runs that were stopped before they could. A run keeps a connection
+ * with its database's name for as long as it needs the database, and loses it however it ends.
+ */
+async function removeAbandoned(admin: Client): Promise<void> {
+  const { rows } = await admin.query<{ name: string }>(
+    `select d.datname as name from pg_database d
+     where d.datname ~ '^bot_arena_test_[0-9a-f]{32}$'
+       and not exists (select from pg_stat_activity a where a.application_name = d.datname)`,
+  );
+  for (const { name } of rows) await admin.query(`drop database if exists ${name} with (force)`);
+}
+
+/** Creates an empty database, runs `use` with its address, and removes it. */
+export async function withDatabase(
+  use: (url: string) => Promise<void>,
+  name = newDatabaseName(),
+): Promise<void> {
+  if (postgres === undefined) throw new Error('Set DATABASE_URL to a local Postgres.');
+  const admin = await connect(postgres, name);
   try {
+    await removeAbandoned(admin);
     await admin.query(`create database ${name}`);
     try {
-      await use(url.href);
+      await use(addressOf(name));
     } finally {
       await admin.query(`drop database ${name} with (force)`);
     }
