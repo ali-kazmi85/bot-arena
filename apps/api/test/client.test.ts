@@ -4,7 +4,16 @@ import type { AddressInfo, Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import type { MockInstance } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
@@ -27,6 +36,13 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((database) => database.close()));
   log.mockRestore();
 });
+
+/**
+ * The answer, or `'too late'` after so many milliseconds. On a busy machine, both timers of one
+ * process are late together, so this only notices an answer that waits for longer than it should.
+ */
+const within = <T>(milliseconds: number, answer: Promise<T>) =>
+  Promise.race([answer, sleep(milliseconds, 'too late' as const, { ref: false })]);
 
 /** Stands between the API and Postgres, so that a test can take the database away. */
 class Network {
@@ -103,12 +119,10 @@ describe('an address that can not work', () => {
     try {
       const database = open(`postgres://owner:s3cret@127.0.0.1:${port}/arena-db`);
       const start = performance.now();
-      const answers = await Promise.all(Array.from({ length: 50 }, () => database.isReachable()));
-      const took = performance.now() - start;
+      const answers = Promise.all(Array.from({ length: 50 }, () => database.isReachable()));
 
-      expect(new Set(answers)).toEqual(new Set([false]));
-      expect(took).toBeGreaterThan(2_900);
-      expect(took).toBeLessThan(4_500);
+      expect(await within(4_500, answers)).toEqual(Array(50).fill(false));
+      expect(performance.now() - start).toBeGreaterThan(2_900);
       // Requests that wait together don't each take a connection.
       expect(sockets).toHaveLength(1);
       expect(logged()).toBe('Database: unreachable (no answer).');
@@ -161,9 +175,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
 
       await network.down();
       // This would end the process if nothing listened for the lost connection.
-      await expect
-        .poll(logged, { timeout: 10_000 })
-        .toMatch(/^Database: lost an idle connection \([\w ]+\)\.$/);
+      await expect.poll(logged).toMatch(/^Database: lost an idle connection \([\w ]+\)\.$/);
       expect(await database.isReachable()).toBe(false);
       expect(await database.isReachable()).toBe(false);
 
@@ -174,7 +186,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       network.silent = true;
       expect(await database.isReachable()).toBe(false);
       network.silent = false;
-      await expect.poll(() => database.isReachable(), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => database.isReachable()).toBe(true);
       await database.close();
       opened.splice(0);
       await network.down();
@@ -188,14 +200,12 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       const database = open(network.to(url));
       await database.db.execute('select 1');
       network.silent = true;
-      const start = performance.now();
-      await expect(database.db.execute('select 1')).rejects.toThrow();
-      expect(performance.now() - start).toBeLessThan(12_000);
+      await expect(within(12_000, database.db.execute('select 1'))).rejects.toThrow();
       await database.close();
       opened.splice(0);
       await network.down();
     });
-  }, 30_000);
+  });
 
   it('survives losing a connection that a transaction holds, between two queries', async () => {
     await withDatabase(async (url) => {
@@ -209,7 +219,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       const run = database.transaction(async (tx) => {
         const { rows } = await tx.execute<{ pid: number }>('select pg_backend_pid() as pid');
         await admin.query('select pg_terminate_backend($1)', [rows[0]?.pid]);
-        await vi.waitUntil(isLost);
+        await vi.waitUntil(isLost, { timeout: 10_000 });
         next = tx.execute('select 1');
         await next;
       });
@@ -230,7 +240,6 @@ describe.skipIf(postgres === undefined)('with a database', () => {
   });
 
   describe('a transaction', () => {
-    const limits = { queryTimeout: 300 };
     const add = (text: string) => sql`insert into notes values (${text})`;
     const pidOf = async (db: Pick<Database['db'], 'execute'>) =>
       (await db.execute<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]?.pid;
@@ -243,12 +252,14 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         admin: Client;
         notes: () => Promise<string[]>;
       }) => Promise<void>,
+      // Queries that should succeed have to do so within this, also on a busy machine.
+      queryTimeout = 1_000,
     ) {
       await withDatabase(async (url) => {
         const network = new Network();
         await network.up();
         const admin = await connect(url);
-        const database = open(network.to(url), limits);
+        const database = open(network.to(url), { queryTimeout });
         try {
           await admin.query('create table notes (text text unique); create table busy ()');
           await run({
@@ -275,18 +286,25 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     });
 
     it.each([
-      ['long after it was given up', 2_000],
-      ['while it is being undone', 700],
-    ])('stores nothing if a query is blocked until %s', async (_when, blocked) => {
+      ['after it was given up', false],
+      ['while it is being undone', true],
+    ])('stores nothing if a query is blocked until %s', async (_when, isUndoing) => {
       await withNotes(async ({ database, admin, notes }) => {
+        const asked = vi.spyOn(Client.prototype, 'query');
+        onTestFinished(() => {
+          asked.mockRestore();
+        });
+        const isUndone = () =>
+          asked.mock.calls.some(([query]) => (query as { text?: string }).text === 'rollback');
         await admin.query('begin; lock table busy');
-        const release = sleep(blocked).then(() => admin.query('commit'));
         const failed = database.transaction(async (tx) => {
           await tx.execute(add('lost'));
           await tx.execute('select from busy');
         });
-        await expect(failed).rejects.toThrow();
-        await release;
+        const outcome = expect(failed).rejects.toThrow('Failed query');
+        await (isUndoing ? vi.waitUntil(isUndone, { timeout: 10_000 }) : outcome);
+        await admin.query('commit');
+        await outcome;
 
         // Neither of these ends up in what the failed one left behind.
         await database.db.execute(add('single'));
@@ -327,16 +345,19 @@ describe.skipIf(postgres === undefined)('with a database', () => {
 
     it('may be stored although its end got no answer, and the next one is separate', async () => {
       await withNotes(async ({ database, admin, notes }) => {
+        // The commit waits for as long as the test has this lock.
+        await admin.query('select pg_advisory_lock(1)');
         await admin.query(`
           create function wait() returns trigger language plpgsql
-            as 'begin perform pg_sleep(2); return null; end';
+            as 'begin perform pg_advisory_xact_lock(1); return null; end';
           create constraint trigger slow after insert on notes deferrable initially deferred
             for each row when (new.text = 'slow') execute function wait()`);
         const failed = database.transaction((tx) => tx.execute(add('slow')));
         await expect(failed).rejects.toThrow('Query read timeout');
         await database.transaction((tx) => tx.execute(add('next')));
         expect(await notes()).toEqual(['next']);
-        await expect.poll(notes, { timeout: 10_000 }).toEqual(['next', 'slow']);
+        await admin.query('select pg_advisory_unlock(1)');
+        await expect.poll(notes).toEqual(['next', 'slow']);
       });
     });
 
@@ -442,12 +463,12 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         });
         await expect(failed).rejects.toThrow();
         // Would wait for as long as the lock is there.
-        await admin.query(`set statement_timeout = 5000`);
+        await admin.query(`set statement_timeout = 10000`);
         await admin.query(`select from notes where text = 'locked' for update`);
         expect(await notes()).toEqual(['locked']);
 
         network.silent = false;
-        await expect.poll(() => database.isReachable(), { timeout: 10_000 }).toBe(true);
+        await expect.poll(() => database.isReachable()).toBe(true);
         await database.transaction((tx) => tx.execute(add('next')));
         // The limit was only for that transaction.
         const { rows } = await database.db.execute('show idle_in_transaction_session_timeout');
@@ -479,7 +500,8 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         expect(await database.isReachable()).toBe(true);
         expect((await results).map(({ status }) => status)).toEqual(Array(5).fill('rejected'));
         await admin.query('commit');
-      });
+        // Nothing has to succeed within this limit, so it can be short.
+      }, 300);
     });
   });
 

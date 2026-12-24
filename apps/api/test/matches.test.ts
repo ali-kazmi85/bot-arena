@@ -179,7 +179,7 @@ describe('a match', () => {
   }) => {
     const { second, played } = await meet(world);
     const id = sideOf(played, 'A');
-    const { close, ...impatient } = openDatabase(url, { queryTimeout: 300 });
+    const { close, ...impatient } = openDatabase(url, { queryTimeout: 1_000 });
     const isReachable = () => Promise.resolve(true);
     const app = createApp({ ...world.options, database: { ...impatient, isReachable } });
     const ask = async (path = '') => all(await app.request(`/api/matches/${id}${path}`));

@@ -2,6 +2,7 @@
 // player can't have. The workshop is there too, so that “Edit line N” leads somewhere. The game
 // itself never includes it.
 import { StrictMode, type ComponentProps } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from '../../src/layout/Layout.tsx';
@@ -18,27 +19,30 @@ document.body.append(place);
 const root = createRoot(place);
 let shown = 0;
 
+/** At once, so that what a test does next can't reach the match before. */
 function render(match: Shown | null) {
   shown += 1;
-  root.render(
-    <StrictMode>
-      <BrowserRouter useTransitions={false}>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route
-              path="replay-test"
-              element={
-                <div style={{ height: 'calc(100vh - var(--header-height))' }}>
-                  {match && <Replay key={shown} {...match} />}
-                </div>
-              }
-            />
-            <Route path="workshop" element={<WorkshopPage />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </StrictMode>,
-  );
+  flushSync(() => {
+    root.render(
+      <StrictMode>
+        <BrowserRouter useTransitions={false}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route
+                path="replay-test"
+                element={
+                  <div style={{ height: 'calc(100vh - var(--header-height))' }}>
+                    {match && <Replay key={shown} {...match} />}
+                  </div>
+                }
+              />
+              <Route path="workshop" element={<WorkshopPage />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </StrictMode>,
+    );
+  });
 }
 render(null);
 

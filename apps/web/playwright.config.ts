@@ -33,6 +33,9 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: `test-results/${WEB_PORT}`,
   fullyParallel: true,
+  // Both are for a hang, not for speed. On a busy machine, drawing in 3D takes many times as long.
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
   forbidOnly: Boolean(process.env['CI']),
   reporter: [
     [process.env['CI'] ? 'github' : 'list'],

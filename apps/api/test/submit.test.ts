@@ -340,20 +340,27 @@ describe('when something goes wrong meanwhile', () => {
   }) => {
     const browser = await join(world, '1');
     await db.execute(sql`create function wait() returns trigger language plpgsql
-      as 'begin perform pg_sleep(1.5); return null; end'`);
-    // Runs in the commit.
+      as 'begin perform pg_advisory_xact_lock(1); return null; end'`);
+    // Runs in the commit, which waits for as long as the test has this lock.
     await db.execute(sql`create constraint trigger wait after insert on ranking_runs
       deferrable initially deferred for each row execute function wait()`);
-    const impatient = openDatabase(url, { queryTimeout: 500 });
+    const impatient = openDatabase(url, { queryTimeout: 1_000 });
+    const admin = await connect(url);
+    let again: Response;
     try {
+      await admin.query('select pg_advisory_lock(1)');
       const response = await submit(elsewhere(browser, world, { database: impatient }));
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: 'internal' });
+      const waiting = submit(browser);
+      // The commit waits for the test, and the second try for the commit.
+      await blocked(db, 2);
+      await admin.query('select pg_advisory_unlock(1)');
+      again = await waiting;
     } finally {
+      await admin.end();
       await impatient.close();
     }
-    // This one waits for it.
-    const again = await submit(browser);
     expect(again.status).toBe(409);
     const { versionId } = apiErrors['ranking-in-progress'].body.parse(await again.json());
     expect(await versionIn(await read(browser, versionId))).toMatchObject({

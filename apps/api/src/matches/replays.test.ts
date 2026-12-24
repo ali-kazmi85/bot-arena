@@ -113,8 +113,10 @@ it('leaves ranking every other turn, however many are asked for', async () => {
   const replays = createReplays(databaseWith(() => Promise.resolve(SCRIPTS)));
   played.mockClear();
   const all = wanted.map((match) => replays.logOf(match));
-  await vi.waitUntil(() => played.mock.calls.length > 0);
+  while (played.mock.calls.length === 0) await setImmediate();
+  // Whoever comes now finds nearly all of them still waiting.
   const before = played.mock.calls.length;
+  expect(before).toBeLessThanOrEqual(2);
   await playSeries({
     ...{ id: '', playerId: '', opponentId: '', script: hunter, opponentScript: sentry },
     matches: Array.from({ length: 10 }, (_, index) => ({

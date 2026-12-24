@@ -494,7 +494,7 @@ it('keeps and logs no email address, name or secret', async ({ world, database }
   for (const answer of Object.keys(answers) as Answer[]) await browser.signIn('123456789', answer);
   // A failed query, whose message would have the values in it.
   await database.db.execute(sql`alter table sessions rename to gone`);
-  await browser.signIn('123456789');
+  await expect(browser.signIn('123456789')).rejects.toThrow('Signing in failed (302, back to /?');
   await browser.request('/api/me');
   await browser.signOut();
   await database.db.execute(sql`alter table gone rename to sessions`);

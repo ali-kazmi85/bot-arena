@@ -158,7 +158,7 @@ it('prints the owner’s text exactly, whatever the comments hold', () => {
       `#83: ${owner.length} by the owner, ${page.length - owner.length} by others (ignored)\n${shown.join('')}`,
     );
   }
-}, 30_000);
+});
 
 it('reads more than spawnSync’s default 1 MB', () => {
   const body = 'x'.repeat(65_536);

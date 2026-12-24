@@ -42,7 +42,7 @@ beforeAll(() => {
   }
   const install = pnpm('install', '--frozen-lockfile', '--prefer-offline');
   expect(install.status, install.output).toBe(0);
-}, 120_000);
+}, 300_000);
 
 afterEach(() => {
   for (const path of packages) {
@@ -91,7 +91,7 @@ it.each([
       );
     }
   },
-  120_000,
+  300_000,
 );
 
 it('lets the engine import the contracts', () => {
@@ -108,4 +108,4 @@ export const turnsIn = (log: EventLog): number => log.result.turns;
   expect(lint.status, lint.output).toBe(0);
   const types = pnpm('--filter', '@bot-arena/engine', 'typecheck');
   expect(types.status, types.output).toBe(0);
-}, 60_000);
+}, 300_000);
