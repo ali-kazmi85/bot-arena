@@ -39,3 +39,26 @@ it("production.md says where each of the owner's variables goes", () => {
   expect(production).toContain('Enable access to System Environment Variables');
   expect(production).not.toMatch(/postgres(ql)?:\/\/\w/);
 });
+
+it('production.md has every message that updating the database can end with', () => {
+  const code = ['migrations', 'migrationError'].map((name) =>
+    read(`apps/api/src/database/${name}.ts`),
+  );
+  const refusals = [...code.join('').matchAll(/new Refusal\(\s*(['`])(.*?)\1/g)].map(
+    ([, , message]) => message ?? '',
+  );
+  expect(refusals).toHaveLength(4);
+  for (const message of refusals) {
+    // Without the numbers and names, up to where the details begin.
+    const [text] = message.replace(/^\$\{[^}]*\}/, '…').split(/ \(\$|[.:]/);
+    expect(production, message).toContain(`\`${text ?? ''}\``);
+  }
+});
+
+it('production.md helps with a redeployed commit and with an old Corepack', () => {
+  expect(production).toContain('`commit` should be the commit you deployed.');
+  expect(production).not.toContain('should be the latest commit');
+  expect(production).toMatch(
+    /^\| `Cannot find matching keyid` \|.*\]\(https:\/\/vercel\.com\/docs\/errors\/error-list#corepack-cannot-find-matching-keyid\)/m,
+  );
+});
