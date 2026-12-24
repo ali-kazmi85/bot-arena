@@ -15,6 +15,20 @@
       "when": 1798070228001,
       "tag": "0001_final_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798086458754,
+      "tag": "0002_ranking_workers",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798086459377,
+      "tag": "0003_ranked_runs",
+      "breakpoints": true
     }
   ]
 }

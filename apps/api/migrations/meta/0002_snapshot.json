@@ -1,0 +1,700 @@
+{
+  "id": "f84b3749-ccce-4a6f-95f8-0fc502a705ad",
+  "prevId": "82af2040-1db1-4260-9745-c5ca22d32d73",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.matches": {
+      "name": "matches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "series_id": {
+          "name": "series_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seed": {
+          "name": "seed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "engine_version": {
+          "name": "engine_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_bot": {
+          "name": "player_bot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "played_at": {
+          "name": "played_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "winner": {
+          "name": "winner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "turns": {
+          "name": "turns",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "log_hash": {
+          "name": "log_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "matches_series_id_series_id_fk": {
+          "name": "matches_series_id_series_id_fk",
+          "tableFrom": "matches",
+          "tableTo": "series",
+          "columnsFrom": [
+            "series_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "matches_position_unique": {
+          "name": "matches_position_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "series_id",
+            "position"
+          ]
+        },
+        "matches_seed_unique": {
+          "name": "matches_seed_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "series_id",
+            "seed"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "matches_position_valid": {
+          "name": "matches_position_valid",
+          "value": "\"matches\".\"position\" >= 1"
+        },
+        "matches_seed_valid": {
+          "name": "matches_seed_valid",
+          "value": "\"matches\".\"seed\" ~ '^[0-9a-f]{6}$'"
+        },
+        "matches_player_bot_valid": {
+          "name": "matches_player_bot_valid",
+          "value": "\"matches\".\"player_bot\" in ('A', 'B')"
+        },
+        "matches_winner_valid": {
+          "name": "matches_winner_valid",
+          "value": "\"matches\".\"winner\" in ('A', 'B')"
+        },
+        "matches_reason_valid": {
+          "name": "matches_reason_valid",
+          "value": "\"matches\".\"reason\" in ('destroyed', 'turn-limit')"
+        },
+        "matches_turns_valid": {
+          "name": "matches_turns_valid",
+          "value": "\"matches\".\"turns\" >= 1"
+        },
+        "matches_log_hash_valid": {
+          "name": "matches_log_hash_valid",
+          "value": "\"matches\".\"log_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "matches_result_complete": {
+          "name": "matches_result_complete",
+          "value": "num_nonnulls(\"matches\".\"played_at\", \"matches\".\"reason\", \"matches\".\"turns\", \"matches\".\"log_hash\") = 4\n        or num_nonnulls(\"matches\".\"played_at\", \"matches\".\"reason\", \"matches\".\"turns\", \"matches\".\"log_hash\", \"matches\".\"winner\") = 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.players": {
+      "name": "players",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "google_subject": {
+          "name": "google_subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "built_in": {
+          "name": "built_in",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "rating": {
+          "name": "rating",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1200
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "players_name_unique": {
+          "name": "players_name_unique",
+          "columns": [
+            {
+              "expression": "lower(\"name\" collate \"C\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "players_google_subject_unique": {
+          "name": "players_google_subject_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "google_subject"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "players_name_valid": {
+          "name": "players_name_valid",
+          "value": "\"players\".\"name\" collate \"C\" ~ '^(?=[0-9_-]*[A-Za-z])[A-Za-z0-9_-]{3,20}$'"
+        },
+        "players_name_reserved": {
+          "name": "players_name_reserved",
+          "value": "case when \"players\".\"built_in\"\n        then \"players\".\"name\" is not null and \"players\".\"name\" in ('Charger', 'Sentry', 'Hunter')\n        else \"players\".\"name\" is null or lower(\"players\".\"name\" collate \"C\") not in ('charger', 'sentry', 'hunter')\n      end"
+        },
+        "players_google_subject_valid": {
+          "name": "players_google_subject_valid",
+          "value": "case when \"players\".\"built_in\"\n        then \"players\".\"google_subject\" is null\n        else \"players\".\"google_subject\" is not null and length(\"players\".\"google_subject\") between 1 and 255\n      end"
+        },
+        "players_rating_finite": {
+          "name": "players_rating_finite",
+          "value": "\"players\".\"rating\" > '-Infinity' and \"players\".\"rating\" < 'Infinity'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ranking_runs": {
+      "name": "ranking_runs",
+      "schema": "",
+      "columns": {
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ranking'"
+        },
+        "heartbeat_at": {
+          "name": "heartbeat_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "worker": {
+          "name": "worker",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "rating_before": {
+          "name": "rating_before",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rating_after": {
+          "name": "rating_after",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ranking_runs_unfinished": {
+          "name": "ranking_runs_unfinished",
+          "columns": [
+            {
+              "expression": "heartbeat_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"ranking_runs\".\"status\" = 'ranking'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ranking_runs_version_id_versions_id_fk": {
+          "name": "ranking_runs_version_id_versions_id_fk",
+          "tableFrom": "ranking_runs",
+          "tableTo": "versions",
+          "columnsFrom": [
+            "version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ranking_runs_status_valid": {
+          "name": "ranking_runs_status_valid",
+          "value": "\"ranking_runs\".\"status\" in ('ranking', 'ranked', 'failed')"
+        },
+        "ranking_runs_result_complete": {
+          "name": "ranking_runs_result_complete",
+          "value": "case when \"ranking_runs\".\"status\" = 'ranked'\n        then num_nonnulls(\"ranking_runs\".\"rating_before\", \"ranking_runs\".\"rating_after\", \"ranking_runs\".\"rank\") = 3\n        else num_nonnulls(\"ranking_runs\".\"rating_after\", \"ranking_runs\".\"rank\") = 0\n      end"
+        },
+        "ranking_runs_ratings_finite": {
+          "name": "ranking_runs_ratings_finite",
+          "value": "\"ranking_runs\".\"rating_before\" > '-Infinity' and \"ranking_runs\".\"rating_before\" < 'Infinity' and \"ranking_runs\".\"rating_after\" > '-Infinity' and \"ranking_runs\".\"rating_after\" < 'Infinity'"
+        },
+        "ranking_runs_rank_valid": {
+          "name": "ranking_runs_rank_valid",
+          "value": "\"ranking_runs\".\"rank\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.series": {
+      "name": "series",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opponent_id": {
+          "name": "opponent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opponent_version_id": {
+          "name": "opponent_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opponent_rating": {
+          "name": "opponent_rating",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rating_change": {
+          "name": "rating_change",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "series_version_id_ranking_runs_version_id_fk": {
+          "name": "series_version_id_ranking_runs_version_id_fk",
+          "tableFrom": "series",
+          "tableTo": "ranking_runs",
+          "columnsFrom": [
+            "version_id"
+          ],
+          "columnsTo": [
+            "version_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "series_version_fk": {
+          "name": "series_version_fk",
+          "tableFrom": "series",
+          "tableTo": "versions",
+          "columnsFrom": [
+            "version_id",
+            "player_id"
+          ],
+          "columnsTo": [
+            "id",
+            "player_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "series_opponent_version_fk": {
+          "name": "series_opponent_version_fk",
+          "tableFrom": "series",
+          "tableTo": "versions",
+          "columnsFrom": [
+            "opponent_version_id",
+            "opponent_id"
+          ],
+          "columnsTo": [
+            "id",
+            "player_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "series_opponent_unique": {
+          "name": "series_opponent_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "version_id",
+            "opponent_id"
+          ]
+        },
+        "series_position_unique": {
+          "name": "series_position_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "version_id",
+            "position"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "series_not_against_self": {
+          "name": "series_not_against_self",
+          "value": "\"series\".\"player_id\" <> \"series\".\"opponent_id\""
+        },
+        "series_position_valid": {
+          "name": "series_position_valid",
+          "value": "\"series\".\"position\" >= 1"
+        },
+        "series_result_complete": {
+          "name": "series_result_complete",
+          "value": "num_nonnulls(\"series\".\"finished_at\", \"series\".\"opponent_rating\", \"series\".\"rating_change\") in (0, 3)"
+        },
+        "series_ratings_finite": {
+          "name": "series_ratings_finite",
+          "value": "\"series\".\"opponent_rating\" > '-Infinity' and \"series\".\"opponent_rating\" < 'Infinity' and \"series\".\"rating_change\" > '-Infinity' and \"series\".\"rating_change\" < 'Infinity'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sessions": {
+      "name": "sessions",
+      "schema": "",
+      "columns": {
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sessions_player_id_players_id_fk": {
+          "name": "sessions_player_id_players_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sessions_token_hash_valid": {
+          "name": "sessions_token_hash_valid",
+          "value": "\"sessions\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "sessions_expiry_valid": {
+          "name": "sessions_expiry_valid",
+          "value": "\"sessions\".\"expires_at\" > \"sessions\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.versions": {
+      "name": "versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bot_name": {
+          "name": "bot_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "script": {
+          "name": "script",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "versions_one_active": {
+          "name": "versions_one_active",
+          "columns": [
+            {
+              "expression": "player_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"versions\".\"active\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "versions_player_id_players_id_fk": {
+          "name": "versions_player_id_players_id_fk",
+          "tableFrom": "versions",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "versions_player_number_unique": {
+          "name": "versions_player_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "player_id",
+            "number"
+          ]
+        },
+        "versions_id_player_unique": {
+          "name": "versions_id_player_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "player_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "versions_number_valid": {
+          "name": "versions_number_valid",
+          "value": "\"versions\".\"number\" >= 1"
+        },
+        "versions_bot_name_valid": {
+          "name": "versions_bot_name_valid",
+          "value": "char_length(\"versions\".\"bot_name\") between 1 and 40"
+        },
+        "versions_script_valid": {
+          "name": "versions_script_valid",
+          "value": "jsonb_typeof(\"versions\".\"script\") = 'object' and \"versions\".\"script\" ? 'astVersion'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

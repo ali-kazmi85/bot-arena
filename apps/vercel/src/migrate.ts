@@ -1,4 +1,4 @@
-import { applyMigrations } from '@bot-arena/api/migrations';
+import { updateDatabase } from '@bot-arena/api/migrations';
 
 type Env = Record<string, string | undefined>;
 
@@ -15,7 +15,7 @@ export function isProductionBuild(env: Env): boolean {
  * Updates the production database in a production build, and does nothing in any other. Throws if
  * the build has that database's address but nothing says what the build is for.
  */
-export async function migrateIfProduction(env: Env, migrate = applyMigrations): Promise<void> {
+export async function migrateIfProduction(env: Env, migrate = updateDatabase): Promise<void> {
   if (!isProductionBuild(env)) {
     // Only production has this address, so Vercel's system variables were probably turned off.
     // Going on would put the new site live on a database that wasn't updated.
