@@ -15,7 +15,6 @@ const commit = 'fa1eade47b73733d6312d5abfad33ce9e4068081';
 const signIn = 'not-configured';
 /** So that a server that starts although it shouldn't doesn't outlive the tests. */
 const started: ChildProcess[] = [];
-let server: ChildProcess;
 let address: string;
 
 async function freePort(): Promise<number> {
@@ -52,7 +51,7 @@ async function stop(server: ChildProcess) {
 beforeAll(async () => {
   const port = await freePort();
   address = `http://127.0.0.1:${port}`;
-  ({ server } = await start({ API_PORT: String(port), COMMIT_SHA: commit }));
+  await start({ API_PORT: String(port), COMMIT_SHA: commit });
 });
 
 afterAll(() => Promise.all(started.map(stop)));
