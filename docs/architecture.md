@@ -38,7 +38,7 @@ None of these needs a database, but without one the tests that use it are skippe
 |---|---|---|---|
 | `WEB_PORT` | Web app. It passes `/api` on to the API | 5173 | 4173 |
 | `API_PORT` | API | 8787 | 4174 |
-| `API_HOST` | The address the API listens on. By default, only this machine can reach it | 127.0.0.1 | 127.0.0.1 |
+| `API_HOST` | The address `apps/api/src/server.ts` listens on. By default, only this machine can reach it | always 127.0.0.1 | always 127.0.0.1 |
 | `DATABASE_URL` | A Postgres on localhost | none | none |
 
 To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
@@ -82,7 +82,16 @@ In Playwright, all tests of a run share one database, which the run's API uses. 
 
 **Changing the tables.** Edit `apps/api/src/database/schema.ts` and run `pnpm db:generate`, which needs no database. `pnpm check` fails if the schema and the migrations disagree. For something that Drizzle can't describe, such as a trigger, `pnpm db:generate --custom --name <name>` makes an empty migration to fill in. Never edit a migration that is on `main`, and keep each one compatible with the version that is running (ADR-005).
 
-Ranked play will also need the fake identity provider, which doesn't exist yet. The editors, practice mode and viewers need only `pnpm --filter @bot-arena/web dev`.
+### Signing in
+
+`pnpm dev` and `pnpm test:e2e` start `apps/api/dev/server.ts`: the API with a **fake Google** in the same server. With a database, "Sign in" leads to its page, where you type any account (the same one is the same player) and choose how it answers: normally, as if the player cancelled, or with one of the forged, expired or broken answers in `apps/api/dev/fakeGoogle.ts`. It speaks real OpenID Connect, and the game treats it like Google.
+
+- **It lets anyone sign in as anyone**, so it's only for this machine. It listens on 127.0.0.1, sends players back only to `WEB_PORT` on this machine, and uses only a local database. It needs `FAKE_SIGN_IN=true`, which the two commands set, and refuses to start with `NODE_ENV=production` or an `API_HOST`.
+- **Nothing that is deployed has it.** It's outside `src`, and a test looks for it in the build. No variable can change which provider is asked: that is `https://accounts.google.com`, in the code. If `FAKE_SIGN_IN` has any value, even `false`, then `src/server.ts`, a production or preview build and its function all refuse to start, whatever `NODE_ENV` says.
+- **Never use real Google credentials on a developer's machine**, and no test asks Google's servers for anything.
+- **Tests.** In Vitest, `signInTest` from `apps/api/test/signInTest.ts` gives a site, a fake Google, a clock and browsers that keep cookies. Security cases belong there. In Playwright, `apps/web/e2e/account.spec.ts` has what a player does.
+
+The editors, practice mode and viewers need only `pnpm --filter @bot-arena/web dev`.
 
 ## Match runner
 
@@ -117,7 +126,7 @@ The build writes `.vercel/output` in Vercel's [Build Output API](https://vercel.
 
 `serve:production` follows Vercel's documentation, but it isn't Vercel. Only a real deployment proves the routing, the function and the system variables there. `docs/production.md` lists those checks.
 
-To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. If its database isn't on localhost, set `ALLOW_REMOTE_DATABASE=true` as well, or it refuses to start. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
+To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. If its database isn't on localhost, set `ALLOW_REMOTE_DATABASE=true` as well, or it refuses to start. For signing in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `SITE_URL` as in `docs/production.md`. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
 
 ## Database
 
@@ -136,7 +145,25 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 - **Names.** Only A to Z, digits, `_` and `-` can be stored, so upper and lower case is a question about 26 letters, and the answer doesn't depend on the database's language. An accented letter, or one from another alphabet, is refused.
 - **Built-in bots.** T27 adds their rows, with their scripts. Until then their names are already refused for anyone else. A new built-in bot needs a migration, because the names are part of a rule.
 - **Connections.** `openDatabase` in `client.ts` has at most five for each running copy of the API, opens them when they're needed and closes them after five idle seconds.
-- **`/api/health`** asks the database, for at most three seconds. `database` is `ok`, `unreachable` (with status 503) or `not-configured` (with status 200, since practice works without one). The reason is only in the log, as a code such as `ECONNREFUSED`.
+- **`/api/health`** asks the database, for at most three seconds. `database` is `ok`, `unreachable` (with status 503) or `not-configured` (with status 200, since practice works without one). The reason is only in the log, as a code such as `ECONNREFUSED`. `signIn` is `configured`, `not-configured` if none of its variables is set, or `invalid` if one is missing or wrong, which the log names.
+
+## Signing in and the API
+
+`createApp` in `apps/api/src/app.ts` puts everything together. What a new endpoint gets, and what it has to do:
+
+- **Refused without doing anything:** a request that could change data and comes from another site. `refuseCrossSite` in `http.ts` is for the whole API, by `Sec-Fetch-Site` or else `Origin`. It lets every GET through, so **a GET must never change a player's data**. The only two that change anything are sign-in's own, and they have checks of their own.
+- **`Cache-Control: no-store`** on every answer that doesn't set its own.
+- **For signed-in players:** put the `signedIn` that `addSignIn` returns before the handler. `c.get('playerId')` is then the player. Read a body with `limitBody` and `readBody`, and a query with `queryOf` and `check`.
+- **Errors:** an exception becomes `internal`, and the log gets the route and a code. Never log an error itself, because a failed query's message has the values in it.
+
+**How signing in works.** `openid-client` does the protocol: the authorization code flow with PKCE, `state` and `nonce`, and the checks of the token's issuer, audience, expiry and signature. We ask only for the scope `openid`, so Google sends an ID and neither an email address nor a name. Google's access token is dropped at once.
+
+- **On the way to Google**, the state, nonce, PKCE verifier and `returnTo` are in a signed cookie of their own for each try, so two tabs don't disturb each other. It works once, for 15 minutes, and only in that browser. At most four are kept. There is no table for this, so visitors can't fill the database.
+- **`returnTo`** is the contract's path, except that `/api` is refused too, because it isn't a page. It's checked again on the way back.
+- **A session** lasts 30 days from signing in, however much it's used. Players come back now and then, and signing in again is two clicks. A fixed end needs no write for every request, and a stolen cookie stops working by itself. Every sign-in gets a new token and ends the session that the browser had. Expired rows are deleted whenever someone signs in.
+- **Cookies** are `HttpOnly`, `SameSite=Lax` and for the whole site. `Strict` would leave them out when the browser comes back from Google. With HTTPS they're also `Secure` and called `__Host-…`, so a neighbouring domain can't plant one. `SITE_URL` must be HTTPS unless it's localhost.
+- **`bot-arena-signed-in`** is the one cookie that the page can read. It only says that there is a session, so visitors make no request to the API at all, and practice works without one.
+- **Limits.** None yet for sign-in or changing the name. Starting a sign-in uses no database, and Google limits its own side. A name change is one small update, by a signed-in player. #28 has the first endpoints that are expensive.
 
 ## Decisions
 
@@ -270,7 +297,9 @@ Each is reversible. Change one by editing this list.
 - **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. Ratings update one series at a time, in that order, which matches the figures in `06-ranked-result.png`.
 - **Win rate.** Matches won divided by matches played. Draws count as played.
 - **Daily limit.** Ten accepted submissions per UTC day. A second submission is refused while one is still being ranked.
-- **Display names.** 3 to 20 letters (A to Z), digits, underscores or hyphens, with at least one letter. Unique without regard to case.
+- **Display names.** 3 to 20 letters (A to Z), digits, underscores or hyphens, with at least one letter. Unique without regard to case. A new player isn't asked for one until they submit. Until then, the header has “Choose a name”, and nothing else changes.
+- **The header.** “Sign in” for visitors. With a name, it's the yellow triangle and the name, as in the design, which opens “Change display name” and “Sign out”. In windows narrower than 800 pixels the header has more than one row. If the server can't say who is signed in, the header says so and offers to try again, and the rest of the game goes on.
+- **Coming back from Google** leads to the same screen. A bot link opens a new copy of the bot each time, so its return address names the script that was open. If this tab has work that couldn't be saved, signing in opens in a new tab. The reason for a failure is taken out of the address, so a reload doesn't repeat it.
 - **Text scripts.** 10 KB is 10,240 bytes of UTF-8. Lines and columns count from 1, and a column is one UTF-16 code unit, as in CodeMirror. Something missing is reported just after the last word before it. The first 20 errors are listed.
 - **The text editor.** The parser's `words`, errors and warnings decide every color and mark. A script keeps the line breaks it was opened with, and new lines get the same kind as its first one. Tab moves on to the next control, as on any page, so Enter and “}” do the indenting, and the Language panel says so. Errors are listed before warnings. Text over 10 KB is still saved, and it's colored up to the limit.
 - **Whether a script can run.** `programToRun` in `apps/web/src/scripts/content.ts` gives the program of either kind of script, or `null` while there is something to fix. Both editors pass on every change at once, so it's always about what is on the screen. An empty script has no errors, but nothing to run either, so the workshop asks for a first command or block instead.

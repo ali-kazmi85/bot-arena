@@ -19,8 +19,8 @@ it('env.example lists every variable the code reads, and no values', () => {
   const used = code.flatMap((text) =>
     [...text.matchAll(/(?:\benv\['|portFromEnv\(')([A-Z_]+)'/g)].map(([, name]) => name ?? ''),
   );
-  // Set by Vercel, CI and Playwright, not by a person.
-  const ours = used.filter((name) => !/^(VERCEL|CI$|TEST_|E2E_)/.test(name));
+  // Set by Vercel, CI, Playwright and Node.js hosts, not for this project.
+  const ours = used.filter((name) => !/^(VERCEL|CI$|NODE_ENV$|TEST_|E2E_)/.test(name));
 
   expect(ours).toContain('DATABASE_URL_UNPOOLED');
   expect([...new Set(ours)].filter((name) => !names.includes(name))).toEqual([]);
