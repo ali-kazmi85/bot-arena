@@ -91,6 +91,7 @@ export interface World {
   work: (() => Promise<void>)[];
   /** Everything that was logged. */
   logged: () => string;
+  clearLog: () => void;
 }
 
 /** A `databaseTest` with a site that a fake Google signs players in to. */
@@ -120,6 +121,7 @@ export const signInTest = baseDatabaseTest
         },
         browser: () => new Browser(world),
         logged: () => log.mock.calls.flat().map(String).join('\n'),
+        clearLog: () => log.mockClear(),
       };
       try {
         await use(world);

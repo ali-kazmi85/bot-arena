@@ -1,0 +1,2 @@
+CREATE INDEX "series_finished_by_player" ON "series" USING btree ("player_id","finished_at","id") WHERE "series"."finished_at" is not null;--> statement-breakpoint
+CREATE INDEX "series_finished_by_opponent" ON "series" USING btree ("opponent_id","finished_at","id") WHERE "series"."finished_at" is not null;

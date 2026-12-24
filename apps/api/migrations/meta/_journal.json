@@ -29,6 +29,13 @@
       "when": 1798086459377,
       "tag": "0003_ranked_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798094047851,
+      "tag": "0004_match_history",
+      "breakpoints": true
     }
   ]
 }
