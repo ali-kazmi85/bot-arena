@@ -25,6 +25,9 @@ describe('where to come back to', () => {
       '/workshop?bot=hunter&editor=blocks',
       '/workshop?script=0123456789abcdef',
       '/replays/practice/0123456789abcdef',
+      '/replays/ranked/00000000-0000-4000-8000-000000000064',
+      '/replays?before=00000000-0000-4000-8000-000000000064',
+      '/leaderboard?page=2',
     ]) {
       expect(at(address)).toBe(address);
     }
