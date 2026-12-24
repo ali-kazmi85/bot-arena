@@ -48,40 +48,6 @@
   overflow-wrap: anywhere;
 }
 
-.matches ol {
-  display: flex;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.matches a {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 44px;
-  border: 1px solid var(--color-line-control);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.matches .win {
-  border-color: var(--color-you);
-  background: var(--color-you);
-  color: var(--color-text-on-main);
-}
-
-.matches .draw {
-  border-color: var(--color-text-muted);
-}
-
-.matches .loss {
-  border-color: var(--color-opponent);
-  background: var(--color-error-line);
-  color: var(--color-opponent-line);
-}
-
 .gain {
   color: var(--color-energy);
 }
@@ -120,7 +86,7 @@
     padding-inline: 8px;
   }
 
-  .matches a {
+  .matches li a {
     width: 34px;
   }
 }
@@ -175,7 +141,7 @@
     flex: 1;
   }
 
-  .matches a {
+  .matches li a {
     width: auto;
   }
 

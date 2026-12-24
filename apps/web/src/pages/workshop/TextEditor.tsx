@@ -1,14 +1,22 @@
 import { MAX_NODES } from '@bot-arena/contracts';
 import { MAX_PROBLEMS, MAX_TEXT_BYTES, type ParseResult, type Problem } from '@bot-arena/script';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { TextEditor as Editor } from '../../text/editor.ts';
+import { TextEditor as Editor, type TextHistory } from '../../text/editor.ts';
 import { Button } from '../../ui/Button.tsx';
 import type { EditorProps } from './editor.ts';
 import { ProblemMark } from './ProblemMark.tsx';
 import styles from './TextEditor.module.css';
 
+/** What can be undone in each script that was open, by its ID, until the page is closed. */
+const histories = new Map<string, TextHistory>();
+
 /** The script's text and what is wrong with it. CodeMirror comes with it, so load it lazily. */
-export default function TextEditor({ initial, start, onChange }: EditorProps<string>) {
+export default function TextEditor({
+  id: scriptId,
+  initial,
+  start,
+  onChange,
+}: EditorProps<string>) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
   const [result, setResult] = useState<ParseResult | null>(null);
@@ -18,7 +26,7 @@ export default function TextEditor({ initial, start, onChange }: EditorProps<str
     const onView = (script: { result: ParseResult }) => {
       setResult(script.result);
     };
-    const opened = new Editor(element, initial, { onView, onChange });
+    const opened = new Editor(element, initial, { onView, onChange }, histories.get(scriptId));
     if (start) opened.show({ start });
     return opened;
   });
@@ -27,9 +35,9 @@ export default function TextEditor({ initial, start, onChange }: EditorProps<str
     const opened = open(container.current);
     editor.current = opened;
     return () => {
-      opened.close();
+      histories.set(scriptId, opened.close());
     };
-  }, []);
+  }, [scriptId]);
 
   const { errors = [], warnings = [], nodes = 0, bytes = 0 } = result ?? {};
   const problems = [

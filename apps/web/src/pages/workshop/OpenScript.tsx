@@ -73,16 +73,27 @@ export function OpenScript({ id, script, saved }: Props) {
     return now?.version === version ? now : null;
   };
 
-  const run = (setup: PracticeSetup) => {
-    const now = scriptNow();
-    const match = now && newMatch(id, now, setup);
-    if (!match) return;
-    const replay = practiceReplayLink(practiceStore.add(match));
+  /** For coming back from a match, or a reload. */
+  const remember = (setup: PracticeSetup) => {
     void navigate(
       { search: location.search },
       { replace: true, state: stateAfterRun(location.state, setup) },
     );
+  };
+
+  const run = (setup: PracticeSetup) => {
+    const now = scriptNow();
+    const played = now && newMatch(id, now, setup);
+    if (!played) return;
+    const replay = practiceReplayLink(practiceStore.add(played.match));
+    remember(setup);
     void navigate(replay);
+  };
+
+  const test = (setup: PracticeSetup) => {
+    const now = scriptNow();
+    if (now) remember(setup);
+    return now;
   };
 
   const goToSubmit = () => {
@@ -154,6 +165,7 @@ export function OpenScript({ id, script, saved }: Props) {
         content.type === 'blocks' ? (
           <LazyBlockEditor
             key={`${id} ${version}`}
+            id={id}
             initial={content}
             start={start}
             onChange={save}
@@ -163,6 +175,7 @@ export function OpenScript({ id, script, saved }: Props) {
         ) : (
           <LazyTextEditor
             key={`${id} ${version}`}
+            id={id}
             initial={content.text}
             start={start}
             onChange={(typed) => {
@@ -177,8 +190,10 @@ export function OpenScript({ id, script, saved }: Props) {
           <PracticePanel
             scriptId={id}
             initial={readPracticeState(location.state)}
+            content={content}
             problem={problem}
             onRun={run}
+            onTest={test}
             onSubmit={goToSubmit}
           />
           {content.type === 'text' && <LanguageReference />}

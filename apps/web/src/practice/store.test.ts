@@ -3,7 +3,7 @@ import { builtInPrograms } from '@bot-arena/script';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Content } from '../scripts/content.ts';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
-import { KEY_PREFIX } from '../scripts/store.ts';
+import { KEY_PREFIX } from '../scripts/presence.ts';
 import { newMatch, type PracticeMatch } from './match.ts';
 import { KEPT, MATCH_PREFIX, type PracticeStore } from './store.ts';
 
@@ -13,7 +13,7 @@ function match(number = 0, scriptId = 'a', content = hunter): PracticeMatch {
   const seed = number.toString(16).padStart(6, '0');
   const made = newMatch(scriptId, { name: 'Mine', content }, { seed, opponent: 'sentry' });
   if (!made) throw new Error('The match can’t be played.');
-  return made;
+  return made.match;
 }
 const times = (count: number, make: (index: number) => string) =>
   Array.from({ length: count }, (_, index) => make(index));
@@ -33,7 +33,7 @@ it('a match is found again, also in another tab and after a reload', () => {
   const id = practice.add(match(1));
   for (const store of [practice, browser.openTab().practice]) {
     expect(store.find(id)).toEqual({ match: match(1), problem: null });
-    expect(store.last()).toEqual({ id, match: match(1) });
+    expect(store.last()).toEqual({ id, match: match(1), playedAt: expect.any(Number) as number });
     expect(store.find('other')).toEqual({ match: null, reason: 'missing' });
   }
 });

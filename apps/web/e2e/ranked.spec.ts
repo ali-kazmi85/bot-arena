@@ -851,8 +851,8 @@ test('no button makes way for one that submits, under the same click', async ({ 
     await route.fulfill({ status: 403, json: { error: 'cross-site' } });
   });
   await store(page, { a: textScript('Mine', 'shoot') });
-  // As wide as a tablet, where the button can be just where the editor's was.
-  await page.setViewportSize({ width: 820, height: 720 });
+  // As wide as a tablet and low enough to scroll the button to just where the editor's was.
+  await page.setViewportSize({ width: 820, height: 500 });
   await open(page, submitAddress);
   const target = await boxOf(toSubmit(page));
   await open(page, '/workshop?script=a');
@@ -909,7 +909,7 @@ test('the first ordinary click on the submit screen submits, also where the edit
     await route.fulfill({ status: 403, json: { error: 'cross-site' } });
   });
   await store(page, { a: textScript('Mine', 'shoot') });
-  await page.setViewportSize({ width: 820, height: 720 });
+  await page.setViewportSize({ width: 820, height: 500 });
   await open(page, submitAddress);
   const target = await boxOf(toSubmit(page));
   await open(page, '/workshop?script=a');

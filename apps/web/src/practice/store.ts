@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { isQuotaError, randomId, type SaveProblem } from '../scripts/store.ts';
 import { practiceMatchSchema, type PracticeMatch } from './match.ts';
+import { sameScript, sameStarts, startTestSchema, type StartTest } from './startTest.ts';
 
 /** Each match has a storage key of its own: this and its ID. */
 export const MATCH_PREFIX = 'bot-arena:practice:';
+/** The same for a test of ten starts, which is one entry with what its ten matches share. */
+export const TEST_PREFIX = 'bot-arena:starts:';
 
-/** How many matches are kept. The oldest one goes when another is run. */
+/** How many matches are kept, and how many tests. The oldest one goes when another is run. */
 export const KEPT = 10;
 
 /** Raise this when the stored shape changes, and turn the older formats into the new one here. */
@@ -15,28 +18,35 @@ const FORMAT = 1;
 const MAX_LENGTH = 200_000;
 
 /** `playedAt` is in milliseconds, and later matches always have a later one. */
-const recordSchema = z.strictObject({
-  format: z.literal(FORMAT),
-  playedAt: z.int().min(0),
-  match: practiceMatchSchema,
-});
+const recordOf = <Match extends z.ZodType>(match: Match) =>
+  z.strictObject({ format: z.literal(FORMAT), playedAt: z.int().min(0), match });
 const newerSchema = z.object({ format: z.int().min(FORMAT + 1) });
-/** A match against a built-in bot that this release doesn't have. */
-const withoutOpponentSchema = recordSchema.extend({
-  match: practiceMatchSchema.extend({ opponent: z.string().regex(/^[a-z][a-z\d-]{0,39}$/) }),
-});
+/** The ID of a built-in bot that this release may not have. */
+const anyOpponent = { opponent: z.string().regex(/^[a-z][a-z\d-]{0,39}$/) };
 const datedSchema = z.object({ playedAt: z.int().min(0) });
 
-export type FoundMatch =
-  /** `problem` is why it isn't stored, so that it's gone after a reload. */
-  | { match: PracticeMatch; problem: Exclude<SaveProblem, 'too-big'> | null }
-  | { match: null; reason: 'missing' | 'newer' | 'no-opponent' | 'damaged' };
+/** A practice match, or the ten of a test. */
+type Kept = PracticeMatch | StartTest;
 
-export interface KeptMatch {
+export type Found<Match extends Kept> =
+  /** `problem` is why it isn't stored, so that it's gone after a reload. */
+  | { match: Match; problem: Exclude<SaveProblem, 'too-big'> | null }
+  | { match: null; reason: 'missing' | 'newer' | 'no-opponent' | 'damaged' };
+export type FoundMatch = Found<PracticeMatch>;
+
+export interface KeptMatch<Match extends Kept = PracticeMatch> {
   id: string;
   /** In milliseconds, but it can be any whole number. */
   playedAt: number;
-  found: FoundMatch;
+  found: Found<Match>;
+}
+
+/** What one kind of match looks like in storage. */
+interface Kind<Match extends Kept> {
+  prefix: string;
+  record: z.ZodType<{ match: Match }>;
+  /** The same against any opponent, also one that this release doesn't have. */
+  withoutOpponent: z.ZodType;
 }
 
 /** Parses what storage holds, which can be anything. `null` if it's not JSON. */
@@ -50,21 +60,28 @@ function parse(raw: string): unknown {
 }
 
 /**
- * The last practice matches, in this browser's storage. They only take the room that scripts leave:
- * `dropOldest` lets the scripts have it back. No method throws if storage does.
+ * The last matches of one kind, in this browser's storage. They only take the room that scripts
+ * leave: `dropOldest` lets the scripts have it back. No method throws if storage does.
  */
-export class PracticeStore {
+class MatchStore<Match extends Kept> {
+  private readonly kind: Kind<Match>;
   private readonly getStorage: () => Storage;
+  private readonly freeRoom: () => boolean;
   /** Matches that couldn't be stored. They last as long as the page. */
-  private readonly unsaved = new Map<string, { playedAt: number; found: FoundMatch }>();
+  private readonly unsaved = new Map<string, { playedAt: number; found: Found<Match> }>();
 
-  /** `getStorage` may throw, as `window.localStorage` does if the player blocks it. */
-  constructor(getStorage: () => Storage) {
+  /**
+   * `getStorage` may throw, as `window.localStorage` does if the player blocks it. `freeRoom` removes
+   * something less important than these from storage, and returns false if there is nothing left.
+   */
+  constructor(kind: Kind<Match>, getStorage: () => Storage, freeRoom: () => boolean) {
+    this.kind = kind;
     this.getStorage = getStorage;
+    this.freeRoom = freeRoom;
   }
 
   /** Keeps a match, and returns its ID. */
-  add(match: PracticeMatch): string {
+  add(match: Match): string {
     const id = randomId();
     const others = this.list();
     // Later than the others, even if the computer's clock was set back.
@@ -72,26 +89,27 @@ export class PracticeStore {
     for (const old of others.slice(KEPT - 1)) this.remove(old.id);
     const raw = JSON.stringify({ format: FORMAT, playedAt, match });
     let problem = this.write(id, raw);
-    while (problem === 'full' && this.dropOldest()) problem = this.write(id, raw);
+    while (problem === 'full' && (this.freeRoom() || this.dropOldest()))
+      problem = this.write(id, raw);
     if (problem !== null) this.unsaved.set(id, { playedAt, found: { match, problem } });
     return id;
   }
 
-  find(id: string): FoundMatch {
+  find(id: string): Found<Match> {
     const unsaved = this.unsaved.get(id);
     if (unsaved) return unsaved.found;
     const raw = this.read(id);
     if (raw === null) return { match: null, reason: 'missing' };
     const value = parse(raw);
-    const { data } = recordSchema.safeParse(value);
+    const { data } = this.kind.record.safeParse(value);
     if (data) return { match: data.match, problem: null };
     if (newerSchema.safeParse(value).success) return { match: null, reason: 'newer' };
-    const isWhole = withoutOpponentSchema.safeParse(value).success;
+    const isWhole = this.kind.withoutOpponent.safeParse(value).success;
     return { match: null, reason: isWhole ? 'no-opponent' : 'damaged' };
   }
 
   /** Every match that is kept, the newest first, with those that can't be read at the end. */
-  all(): KeptMatch[] {
+  all(): KeptMatch<Match>[] {
     return this.list().map((kept) => ({ ...kept, found: this.find(kept.id) }));
   }
 
@@ -105,10 +123,11 @@ export class PracticeStore {
   }
 
   /** The newest match that can be read, of any script or of one. */
-  last(scriptId?: string): { id: string; match: PracticeMatch } | null {
-    for (const { id } of this.list()) {
+  last(scriptId?: string): { id: string; playedAt: number; match: Match } | null {
+    for (const { id, playedAt } of this.list()) {
       const { match } = this.find(id);
-      if (match && (scriptId === undefined || match.script.id === scriptId)) return { id, match };
+      if (match && (scriptId === undefined || match.script.id === scriptId))
+        return { id, playedAt, match };
     }
     return null;
   }
@@ -143,8 +162,8 @@ export class PracticeStore {
     try {
       const storage = this.getStorage();
       return Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '')
-        .filter((key) => key.startsWith(MATCH_PREFIX))
-        .map((key) => key.slice(MATCH_PREFIX.length));
+        .filter((key) => key.startsWith(this.kind.prefix))
+        .map((key) => key.slice(this.kind.prefix.length));
     } catch {
       return [];
     }
@@ -152,7 +171,7 @@ export class PracticeStore {
 
   private read(id: string): string | null {
     try {
-      return this.getStorage().getItem(MATCH_PREFIX + id);
+      return this.getStorage().getItem(this.kind.prefix + id);
     } catch {
       return null;
     }
@@ -160,7 +179,7 @@ export class PracticeStore {
 
   private write(id: string, raw: string): 'full' | 'unavailable' | null {
     try {
-      this.getStorage().setItem(MATCH_PREFIX + id, raw);
+      this.getStorage().setItem(this.kind.prefix + id, raw);
       return null;
     } catch (error) {
       return isQuotaError(error) ? 'full' : 'unavailable';
@@ -170,7 +189,7 @@ export class PracticeStore {
   private remove(id: string): boolean {
     this.unsaved.delete(id);
     try {
-      this.getStorage().removeItem(MATCH_PREFIX + id);
+      this.getStorage().removeItem(this.kind.prefix + id);
       return true;
     } catch {
       return false;
@@ -178,5 +197,52 @@ export class PracticeStore {
   }
 }
 
-/** The one store of this tab. */
-export const practiceStore = new PracticeStore(() => window.localStorage);
+/** The last practice matches that were run one at a time. Tests make way for them. */
+export class PracticeStore extends MatchStore<PracticeMatch> {
+  constructor(getStorage: () => Storage, freeRoom = () => false) {
+    const record = recordOf(practiceMatchSchema);
+    const withoutOpponent = recordOf(practiceMatchSchema.extend(anyOpponent));
+    super({ prefix: MATCH_PREFIX, record, withoutOpponent }, getStorage, freeRoom);
+  }
+}
+
+/** The last tests of ten starts. They never push out anything else, since they can be run again. */
+export class StartTestStore extends MatchStore<StartTest> {
+  constructor(getStorage: () => Storage) {
+    const record = recordOf(startTestSchema);
+    const withoutOpponent = recordOf(startTestSchema.extend(anyOpponent));
+    super({ prefix: TEST_PREFIX, record, withoutOpponent }, getStorage, () => false);
+  }
+
+  /** Keeps a test, unless it's the last one over again. Returns the ID it has. */
+  keep(test: StartTest): string {
+    const last = this.last(test.script.id);
+    if (!last) return this.add(test);
+    const checksums = ({ starts }: StartTest) => starts.map(({ checksum }) => checksum).join();
+    const isSame =
+      last.match.name === test.name &&
+      sameStarts(last.match, test) &&
+      sameScript(last.match, test) &&
+      checksums(last.match) === checksums(test);
+    return isSame ? last.id : this.add(test);
+  }
+
+  /** The last test before this one from the same starts, but with another version of the script. */
+  before(id: string): StartTest | null {
+    const tests = this.all();
+    const index = tests.findIndex((test) => test.id === id);
+    const test = tests[index]?.found.match;
+    if (!test) return null;
+    const older = tests
+      .slice(index + 1)
+      .flatMap(({ found }) => (found.match?.script.id === test.script.id ? [found.match] : []));
+    return older.find((other) => sameStarts(other, test) && !sameScript(other, test)) ?? null;
+  }
+}
+
+/** The stores of this tab. */
+export const startTests = new StartTestStore(() => window.localStorage);
+export const practiceStore = new PracticeStore(() => window.localStorage, startTests.dropOldest);
+
+/** Makes room for a script: tests go first, then matches. Returns whether there was one. */
+export const dropOldestMatch = () => startTests.dropOldest() || practiceStore.dropOldest();

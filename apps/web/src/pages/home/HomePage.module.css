@@ -6,15 +6,21 @@
   max-width: var(--page-width);
   min-height: calc(100vh - var(--header-height));
   margin: 0 auto;
-  padding: 32px 48px 40px 64px;
+  padding: 24px 48px 32px 64px;
 }
 
 .page h1 {
   font-size: var(--text-hero);
 }
 
+.goal {
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: var(--text-large);
+}
+
 .intro {
-  margin-top: 24px;
+  margin-top: 8px;
   color: var(--color-text-muted);
   font-size: var(--text-large);
 }
@@ -24,6 +30,11 @@
   align-items: center;
   gap: 24px;
   margin-top: 24px;
+}
+
+.intro a {
+  color: var(--color-you);
+  font-weight: 600;
 }
 
 .picture {

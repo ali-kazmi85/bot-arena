@@ -1,9 +1,7 @@
 import { hasLostDraft, sameContent, type Content, type Script } from './content.ts';
 import { freeName } from './names.ts';
+import { KEY_PREFIX } from './presence.ts';
 import { readRecord, writeRecord } from './record.ts';
-
-/** Each script has a storage key of its own, so that a damaged one can't take others with it. */
-export const KEY_PREFIX = 'bot-arena:script:';
 
 /** Why a script's latest changes aren't stored. */
 export type SaveProblem = 'full' | 'unavailable' | 'too-big';

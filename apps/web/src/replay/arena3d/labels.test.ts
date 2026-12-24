@@ -1,4 +1,4 @@
-import { arena1, facingSchema, GRID_SIZE } from '@bot-arena/contracts';
+import { arena1, facingSchema, GRID_SIZE, type MatchState } from '@bot-arena/contracts';
 import { expect, it } from 'vitest';
 import { at } from '../testMatch.ts';
 import type { Angle } from '../cameraModel.ts';
@@ -35,9 +35,10 @@ type Offset = (typeof open)[number];
  * belongs to each bot, in cells from the middle of its own. `offset` is from bot A to bot B.
  */
 function measure(angle?: Angle) {
-  const arena = testArena();
-  if (angle) arena.orbit(angle);
-  const { camera, scene, show } = arena;
+  // Each bot can have either shape.
+  const arenas = [testArena('A'), testArena('B')] as const;
+  if (angle) for (const { orbit } of arenas) orbit(angle);
+  const [{ camera }] = arenas;
   const stage = { width: 1000, height: 1000 };
   const known = new Map<string, [Box, Box]>();
   const boxesFor = (offset: Offset): [Box, Box] => {
@@ -55,15 +56,19 @@ function measure(angle?: Angle) {
     for (const facing of facingSchema.options) {
       const [a, b] = cells.map((place) => at(place.x, place.y, facing));
       if (!a || !b) throw new Error('There are two bots.');
-      show({
-        bots: [
-          { id: 'A', ...a },
-          { id: 'B', ...b },
-        ],
-        pickups: [],
-      });
-      cells.forEach((place, index) => {
-        // Either shape, since each bot can have either.
+      for (const { show } of arenas) {
+        show({
+          bots: [
+            { id: 'A', ...a },
+            { id: 'B', ...b },
+          ],
+          pickups: [],
+        });
+      }
+      const drawn = arenas.flatMap(({ scene }) =>
+        cells.map((place, index) => ({ scene, place, index })),
+      );
+      for (const { scene, place, index } of drawn) {
         const middle = project(camera, placeOf(place), stage);
         for (const mesh of solids(named(scene, index === 0 ? 'bot-A' : 'bot-B'))) {
           const position = mesh.geometry.getAttribute('position');
@@ -78,7 +83,7 @@ function measure(angle?: Angle) {
             seen[index]?.ys.push((top - middle.y) / cell);
           }
         }
-      });
+      }
     }
     const boxes = seen.map(({ xs, ys }) => ({
       left: Math.min(...xs),
@@ -170,3 +175,39 @@ for (const { stage, angle, reach } of [...overhead, ...orbits]) {
     expect(far).toBeLessThan(0.35 * cell);
   });
 }
+
+it('leaves the energy that a bot has just taken in view, where a name would be over it', () => {
+  const { camera } = testArena();
+  let [covered, checked] = [0, 0];
+  for (const stage of STAGES) {
+    const cell = fit(camera, stage);
+    for (const a of open) {
+      for (const b of open) {
+        if (a === b || Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 3) continue;
+        const state: MatchState = {
+          bots: [
+            { id: 'A', ...at(a.x, a.y) },
+            { id: 'B', ...at(b.x, b.y) },
+          ],
+          pickups: [],
+        };
+        const name = { width: 30, height: HEIGHT };
+        const place = (taken: Parameters<typeof placeNames>[3]) =>
+          placeNames(state, [name, name], { camera, stage, cell }, taken);
+        // It rises at the right of the bot that took it, up to the height of its health.
+        const { x, y } = project(camera, placeOf(b), stage);
+        const gem = {
+          left: x + 0.55 * cell,
+          right: x + cell,
+          top: y - cell,
+          bottom: y - 0.1 * cell,
+        };
+        const isOver = (names: readonly Box[]) => names.some((box) => overlaps(box, gem));
+        checked += 1;
+        if (isOver(place([]))) covered += 1;
+        expect(isOver(place([{ bot: 'B', cell: b }]))).toBe(false);
+      }
+    }
+  }
+  expect(covered).toBeGreaterThan(checked / 100);
+});

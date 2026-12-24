@@ -1,7 +1,8 @@
 import { formatProgram } from '@bot-arena/script';
 import * as Blockly from 'blockly/core';
-import type { BlockContent } from '../scripts/content.ts';
+import { sameContent, type BlockContent } from '../scripts/content.ts';
 import { showDraft, showProgram } from './fromProgram.ts';
+import { goOnFrom, momentOf, replaceBlocks, stepsOf, type Moment, type Steps } from './history.ts';
 import { injectBlocks } from './options.ts';
 import { readProgram } from './toProgram.ts';
 import type { BlockProblem } from './toProgram.ts';
@@ -26,6 +27,13 @@ interface Listeners {
   onConfirm: (question: string, answer: (yes: boolean) => void) => void;
 }
 
+/** What an editor leaves for the next one of the same script, to go on undoing. */
+export interface BlocksHistory {
+  /** What the script said at the end. With anything else, the steps wouldn't fit. */
+  content: BlockContent;
+  steps: Steps;
+}
+
 const { BLOCK_DRAG } = Blockly.Events;
 
 /** Room around the start of an empty place, enough to see all of it. */
@@ -40,8 +48,17 @@ export class BlocksEditor {
   private program: BlockContent['program'];
   /** What was last opened or passed on, to tell a change from anything else that happens. */
   private known: string;
+  /** The same, as it can be saved. */
+  private content: BlockContent;
+  /** When Blockly last told of a change. */
+  private told: Moment;
 
-  constructor(container: Element, content: BlockContent, listeners: Listeners) {
+  constructor(
+    container: Element,
+    content: BlockContent,
+    listeners: Listeners,
+    earlier?: BlocksHistory,
+  ) {
     this.listeners = listeners;
     this.program = content.program;
     this.workspace = injectBlocks(container, {
@@ -49,14 +66,21 @@ export class BlocksEditor {
       // With Ctrl or Cmd, since the wheel alone scrolls.
       zoom: { wheel: true, pinch: true, minScale: 0.4, maxScale: 2 },
     });
-    if (content.draft) showDraft(content.draft, this.workspace);
+    const steps = earlier && sameContent(earlier.content, content) ? earlier.steps : null;
+    if (steps) goOnFrom(steps, this.workspace);
+    else if (content.draft) showDraft(content.draft, this.workspace);
     else {
       const problem = showProgram(content.program, this.workspace);
       if (problem !== null) throw new Error(problem);
     }
-    this.known = JSON.stringify(this.read());
+    this.told = momentOf(this.workspace);
+    if (steps?.last) replaceBlocks(steps.last, this.workspace);
+    this.content = this.read();
+    this.known = JSON.stringify(this.content);
     this.workspace.addChangeListener((event) => {
-      if (!event.isUiEvent || event.type === (BLOCK_DRAG as string)) this.update();
+      if (event.isUiEvent && event.type !== (BLOCK_DRAG as string)) return;
+      this.update();
+      if (!this.workspace.isDragging()) this.told = momentOf(this.workspace);
     });
     Blockly.dialog.setConfirm((question, answer) => {
       listeners.onConfirm(question, (yes) => {
@@ -117,13 +141,20 @@ export class BlocksEditor {
     });
   }
 
-  /** Removes the editor. Changes that Blockly hasn't told of yet are still passed on. */
-  close(): void {
+  /**
+   * Removes the editor, and returns what can be undone in the next one. Changes that Blockly hasn't
+   * told of yet are still passed on, and are one step to undo.
+   */
+  close(): BlocksHistory {
     window.removeEventListener('pagehide', this.passOn);
     this.passOn();
+    // A block in the player's hand is on its way, so it isn't part of the script.
+    const now = this.workspace.isDragging() ? null : this.workspace;
+    const left = { content: this.content, steps: stepsOf(this.told, now) };
     this.resizes.disconnect();
     Blockly.dialog.setConfirm();
     this.workspace.dispose();
+    return left;
   }
 
   /** Blockly tells of a change a moment later, which can be too late. */
@@ -139,6 +170,7 @@ export class BlocksEditor {
     const json = JSON.stringify(content);
     if (json === this.known) return;
     this.known = json;
+    this.content = content;
     this.listeners.onChange(content);
   }
 

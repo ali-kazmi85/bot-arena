@@ -14,6 +14,8 @@ const between = (from: number, to: number) => {
 /** The smallest places there are, and any others from a small generator. */
 const sizes: Size[] = [
   { width: 360, height: 320 },
+  // Beside the switch for the cameras, which only orbit and follow leave a row.
+  { width: 580, height: 270 },
   { width: 580, height: 320 },
   { width: 300, height: 1200 },
   { width: 2500, height: 320 },

@@ -1,0 +1,41 @@
+/* The marks of ten matches in one row, wherever there's room for it. */
+.marks {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marks a {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border: 1px solid var(--color-line-control);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.marks .win {
+  border-color: var(--color-you);
+  background: var(--color-you);
+  color: var(--color-text-on-main);
+}
+
+.marks .draw {
+  border-color: var(--color-text-muted);
+}
+
+.marks .loss {
+  border-color: var(--color-opponent);
+  background: var(--color-error-line);
+  color: var(--color-opponent-line);
+}
+
+/* The one that is open is told by its shape, since the colors say how each match went. */
+.marks a[aria-current] {
+  text-decoration: underline 3px;
+  text-underline-offset: 5px;
+}

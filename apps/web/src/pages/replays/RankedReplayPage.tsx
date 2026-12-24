@@ -203,7 +203,9 @@ function Watch({ visit, match, you, notice }: WatchProps) {
         start={lastTurns.get(visit)}
         onTurn={(turn) => lastTurns.set(visit, turn)}
         editLink={
-          submitted ? (place) => <EditSubmitted {...{ submitted, isStill, ...place }} /> : undefined
+          submitted
+            ? (place) => <EditSubmitted {...{ submitted, cast, isStill, ...place }} />
+            : undefined
         }
       />
     </div>

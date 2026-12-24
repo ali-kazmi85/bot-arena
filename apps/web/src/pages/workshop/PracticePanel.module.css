@@ -39,10 +39,20 @@
   border-color: var(--color-opponent-top);
 }
 
-.seed {
+/* Side by side, and what there is to say about them below. */
+.setup {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.setup > p {
+  grid-column: 1 / -1;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
 }
 
 .run {
@@ -55,7 +65,17 @@
   overflow-wrap: anywhere;
 }
 
-/* The link to ranked play. */
-.run button + p + button {
+.pair {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.pair button {
+  padding: 0 8px;
+}
+
+.submit {
   justify-self: center;
 }

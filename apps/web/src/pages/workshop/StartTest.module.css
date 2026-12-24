@@ -1,0 +1,20 @@
+.results,
+.results > div {
+  display: grid;
+  gap: 8px;
+}
+
+/* Two rows, so that a finger hits the right one. */
+.results ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.results li a {
+  width: auto;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}

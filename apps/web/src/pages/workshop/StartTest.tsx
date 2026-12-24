@@ -1,0 +1,133 @@
+import { findBuiltInBot } from '@bot-arena/script/bots';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
+import { newSeeds } from '../../practice/seed.ts';
+import type { PracticeSetup } from '../../practice/setup.ts';
+import { countOf, playStarts, seedsOf, STARTS, type StartTest } from '../../practice/startTest.ts';
+import { startTests } from '../../practice/store.ts';
+import { countText } from '../../ranked/words.ts';
+import { sameContent, type Content, type Script } from '../../scripts/content.ts';
+import { StartMarks } from '../replays/StartMarks.tsx';
+import styles from './StartTest.module.css';
+
+interface Shown {
+  id: string;
+  test: StartTest;
+  /** The version of the script before it, from the same starts. */
+  before: StartTest | null;
+  isSaved: boolean;
+}
+
+function show(id: string): Shown | null {
+  const found = startTests.find(id);
+  if (!found.match) return null;
+  return {
+    id,
+    test: found.match,
+    before: startTests.before(id),
+    isSaved: found.problem === null,
+  };
+}
+
+/** The last test of a script, and how to run another. */
+export function useStartTest(scriptId: string) {
+  const [shown, setShown] = useState(() => {
+    const last = startTests.last(scriptId);
+    return last && show(last.id);
+  });
+  const [isRunning, setIsRunning] = useState(false);
+  const stop = useRef<(() => void) | null>(null);
+  // A test that isn't done when the player leaves is dropped.
+  useEffect(
+    () => () => {
+      stop.current?.();
+      stop.current = null;
+    },
+    [],
+  );
+
+  /** Plays the starts of the last test again, so that the two can be compared, or ten new ones. */
+  const run = (script: Script, opponent: PracticeSetup['opponent'], starts: 'same' | 'new') => {
+    if (stop.current) return;
+    const last = shown ? seedsOf(shown.test) : [];
+    const seeds = starts === 'same' && shown ? last : newSeeds(STARTS, last);
+    setIsRunning(true);
+    stop.current = playStarts(scriptId, script, { opponent, seeds }, (test) => {
+      stop.current = null;
+      setIsRunning(false);
+      if (test) setShown(show(startTests.keep(test)));
+    });
+  };
+  return { shown, isRunning, run };
+}
+
+/** The mark that was followed from each visit to a script, for going back to it. */
+const followed = new Map<string, number>();
+
+interface Props {
+  shown: Shown | null;
+  isRunning: boolean;
+  /** The script as it is now. */
+  content: Content;
+}
+
+/** How the ten matches went, each to watch, and how the version before did. */
+export function TestResults({ shown, isRunning, content }: Props) {
+  const { key } = useLocation();
+  const results = useRef<HTMLDivElement>(null);
+  const isFirst = useRef(true);
+  const test = shown?.test;
+  const hasChanged = useMemo(
+    () => test !== undefined && !sameContent(test.script.content, content),
+    [test, content],
+  );
+
+  // Back from one of the matches, to the mark that led there.
+  useEffect(() => {
+    const index = followed.get(key);
+    if (index !== undefined) results.current?.querySelectorAll('a')[index]?.focus();
+  }, [key]);
+  // They can be below the end of the panel. Someone who has gone on to something else stays there.
+  useEffect(() => {
+    if (isFirst.current) {
+      isFirst.current = false;
+      return;
+    }
+    const { current } = results;
+    if (current?.closest('form')?.contains(document.activeElement)) {
+      current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [isRunning, shown]);
+
+  const against = test && (findBuiltInBot(test.opponent)?.name ?? test.opponent);
+  return (
+    <div className={styles.results} ref={results}>
+      <div role="status">
+        {isRunning ? (
+          <p>Playing {STARTS} matches…</p>
+        ) : (
+          test && (
+            <>
+              <p>
+                <strong>{countText(countOf(test))}</strong> against {against}
+              </p>
+              {shown.before && (
+                <p>Before your changes, from the same starts: {countText(countOf(shown.before))}</p>
+              )}
+            </>
+          )
+        )}
+      </div>
+      {test && (
+        <>
+          <StartMarks id={shown.id} test={test} onFollow={(index) => followed.set(key, index)} />
+          {hasChanged && <p>You have changed the script since this test.</p>}
+          {!shown.isSaved && <p>This browser can’t store the test, so it’s gone after a reload.</p>}
+          <p className={styles.hint}>
+            Select one to watch it. Testing again plays the same ten, so you can compare.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

@@ -5,7 +5,7 @@ import {
   type Player,
   type Program,
 } from '@bot-arena/contracts';
-import { builtInBots } from '@bot-arena/script/bots';
+import { builtInBots, findBuiltInBot, type BuiltInBot } from '@bot-arena/script/bots';
 import { mayReveal, type Cast } from '../../replay/cast.ts';
 import type { Extras } from '../../replay/openReplay.ts';
 
@@ -27,6 +27,10 @@ export function castOf(players: Players, you: BotId | undefined): Cast {
     builtIn: { ...(A && { A }), ...(B && { B }) },
   };
 }
+
+/** The built-in bot that the viewer played against, if it was one. */
+export const castOpponent = ({ you, builtIn }: Cast): BuiltInBot | undefined =>
+  you && findBuiltInBot(builtIn?.[you === 'A' ? 'B' : 'A']);
 
 /** The bots whose trace the viewer may ask for. */
 export const botsToAskFor = (cast: Cast): BotId[] =>

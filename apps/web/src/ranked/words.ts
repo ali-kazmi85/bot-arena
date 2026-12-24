@@ -41,6 +41,10 @@ export function resultText(outcome: Outcome, { reason, turns }: Pick<Result, 're
   return `${outcomes[outcome].word} ${reason === 'turn-limit' ? 'at the turn limit' : `on turn ${turns}`}`;
 }
 
+/** As in “7 wins, 1 draw, 2 losses”. */
+export const countText = ({ win, draw, loss }: Record<Outcome, number>) =>
+  `${plural(win, 'win')}, ${plural(draw, 'draw')}, ${loss} ${loss === 1 ? 'loss' : 'losses'}`;
+
 /** What follows the bot's name in the heading. */
 export function headline({ ratingBefore, ratingAfter }: Ranked): string {
   const verb =

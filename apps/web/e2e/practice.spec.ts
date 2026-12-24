@@ -1,86 +1,35 @@
 // Practice matches in the real game: the panel beside both editors, the replay, and the way back.
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { builtInPrograms } from '../../../packages/script/src/index.ts';
 import { fullText } from '../../../packages/match-cli/src/full-script.ts';
 import { boxOf, KEY, layoutProblems, open, store, stored, textSmallerThan } from './page.ts';
+import {
+  MATCH_KEY,
+  test,
+  textScript,
+  blockScript,
+  panel,
+  run,
+  seed,
+  opponent,
+  press,
+  workspace,
+  heading,
+  code,
+  timeline,
+  canvas,
+  view,
+  edit,
+  expectReplay,
+  matchesIn,
+  elsewhere,
+  fill,
+  same,
+  fresh,
+  startTest,
+} from './practicePage.ts';
 
-const MATCH_KEY = 'bot-arena:practice:';
-
-/** Fails a test if the page asks the API for anything, logs anything or has an error. */
-const test = base.extend<{ quiet: undefined }>({
-  quiet: [
-    async ({ context }, use) => {
-      const heard: string[] = [];
-      context.on('request', (request) => {
-        const { pathname, origin } = new URL(request.url());
-        if (/^\/api(\/|$)/i.test(pathname) || origin !== base.info().project.use.baseURL) {
-          if (!request.url().startsWith('data:')) heard.push(request.url());
-        }
-      });
-      context.on('console', (message) => {
-        // About a file that the browser couldn't get, which some tests cause, or about its own work
-        // to show 3D graphics without a graphics card.
-        const isExpected = /^(TypeError: )?Failed to (load|fetch)|GPU stall due to ReadPixels/;
-        if (!isExpected.test(message.text())) heard.push(message.text());
-      });
-      context.on('weberror', (error) => heard.push(error.error().message));
-      await use(undefined);
-      expect(heard).toEqual([]);
-    },
-    { auto: true },
-  ],
-});
 test.use({ viewport: { width: 1440, height: 1000 } });
-
-const textScript = (name: string, text: string) =>
-  JSON.stringify({ format: 1, name, content: { type: 'text', text } });
-const blockScript = (name: string, content: object = { program: builtInPrograms.hunter }) => {
-  const format = 'draft' in content ? 2 : 1;
-  return JSON.stringify({ format, name, content: { type: 'blocks', ...content } });
-};
-
-const panel = (page: Page) => page.getByRole('form', { name: 'Practice match' });
-const run = (page: Page) => panel(page).getByRole('button', { name: 'Run match' });
-const seed = (page: Page) => panel(page).getByRole('textbox', { name: 'Seed' });
-const random = (page: Page) => panel(page).getByRole('button', { name: 'Random seed' });
-const last = (page: Page) => panel(page).getByRole('button', { name: 'Last seed' });
-const opponent = (page: Page) => panel(page).getByRole('combobox', { name: 'Opponent' });
-/** Its label says that it's disabled, so Playwright would wait. A player can press it all the same. */
-const press = (button: Locator) => button.click({ force: true });
-const workspace = (page: Page) => page.getByRole('region', { name: 'Blocks workspace' });
-const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const code = (page: Page) => page.getByRole('textbox', { name: 'Script' });
-const timeline = (page: Page) => page.getByRole('slider', { name: 'Turn' });
-const canvas = (page: Page) => page.getByRole('img', { name: 'health' }).locator('canvas');
-const view = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const edit = (page: Page) => page.getByRole('link', { name: /^Edit (line|script)/ });
-const expectReplay = async (page: Page, of: string) => {
-  await expect(page.getByText(`Practice match, seed ${of}`)).toBeVisible();
-  await expect(page).toHaveURL(/\/replays\/practice\/[\da-f]{16}$/);
-};
-const matchesIn = async (page: Page) =>
-  Object.keys(await stored(page)).filter((key) => key.startsWith(MATCH_KEY));
-
-/** Changes storage as another tab does. */
-async function elsewhere(page: Page, change: (key: string) => void, key: string) {
-  const other = await page.context().newPage();
-  await other.goto('/fonts/barlow-OFL.txt');
-  await other.evaluate(change, key);
-  await other.close();
-}
-
-/** Fills the browser's storage until not one more character fits. */
-const fill = (page: Page) =>
-  page.evaluate(() => {
-    for (let size = 8_000_000; size >= 1; size = Math.floor(size / 2)) {
-      try {
-        for (let part = 0; ; part += 1)
-          localStorage.setItem(`fill ${size} ${part}`, 'x'.repeat(size));
-      } catch {
-        // No room for this size, so go on with half of it.
-      }
-    }
-  });
 
 test('a new player edits a bot, runs a match, watches it, fixes the line and runs it again', async ({
   page,
@@ -380,9 +329,12 @@ test('blocks with problems, or none at all, say why they can’t run', async ({ 
 
 test('a bad seed is explained when it’s tried, until it’s right', async ({ page }) => {
   await open(page, '/workshop?bot=hunter&editor=text');
+  const hint =
+    'Sets where bots and energy start. Keep it for the same start again. Walls never move.';
+  await expect(panel(page).getByText(hint)).toBeVisible();
   const only = 'A seed has only the digits 0 to 9 and the letters a to f, not';
   for (const [typed, reason] of [
-    ['', 'Type a seed, or press Random to get one.'],
+    ['', 'Type a seed, or press New start to play from a new one.'],
     ['8f3a2', 'A seed has exactly 6 digits or letters, but this one has 5.'],
     ['8f3a2c0', 'A seed has exactly 6 digits or letters, but this one has 7.'],
     ['8f3a2g', `${only} “g”.`],
@@ -390,18 +342,14 @@ test('a bad seed is explained when it’s tried, until it’s right', async ({ p
   ] as const) {
     await seed(page).fill(typed);
     // Nothing is called wrong before that.
-    if (typed === '') await expect(seed(page)).toHaveAccessibleDescription('');
+    if (typed === '') await expect(seed(page)).toHaveAccessibleDescription(hint);
     await run(page).click();
-    await expect(seed(page)).toHaveAccessibleDescription(reason);
+    await expect(seed(page)).toHaveAccessibleDescription(`${reason} ${hint}`);
     await expect(panel(page).getByText(reason)).toBeVisible();
     await expect(seed(page)).toBeFocused();
     await expect(seed(page)).toHaveAttribute('aria-invalid', 'true');
   }
   expect(await matchesIn(page)).toEqual([]);
-  await random(page).click();
-  await expect(seed(page)).toHaveValue(/^[\da-f]{6}$/);
-  await expect(seed(page)).toHaveAccessibleDescription('');
-
   await seed(page).fill('8f3a2');
   await seed(page).press('Enter');
   await expect(seed(page)).toHaveAttribute('aria-invalid', 'true');
@@ -413,37 +361,48 @@ test('a bad seed is explained when it’s tried, until it’s right', async ({ p
   await expectReplay(page, '8f3a2c');
 });
 
-test('“Random” gives another seed, and “Last” the seed of the last match', async ({ page }) => {
+test('“Same start” plays the last start again, and “New start” another one', async ({ page }) => {
   await store(page, { a: textScript('Mine', 'move'), b: textScript('Other', 'shoot') });
   await open(page, '/workshop?script=a');
-  await expect(last(page)).toHaveAttribute('aria-disabled', 'true');
-  const seeds = new Set([await seed(page).inputValue()]);
-  await press(last(page));
-  expect(seeds).toContain(await seed(page).inputValue());
-  for (let press = 0; press < 5; press += 1) {
-    await random(page).click();
-    seeds.add(await seed(page).inputValue());
-  }
-  expect(seeds.size).toBeGreaterThan(4);
-
+  // There is no start to play again yet.
+  await expect(fresh(page)).toBeVisible();
+  await expect(same(page)).toHaveCount(0);
   await opponent(page).selectOption('Charger');
   await seed(page).fill('0000aa');
   await run(page).click();
   await expectReplay(page, '0000aa');
 
-  // Another script starts with a seed of its own, but against the same opponent.
+  await edit(page).click();
+  await same(page).click();
+  await expectReplay(page, '0000aa');
+  expect(await matchesIn(page)).toHaveLength(2);
+
+  const seeds = new Set(['0000aa']);
+  for (let count = 2; count <= 4; count += 1) {
+    await edit(page).click();
+    // Whatever is typed, this one is new.
+    if (count === 3) await seed(page).fill('not a seed');
+    await fresh(page).click();
+    await expectReplay(page, '');
+    seeds.add((await page.getByText('Practice match, seed').innerText()).slice(-6));
+    expect(seeds.size).toBe(count);
+  }
+
+  // The start of the match before, also if something else is typed.
+  await edit(page).click();
+  await expect(seed(page)).toHaveValue([...seeds].at(-1) ?? '');
+  await seed(page).fill('0000bb');
+  await same(page).click();
+  await expectReplay(page, [...seeds].at(-1) ?? '');
+
+  // Another script begins with a seed of its own, but can play the same start.
   await open(page, '/workshop?script=b');
   await expect(opponent(page)).toHaveValue('charger');
-  await expect(seed(page)).not.toHaveValue('0000aa');
+  await expect(seed(page)).not.toHaveValue([...seeds].at(-1) ?? '');
   await opponent(page).selectOption('Hunter');
-  await last(page).click();
-  await expect(seed(page)).toHaveValue('0000aa');
-  // It's about the seed only.
-  await expect(opponent(page)).toHaveValue('hunter');
-  // The first script still has its own.
-  await open(page, '/workshop?script=a');
-  await expect(seed(page)).toHaveValue('0000aa');
-  await expect(opponent(page)).toHaveValue('charger');
+  await same(page).click();
+  await expectReplay(page, [...seeds].at(-1) ?? '');
+  await expect(page).toHaveTitle('Other against Hunter · Bot Arena');
 });
 
 test('Back and Forward keep each match, its turn and its setup', async ({ page }) => {
@@ -905,13 +864,10 @@ test.describe('by keyboard and touch', () => {
     await expect(opponent(page)).toHaveValue('hunter');
     await page.keyboard.press('Tab');
     await expect(seed(page)).toBeFocused();
-    const before = await seed(page).inputValue();
-    for (const button of [random(page), last(page), run(page)]) {
+    for (const button of [run(page), fresh(page), startTest(page)]) {
       await page.keyboard.press('Tab');
       await expect(button).toBeFocused();
     }
-    await random(page).press('Space');
-    await expect(seed(page)).not.toHaveValue(before);
     const chosen = await seed(page).inputValue();
     await run(page).press('Enter');
     await expectReplay(page, chosen);
@@ -925,18 +881,17 @@ test.describe('by keyboard and touch', () => {
 
   test('and by touch', async ({ page }) => {
     await open(page, '/workshop?bot=hunter&editor=blocks');
-    await random(page).tap();
     const chosen = await seed(page).inputValue();
     await run(page).tap();
     await expectReplay(page, chosen);
     await page.getByRole('button', { name: 'Step forward' }).tap();
     await edit(page).tap();
-    await random(page).tap();
-    await expect(seed(page)).not.toHaveValue(chosen);
-    await last(page).tap();
-    await expect(seed(page)).toHaveValue(chosen);
-    await run(page).tap();
+    await same(page).tap();
     await expectReplay(page, chosen);
+    await edit(page).tap();
+    await fresh(page).tap();
+    await expect(timeline(page)).toBeVisible();
+    await expect(page.getByText(`seed ${chosen}`)).toHaveCount(0);
   });
 });
 

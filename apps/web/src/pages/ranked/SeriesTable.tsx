@@ -1,7 +1,7 @@
 import { MATCHES_PER_SERIES, type Series } from '@bot-arena/contracts';
 import { useId, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { changeText, outcomes, ratingText } from '../../ranked/words.ts';
+import { Marks } from '../../ui/Marks.tsx';
 import { BuiltIn } from '../../ui/Table.tsx';
 import { rankedReplayLink } from '../replays/replayLink.ts';
 import styles from './SeriesTable.module.css';
@@ -58,19 +58,14 @@ export function SeriesTable({ title, series, children }: Props) {
                 {ratingText(opponentRating)}
               </td>
               <td role="cell" className={styles.matches}>
-                <ol aria-label={`Matches against ${opponent.name}`}>
-                  {matches.map((match, index) => (
-                    <li key={match.id}>
-                      <Link
-                        to={rankedReplayLink(match.id)}
-                        aria-label={`Match ${index + 1} against ${opponent.name}: ${outcomes[match.outcome].word}`}
-                        className={styles[match.outcome]}
-                      >
-                        {outcomes[match.outcome].letter}
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
+                <Marks
+                  label={`Matches against ${opponent.name}`}
+                  marks={matches.map(({ id: match, outcome }, index) => ({
+                    to: rankedReplayLink(match),
+                    outcome,
+                    name: `Match ${index + 1} against ${opponent.name}: ${outcomes[outcome].word}`,
+                  }))}
+                />
               </td>
               <td role="cell" className={styles.number} data-label="Points">
                 {points} of {matches.length}

@@ -16,7 +16,7 @@ const enginePlays = engine.getMockImplementation() ?? playMatch;
 
 const undo: (() => void)[] = [];
 afterEach(() => {
-  for (const restore of undo.splice(0)) restore();
+  for (const restore of undo.splice(0).reverse()) restore();
   engine.mockImplementation(enginePlays);
 });
 
@@ -44,9 +44,9 @@ function programOf(text: string): Program {
 
 const setup = { seed: '000004', opponent: 'sentry' } as const;
 const run = (content: Content, seed: string = setup.seed) => {
-  const match = newMatch('a', { name: 'Mine', content }, { ...setup, seed });
-  if (!match) throw new Error('The match can’t be played.');
-  return match;
+  const played = newMatch('a', { name: 'Mine', content }, { ...setup, seed });
+  if (!played) throw new Error('The match can’t be played.');
+  return played.match;
 };
 const hunter: Content = { type: 'text', text: builtInBots[2].text };
 /** Sentry with one more branch, as a release could improve it. */
