@@ -15,8 +15,12 @@ type Load<Value, Reason> = (
 export interface Loaded<Value, Reason> {
   /** What is wanted. */
   key: string | null;
+  /** The visit that it's wanted for. */
+  visit: string;
   /** The last thing that came. While `key` is on its way, it's still the one before. */
   shown: { key: string; value: Value } | null;
+  /** Whether `shown` is what is wanted, and nobody asked for it anew. */
+  isCurrent: boolean;
   /** Why `key` isn't there. It stays while it's asked for again. */
   refusal: Reason | null;
   isAsking: boolean;
@@ -34,10 +38,15 @@ export class Loader<Value, Reason extends Failure> {
   private readonly listeners = new Set<() => void>();
   private state: Loaded<Value, Reason> = {
     key: null,
+    visit: '',
     shown: null,
+    isCurrent: false,
     refusal: null,
     isAsking: false,
   };
+  /** Goes up when the same thing is wanted anew, so that an answer from before that isn't enough. */
+  private round = 0;
+  private shownRound = 0;
   private asking: AbortController | undefined;
   private stopWaiting: (() => void) | undefined;
   /** The server asked not to be asked before this time. */
@@ -65,10 +74,13 @@ export class Loader<Value, Reason extends Failure> {
     };
   };
 
-  readonly want = (key: string): void => {
-    if (key === this.state.key) return;
+  /** The same `key` in another `visit` is loaded again, because the player asked for it again. */
+  readonly want = (key: string, visit = ''): void => {
+    const isSame = key === this.state.key;
+    if (isSame && visit === this.state.visit) return;
+    if (isSame) this.round += 1;
     const isLimited = this.clock.now() < this.notBefore;
-    this.publish({ key, refusal: isLimited ? this.state.refusal : null });
+    this.publish({ key, visit, refusal: isSame || isLimited ? this.state.refusal : null });
     if (this.listeners.size > 0 && !this.isDone()) this.go();
   };
 
@@ -78,8 +90,8 @@ export class Loader<Value, Reason extends Failure> {
   };
 
   private isDone(): boolean {
-    const { key, shown, refusal } = this.state;
-    return key === null || (shown?.key === key && !refusal);
+    const { key, isCurrent, refusal } = this.state;
+    return key === null || (isCurrent && !refusal);
   }
 
   private go(): void {
@@ -98,6 +110,7 @@ export class Loader<Value, Reason extends Failure> {
   }
 
   private async ask(): Promise<void> {
+    const { round } = this;
     const { key } = this.state;
     if (key === null) return;
     const asking = new AbortController();
@@ -106,7 +119,7 @@ export class Loader<Value, Reason extends Failure> {
     const answer = await this.load(key, asking.signal);
     if (this.asking !== asking) return;
     this.asking = undefined;
-    const isWanted = key === this.state.key;
+    const isWanted = key === this.state.key && round === this.round;
     if (answer.refusal?.error === 'rate-limited') {
       const { retryAfter } = answer.refusal;
       this.notBefore = this.clock.now() + askedPause(retryAfter);
@@ -120,12 +133,15 @@ export class Loader<Value, Reason extends Failure> {
       this.publish({ isAsking: false });
       if (!this.isDone()) this.go();
     } else if ('value' in answer) {
+      this.shownRound = round;
       this.publish({ shown: { key, value: answer.value }, refusal: null, isAsking: false });
     } else this.publish({ refusal: answer.refusal, isAsking: false });
   }
 
   private publish(change: Partial<Loaded<Value, Reason>>): void {
-    this.state = { ...this.state, ...change };
+    const { key, shown } = { ...this.state, ...change };
+    const isCurrent = shown !== null && shown.key === key && this.shownRound === this.round;
+    this.state = { ...this.state, ...change, isCurrent };
     for (const listener of this.listeners) listener();
   }
 }

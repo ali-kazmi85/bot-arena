@@ -8,12 +8,15 @@ export const MAX_LOOKS = 10;
 /**
  * Finds a player's place on the leaderboard, which no endpoint says. Their last results have the
  * place from back then, and others' matches move it a little, so it looks there first and then
- * further and further away. One request at a time. `null` if they aren't in all of that.
+ * further and further away. One request at a time. `null` if they aren't in all of that, which can be
+ * the whole ladder.
  */
 export async function findPlace(
   ask: Ask,
   { playerId, guess, signal }: { playerId: string; guess: number; signal: AbortSignal },
-): Promise<{ rank: number | null } | { refusal: Refusal<'getLeaderboard'> }> {
+): Promise<
+  { rank: number } | { rank: null; isAll: boolean } | { refusal: Refusal<'getLeaderboard'> }
+> {
   const first = Math.ceil(guess / LOOK_SIZE);
   // The closer of its two neighbours comes first.
   const side = guess % LOOK_SIZE > LOOK_SIZE / 2 || guess % LOOK_SIZE === 0 ? 1 : -1;
@@ -22,7 +25,7 @@ export async function findPlace(
   for (let step = 0; looks < MAX_LOOKS; step += 1) {
     const away = Math.ceil(step / 2);
     // Nothing is left on either side.
-    if (first - away < 1 && first + away > last) break;
+    if (first - away < 1 && first + away > last) return { rank: null, isAll: true };
     const page = first + (step % 2 === 1 ? side : -side) * away;
     if (page < 1 || page > last) continue;
     looks += 1;
@@ -34,5 +37,5 @@ export async function findPlace(
     if (found) return { rank: found.rank };
     last = Math.ceil(total / LOOK_SIZE);
   }
-  return { rank: null };
+  return { rank: null, isAll: false };
 }

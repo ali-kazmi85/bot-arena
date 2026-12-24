@@ -1,6 +1,6 @@
 import { DEFAULT_PAGE_SIZE, type Leaderboard, type LeaderboardEntry } from '@bot-arena/contracts';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAccount } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
 import { useLoader } from '../../ranked/useLoader.ts';
@@ -58,17 +58,24 @@ function Board({ page }: { page: number }) {
   const me = account.kind === 'signed-in' ? account.me : null;
   const navigate = useNavigate();
   const area = useRef<HTMLDivElement>(null);
-  /** Whether the player is on the way to their own row. */
-  const isSeeking = useRef(false);
+  /** The page that the player's own row was found on, until it's there. */
+  const seeking = useRef<number>(null);
+  const { key: visit } = useLocation();
+  /** The visit that was for the player's own row, but came without it. */
+  const [missedIn, setMissedIn] = useState<string>();
   const board = shown?.value;
   useScrollBack(isCurrent);
 
   useEffect(() => {
-    if (!isCurrent || !isSeeking.current) return;
-    isSeeking.current = false;
-    // The button that was used is gone.
-    (area.current?.querySelector<HTMLElement>('[data-own]') ?? area.current)?.focus();
-  }, [isCurrent]);
+    // The player may have gone elsewhere meanwhile, or the page didn't come.
+    if (seeking.current !== page || refusal) seeking.current = null;
+    if (!isCurrent || seeking.current === null) return;
+    seeking.current = null;
+    const own = area.current?.querySelector<HTMLElement>('[data-own]');
+    if (!own) setMissedIn(visit);
+    // The button that was used is gone, or a new one is there.
+    (own ?? area.current?.querySelector<HTMLElement>('[data-find]') ?? area.current)?.focus();
+  }, [isCurrent, page, refusal, visit]);
 
   const isHere = (entry: LeaderboardEntry) => entry.player.id === me?.id;
   const canBeElsewhere =
@@ -115,9 +122,12 @@ function Board({ page }: { page: number }) {
               key={me.id}
               playerId={me.id}
               version={me.activeVersion}
+              hasMoved={missedIn === visit}
               onFound={(rank) => {
-                isSeeking.current = true;
-                void navigate(leaderboardLink(pageOf(rank)));
+                const target = pageOf(rank);
+                seeking.current = target;
+                // The page that is open is loaded again, without another step for Back.
+                void navigate(leaderboardLink(target), { replace: target === page });
               }}
             />
           )}

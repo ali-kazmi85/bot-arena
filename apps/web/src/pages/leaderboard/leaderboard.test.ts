@@ -88,13 +88,13 @@ describe('finding a player', () => {
 
   it('gives up after a few requests, and after the whole ladder', async () => {
     const long = ladder(5000, (rank) => rank === 4000);
-    expect(await long.find(100)).toEqual({ rank: null });
+    expect(await long.find(100)).toEqual({ rank: null, isAll: false });
     expect(long.asked).toHaveLength(MAX_LOOKS);
     const short = ladder(120, () => false);
-    expect(await short.find(60)).toEqual({ rank: null });
+    expect(await short.find(60)).toEqual({ rank: null, isAll: true });
     expect(short.asked.toSorted()).toEqual([1, 2, 3]);
     const empty = ladder(0, () => false);
-    expect(await empty.find(1)).toEqual({ rank: null });
+    expect(await empty.find(1)).toEqual({ rank: null, isAll: true });
     expect(empty.asked).toEqual([1]);
   });
 

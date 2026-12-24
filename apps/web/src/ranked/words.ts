@@ -10,7 +10,7 @@ import {
 type Result = EventLog['result'];
 type Ranked = Extract<Version['ranking'], { status: 'ranked' }>;
 
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
 const suffixes = { one: 'st', two: 'nd', few: 'rd', other: 'th', zero: 'th', many: 'th' };
 const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });

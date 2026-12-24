@@ -58,7 +58,9 @@ it('keeps what was there until the next one comes, and asks for nothing twice', 
   await answer({ value: 'two' });
   expect(loader.getSnapshot()).toEqual({
     key: '2',
+    visit: '',
     shown: { key: '2', value: 'two' },
+    isCurrent: true,
     refusal: null,
     isAsking: false,
   });
@@ -155,4 +157,42 @@ it('leaves the server alone for as long as it asks, whatever is wanted meanwhile
   }
   await answer({ value: 'four' });
   expect(loader.getSnapshot()).toMatchObject({ refusal: null, shown: { value: 'four' } });
+});
+
+it('loads the same thing again for another visit, and keeps showing it meanwhile', async () => {
+  const { loader, asked, answer } = setUp();
+  loader.subscribe(nothing);
+  loader.want('1', 'a');
+  await answer({ value: 'one' });
+  loader.want('1', 'a');
+  expect(asked).toEqual(['1']);
+  loader.want('1', 'b');
+  const shown = { key: '1', value: 'one' };
+  expect(loader.getSnapshot()).toMatchObject({ shown, isCurrent: false, isAsking: true });
+  // Wanted anew while it's on its way: that answer may be from before what changed.
+  loader.want('1', 'c');
+  await answer({ value: 'old' });
+  expect(loader.getSnapshot()).toMatchObject({ shown, isCurrent: false });
+  await answer({ value: 'new' });
+  expect(loader.getSnapshot()).toMatchObject({ shown: { value: 'new' }, isCurrent: true });
+  expect(asked).toEqual(['1', '1', '1']);
+  // Another page is no second request for the one before.
+  loader.want('2', 'd');
+  await answer({ value: 'two' });
+  expect(asked).toHaveLength(4);
+});
+
+it('stays on a failure while it asks anew, and never sooner than the server allows', async () => {
+  const { loader, asked, answer, pass } = setUp();
+  loader.subscribe(nothing);
+  loader.want('1', 'a');
+  await answer({ refusal: { error: 'internal' } });
+  loader.want('1', 'b');
+  expect(asked).toHaveLength(2);
+  expect(loader.getSnapshot()).toMatchObject({ refusal: { error: 'internal' }, isAsking: true });
+  await answer({ refusal: { error: 'rate-limited', retryAfter: 5 } });
+  loader.want('1', 'c');
+  expect(asked).toHaveLength(2);
+  pass(5_000);
+  expect(asked).toHaveLength(3);
 });
