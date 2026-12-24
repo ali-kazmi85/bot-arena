@@ -13,6 +13,8 @@ import { postgres } from './database.ts';
 const root = resolve(import.meta.dirname, '../../..');
 const commit = 'fa1eade47b73733d6312d5abfad33ce9e4068081';
 const signIn = 'not-configured';
+/** So that a server that starts although it shouldn't doesn't outlive the tests. */
+const started: ChildProcess[] = [];
 let server: ChildProcess;
 let address: string;
 
@@ -30,6 +32,7 @@ async function start(env: Record<string, string>, entry = 'src/server.ts') {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  started.push(server);
   let errors = '';
   server.stderr.on('data', (chunk: Buffer) => (errors += chunk.toString()));
   const [output] = (await Promise.race([
@@ -40,7 +43,7 @@ async function start(env: Record<string, string>, entry = 'src/server.ts') {
 }
 
 async function stop(server: ChildProcess) {
-  if (server.exitCode !== null) return;
+  if (server.exitCode !== null || server.signalCode !== null) return;
   const exited = once(server, 'exit');
   server.kill();
   await exited;
@@ -52,7 +55,7 @@ beforeAll(async () => {
   ({ server } = await start({ API_PORT: String(port), COMMIT_SHA: commit }));
 });
 
-afterAll(() => stop(server));
+afterAll(() => Promise.all(started.map(stop)));
 
 it.each([
   [{}, '127.0.0.1'],

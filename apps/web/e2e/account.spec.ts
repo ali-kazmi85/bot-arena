@@ -305,6 +305,16 @@ test.describe('with a database', () => {
     await expect(page.getByRole('alert')).toBeHidden();
   });
 
+  test('signing in works on localhost too, which has cookies of its own', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto(`${baseURL?.replace('127.0.0.1', 'localhost') ?? ''}/replays`);
+    await signIn(page);
+    expect(new URL(page.url()).hostname).toBe('localhost');
+    await expect(header(page).getByRole('button', { name: 'Choose a name' })).toBeVisible();
+  });
+
   test('the header fits, whatever is in it', async ({ page }) => {
     await open(page, '/');
     const check = async (state: string) => {
