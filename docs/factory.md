@@ -16,6 +16,7 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 | QA | `.claude/agents/qa.md` | Drives the real app in its own worktree; runs only the affected end-to-end tests |
 | CI | `.github/workflows/` | `pnpm check` and the full end-to-end suite on the branch merged with `main`: the gate before merging |
 | Proposals tracker | The pinned issue labelled `factory:proposals` | Improvements runs propose after friction, waiting for you |
+| Run commands | `factory/start.mjs`, `factory/merge.mjs`, `factory/finish.mjs` | The start, merge and finish of a run (see **Merging**). Each refuses, saying why, if something isn't as it should be or can't be read |
 | Helpers | `scripts/gh-read.mjs`, `scripts/owner-comments.mjs`, `scripts/run-lock.mjs` | Read-only GitHub reads; the owner's comments on an issue; one coordinator per checkout |
 
 ## How much checking a change gets
@@ -26,6 +27,27 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 - **Exception:** in the engine, script privacy and contracts, a rare edge case is still a must-fix, and every fix gets the full round with no delta limit.
 
 CI runs the full suite before every merge. The exact rules are in step 3 of `/next-task`, `reviewer.md` and `qa.md`.
+
+## Merging
+
+`node factory/merge.mjs <pr> --issue <n>` is the approved way for the factory to merge. It runs from an up-to-date `main`, so that `main`'s rules decide and not the PR's, and refuses unless:
+
+- the PR is open, in this repo, aimed at `main` and closes the task;
+- CI passed on its exact head commit, which is also the one that gets merged;
+- it changes nothing in `factory/owner-only.mjs`, the one list of what waits for you: the factory, the scripts its commands use, and the contracts;
+- `pnpm check` in its CI run took at most 1.5 times the median of the last 5 passed runs on `main`, and no test used more than 60% of its time limit. `factory/slow-check.mjs` says how these were chosen. Now and then this refuses a good PR, because CI machines vary (#4's took 1.62 times). A rerun settles a slow result, or a line in the PR's description: `Slow CI accepted for <head commit>: <reason>`.
+
+Then `node factory/finish.mjs <merge commit> --session <pid>` waits for `main`'s CI on that commit. It gives the run lock back only if CI passed. Otherwise the run first files a `factory:p1` issue, and the loop ends.
+
+**The plain command is blocked:** `.claude/settings.json` denies `gh pr merge` in Claude Code, so that the script is the normal route. That guards against a slip, not against an agent set on merging. It doesn't cover:
+
+- the same merge by another tool or form: `gh api`, a GitHub connector, a script (`merge.mjs` itself runs `gh pr merge`), or `gh` called by its full path;
+- anything outside Claude Code in this repo, such as your own terminal;
+- a PR that changes how CI measures: the script believes what the PR's CI run reports.
+
+`main` has no branch protection on GitHub, so nothing there stops such a merge either.
+
+**You merge as before**, on GitHub. The script and the block don't apply there.
 
 ## Decisions and follow-ups
 
@@ -49,7 +71,7 @@ claude                      # auto mode (or acceptEdits), so a loop isn't stalle
 - `factory:blocked`: needs you; the latest comment says what. Fix it, then remove the label.
 - `factory:decisions`: shipped with decisions for you to look at (see **Decisions and follow-ups**). To list them all, filter on the label with closed issues included. Remove it once you've read them, if you like; nothing depends on it, and the picker ignores it.
 - `factory:triage`: a follow-up issue a run filed (see **Decisions and follow-ups**). Remove the label (optionally adding a priority) to queue it, or close it.
-- `factory:needs-human-merge`: the PR changes the factory itself or `packages/contracts/`. CI and review passed; you review and merge, including the decisions it lists. Merging a contracts PR is the human approval the PRD requires.
+- `factory:needs-human-merge`: the PR changes something in `factory/owner-only.mjs` (the factory itself or the contracts). CI and review passed; you review and merge, including the decisions it lists. Merging a contracts PR is the human approval the PRD requires.
 - `factory:p1` / `p2` / `p3`: priority (unlabelled is p2). A prerequisite inherits the priority of the work depending on it.
 - `area:<name>`: the product area; `area:factory` and `area:infra` mark factory and CI changes.
 
@@ -63,12 +85,12 @@ claude                      # auto mode (or acceptEdits), so a loop isn't stalle
 
 ## When a merged change takes effect
 
-- **The skill** (`.claude/skills/next-task/SKILL.md`): from the next run. Step 0 pulls `main`, then rereads the skill if it changed or if the run can't tell, and follows the new version from there. The items of step 0 before that point still come from the copy the run started with, so a change to them can take one run more.
+- **The skill** (`.claude/skills/next-task/SKILL.md`): from the next run. Step 0 pulls `main`, then rereads the skill if it changed or if the run can't tell, and follows the new version from there. The items of step 0 before that point, `factory/start.mjs` included, still come from the copy the run started with, so a change to them can take one run more.
 - **The agent definitions** (`.claude/agents/`): from the next subagent launched after a run pulls the change. Claude Code watches that folder and picks up edits within a few seconds, [with no restart](https://code.claude.com/docs/en/sub-agents). It uses the definitions on the checked-out branch, so a resumed task has its branch's older ones until `main` is merged into it, and a task that edits them uses its own edits before you merge.
 
 ## Reflection
 
-A run that hit friction (an extra round, a QA failure, a CI retry, a block, an incident) proposes up to 3 improvements with evidence to the pinned tracker. Tick to approve, add `→ p<n>` to reprioritize, strike the title to reject. The next run files approved rows as issues. A PR touching `.claude/`, `factory/`, `.github/`, `CLAUDE.md` or this file waits for a human merge: the factory never changes its own rules without you seeing it.
+A run that hit friction (an extra round, a QA failure, a CI retry, a block, an incident) proposes up to 3 improvements with evidence to the pinned tracker. Tick to approve, add `→ p<n>` to reprioritize, strike the title to reject. The next run files approved rows as issues. A PR that changes anything in `factory/owner-only.mjs` waits for a human merge: the factory never changes its own rules without you seeing it.
 
 ## Owner tasks and sign-offs
 
