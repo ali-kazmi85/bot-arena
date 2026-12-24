@@ -40,6 +40,8 @@ Steps:
    - **Consistency:** follows existing patterns, no duplication, no dead code.
    - **Decisions:** flag a `DECISIONS` item only if it has no safe default or can't be undone.
 4. You may run `pnpm check` (after `pnpm install --frozen-lockfile` in a fresh worktree). Nothing else that changes git state or remote resources. Never read `.env*` files, never deploy. Never use a hosted database, a real Google credential, or the `vercel` or `neonctl` CLI.
+   - **Delete only what you created**, such as a probe's temporary files, in a command of its own, with the full path written out, never through a variable.
+   - **Never try a refused command another way.** Report the exact command and the reason under `NOTES`, and finish everything that doesn't depend on it.
 
 Output exactly this format:
 

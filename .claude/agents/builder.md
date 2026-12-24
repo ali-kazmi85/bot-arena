@@ -46,7 +46,10 @@ An assumption none of these can check is `unverified`: say why and which criteri
 - For Postgres, start your own container with your own name and a free port: `docker run -d --name bot-arena-<role>-<issue> -e POSTGRES_PASSWORD=local -p 127.0.0.1:<port>:5432 postgres:17`. Remove only that container when you finish.
 - For sign-in, use the local fake identity provider in the test harness. It must never be reachable in a production build.
 - Never read `.env*` files or print secrets, and never deploy.
-- Write scratch files under `/tmp/bot-arena-builder-<n>/`, not in the repo.
+- Write files in the repo with Write or Edit, and scratch files only under `/tmp/bot-arena-builder-<n>/`.
+- **Run anything optional or risky as a command of its own**, which says what it does: downloads, compiled reference programs, extra simulations, breaking code to check a test, deleting files. If one part of a command is refused, none of it runs.
+- **Delete only what you created**, with the full path written out, never through a variable.
+- **Never try a refused command another way.** Report the exact command and the reason under NOTES, and finish everything that doesn't depend on it. If the task can't be completed without it, that's `BLOCKED`.
 - **Worktrees.** With a `WORKTREE`, run every command from it, and never edit, check out, stash, reset or clean the main checkout or another worktree. When asked to merge `origin/main`, merge; never rebase.
 - Stop every process you start, by PID.
 
