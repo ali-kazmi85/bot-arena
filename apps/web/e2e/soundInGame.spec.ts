@@ -15,6 +15,7 @@ import {
   seed,
   startTest,
   test,
+  timeline,
   textScript,
   view,
 } from './practicePage.ts';
@@ -119,8 +120,11 @@ test('matches of a test of ten starts have sound too, one after the other', asyn
     // The one before has closed its own.
     await expect.poll(() => page.evaluate(() => window.audio.open)).toBe(1);
   }
-  await speed(page).selectOption('4x');
-  await expect(page.getByText(/^Turn (\d+) of \1$/)).toBeVisible({ timeout: 60_000 });
+  // Some of them last 200 turns, so only the last one is played.
+  const last = Number(await timeline(page).getAttribute('max'));
+  await timeline(page).fill(String(last - 1));
+  await view(page, 'Play').click();
+  await expect(page.getByText(/^Turn (\d+) of \1$/)).toBeVisible();
   const ends = [lengthOf('win'), lengthOf('end')];
   await expect.poll(async () => ends.includes((await played(page)).at(-1) ?? 0)).toBe(true);
   expect((await played(page)).filter((length) => ends.includes(length))).toHaveLength(1);
@@ -152,6 +156,7 @@ test('its code is downloaded only once sound is on, and says so if it can’t be
   isOffline = false;
   await sound(page).click();
   await expect(note).toHaveCount(0);
+  await speed(page).selectOption('4x');
   await expect
     .poll(async () => (await played(page)).length, { timeout: 30_000 })
     .toBeGreaterThan(0);

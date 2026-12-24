@@ -486,7 +486,7 @@ for (const [width, height] of [
       });
       expect(await layoutProblems(page), state).toEqual([]);
       expect(await textSmallerThan(page, 15), state).toEqual([]);
-      if (width >= 1280) {
+      if (width >= 1000) {
         expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
       }
     };

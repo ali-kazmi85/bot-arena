@@ -4,7 +4,7 @@
   flex-wrap: wrap-reverse;
   align-items: center;
   justify-content: space-between;
-  gap: 0 16px;
+  gap: 0 12px;
 }
 
 .caption {

@@ -2,10 +2,11 @@
 .sound {
   display: flex;
   /* Room for the volume, also while it's off, so that turning it on never starts a new row. */
-  flex: 1 0 174px;
+  flex: 1 0 160px;
+  min-width: 0;
   flex-direction: row-reverse;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   /* Into the space above the controls, so that the arena isn't smaller for it. */
   margin-top: -4px;
 }
@@ -16,7 +17,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 116px;
+  width: 104px;
   height: 28px;
   padding: 0;
   border: 1px solid var(--color-line-control);
