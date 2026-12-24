@@ -1,9 +1,11 @@
 // The API of an end-to-end run. With a DATABASE_URL it gets a database of its own, which is
-// removed when the run ends. Without one there is only what works without a database.
+// removed when the run ends. Without one there is only what works without a database. Players sign in
+// with the fake Google.
 import { applyMigrations } from '../../api/src/database/migrations.ts';
 import { postgres, withDatabase } from '../../api/test/database.ts';
 
-const startServer = () => import('../../api/src/server.ts');
+process.env['FAKE_SIGN_IN'] = 'true';
+const startServer = () => import('../../api/dev/server.ts');
 
 if (postgres === undefined) {
   await startServer();

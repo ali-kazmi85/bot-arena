@@ -44,3 +44,20 @@ test('a shared link opens its page, and a refresh keeps it', async ({ page, site
   }
   expect(errors).toEqual([]);
 });
+
+test('where sign-in isn’t set up, the button says so and practice works', async ({
+  page,
+  site,
+}) => {
+  await page.goto(`${site}/workshop?bot=hunter&editor=text`);
+  await page.locator('.cm-content').waitFor();
+  await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
+
+  const message = page.getByRole('alert');
+  await expect(message).toContainText('Signing in isn’t available on this site right now.');
+  await expect(message.getByRole('link')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/workshop\?script=\w+$/);
+  await page.getByRole('button', { name: 'Run match' }).click();
+  await expect(page).toHaveURL(/\/replays\/practice\//);
+  await expect(message).toBeHidden();
+});

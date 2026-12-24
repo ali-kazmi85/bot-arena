@@ -1,3 +1,4 @@
+import type { SignInError } from '@bot-arena/contracts';
 import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
@@ -17,12 +18,12 @@ const PracticeReplayPage = lazy(async () => {
 });
 
 /** Each `LoadBoundary` has a key, so that one that failed isn't taken over by the next screen. */
-export function App() {
+export function App({ signInError = null }: { signInError?: SignInError | null }) {
   return (
     // Without transitions, a bot choice shows at once instead of flicking back to the old one first.
     <BrowserRouter useTransitions={false}>
       <Routes>
-        <Route element={<Layout />}>
+        <Route element={<Layout signInError={signInError} />}>
           <Route index element={<HomePage />} />
           <Route
             path="workshop"

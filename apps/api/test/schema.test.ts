@@ -39,7 +39,10 @@ async function isUpToDate(change: (snapshot: string) => string = (same) => same)
   return output.includes('No schema changes');
 }
 
-describe('the migrations', () => {
+/** Longer than `kit` waits, so that a slow run says what it was waiting for. */
+const KIT_TEST = 40_000;
+
+describe('the migrations', { timeout: KIT_TEST }, () => {
   // If this fails, run `pnpm db:generate` and commit what it writes.
   it('have everything that is in the schema', async () => {
     expect(await isUpToDate()).toBe(true);
@@ -91,7 +94,7 @@ async function contents(url: string) {
   }
 }
 
-describe.skipIf(postgres === undefined)('with a database', () => {
+describe.skipIf(postgres === undefined)('with a database', { timeout: KIT_TEST }, () => {
   it('makes every table, and applying the migrations again changes nothing', async () => {
     await withDatabase(async (url) => {
       await applyMigrations(url);

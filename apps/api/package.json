@@ -6,10 +6,11 @@
     "./app": "./src/app.ts",
     "./database": "./src/database/client.ts",
     "./local-address": "./src/database/localAddress.ts",
-    "./migrations": "./src/database/migrations.ts"
+    "./migrations": "./src/database/migrations.ts",
+    "./sign-in-settings": "./src/signIn/settings.ts"
   },
   "scripts": {
-    "dev": "node --watch src/server.ts",
+    "dev": "FAKE_SIGN_IN=true node --watch dev/server.ts",
     "start": "node src/server.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/database/migrateLocal.ts",
@@ -20,7 +21,9 @@
     "@hono/node-server": "^2.1.13",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.4",
-    "pg": "^8.23.1"
+    "openid-client": "^6.9.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

@@ -6,7 +6,13 @@ const server = {
   host: '127.0.0.1',
   port: portFromEnv('WEB_PORT', 5173),
   strictPort: true,
-  proxy: { '/api': `http://127.0.0.1:${portFromEnv('API_PORT', 8787)}` },
+  proxy: {
+    '/api': {
+      target: `http://127.0.0.1:${portFromEnv('API_PORT', 8787)}`,
+      // Keeps the address that the player used, which signing in has to lead back to.
+      changeOrigin: false,
+    },
+  },
 };
 
 export default defineConfig({

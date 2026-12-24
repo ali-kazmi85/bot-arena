@@ -1,0 +1,273 @@
+import { displayNameSchema, returnPathSchema, SIGN_IN_ERROR_PARAM } from '@bot-arena/contracts';
+import { apiExamples } from '@bot-arena/contracts/fixtures';
+import { describe, expect, it } from 'vitest';
+import { displayNameProblem } from './displayName.ts';
+import { takeSignInError } from './signInError.ts';
+import { returnTo, signInLink } from './signInLink.ts';
+import { AccountStore, FRESH_TIME, type Account } from './store.ts';
+
+/** The same numbers every time. */
+function randomFrom(seed: number) {
+  let state = seed;
+  return (below: number) => (state = (state * 48_271) % 2_147_483_647) % below;
+}
+
+describe('where to come back to', () => {
+  const at = (address: string, state: unknown = null) => {
+    const [pathname = '', query] = address.split('?');
+    return returnTo({ pathname, search: query === undefined ? '' : `?${query}`, state });
+  };
+
+  it('is the screen the player is on', () => {
+    for (const address of [
+      '/',
+      '/workshop',
+      '/workshop?bot=hunter&editor=blocks',
+      '/workshop?script=0123456789abcdef',
+      '/replays/practice/0123456789abcdef',
+    ]) {
+      expect(at(address)).toBe(address);
+    }
+    expect(signInLink('/workshop?bot=hunter&editor=blocks')).toBe(
+      '/api/auth/sign-in/google?returnTo=%2Fworkshop%3Fbot%3Dhunter%26editor%3Dblocks',
+    );
+  });
+
+  it('is the script that a bot link opened, because the history entry stays behind', () => {
+    const state = { script: '0123456789abcdef' };
+    expect(at('/workshop?bot=hunter&editor=blocks', state)).toBe(
+      '/workshop?script=0123456789abcdef',
+    );
+    expect(at('/', { bot: 'hunter' })).toBe('/');
+    expect(at('/replays', state)).toBe('/replays');
+  });
+
+  it('is always something the server accepts', () => {
+    const random = randomFrom(3);
+    const pieces = ['/', '//', 'a', 'B', '7', '_', '-', '?', '&', '=', '.', '%2f', '\\', 'é', ':'];
+    let kept = 0;
+    for (let index = 0; index < 20_000; index += 1) {
+      const rest = Array.from({ length: random(7) }, () => pieces[random(pieces.length)]);
+      const address = `/${rest.join('')}`;
+      const page = at(address);
+      expect(returnPathSchema.safeParse(page).success, address).toBe(true);
+      kept += Number(page === address && page !== '/');
+    }
+    expect(kept).toBeGreaterThan(500);
+    expect(at(`/${'a'.repeat(199)}`)).toHaveLength(200);
+    expect(at(`/${'a'.repeat(200)}`)).toBe('/');
+    expect(at('/workshop', { script: '../x' })).toBe('/');
+  });
+});
+
+describe('the reason in the address', () => {
+  const take = (address: string) => {
+    const seen: string[] = [];
+    const page = {
+      location: { href: `https://arena.example${address}` },
+      history: {
+        state: 'kept',
+        replaceState: (state: unknown, _title: string, url: URL) => {
+          expect(state).toBe('kept');
+          seen.push(url.pathname + url.search);
+        },
+      },
+    };
+    return [takeSignInError(page as unknown as Window), ...seen];
+  };
+
+  it('is taken out, and nothing else', () => {
+    expect(SIGN_IN_ERROR_PARAM).toBe('signInError');
+    expect(take('/?signInError=cancelled')).toEqual(['cancelled', '/']);
+    expect(take('/a?x=1&signInError=failed&y')).toEqual(['failed', '/a?x=1&y']);
+    expect(take('/a?signInError=failed&signInError=x')).toEqual(['failed', '/a']);
+    expect(take('/a?signInError=%3Cb%3E')).toEqual([null, '/a']);
+    expect(take('/a?signInError')).toEqual([null, '/a']);
+    expect(take('/a?signInErrors=failed')).toEqual([null]);
+    expect(take('/')).toEqual([null]);
+  });
+});
+
+it('finds a problem with exactly the names that the contract refuses', () => {
+  const random = randomFrom(5);
+  const pieces = ['a', 'Z', '0', '9', '_', '-', ' ', '.', 'é', '\n', 'ı'];
+  let accepted = 0;
+  for (let index = 0; index < 20_000; index += 1) {
+    const length = random(24);
+    const all = random(4) === 0 ? pieces.length : 6;
+    const name = Array.from({ length }, () => pieces[random(all)]).join('');
+    const isValid = displayNameSchema.safeParse(name).success;
+    accepted += Number(isValid);
+    expect(displayNameProblem(name) === null, JSON.stringify(name)).toBe(isValid);
+  }
+  expect(accepted).toBeGreaterThan(5_000);
+});
+
+describe('the account', () => {
+  const [me] = apiExamples.getMe.success;
+  if (!me) throw new Error('There is no example');
+  const other = { ...me, name: 'kilovolt' };
+
+  /** A page whose requests wait until the test answers them. */
+  function openPage(cookie = 'bot-arena-signed-in=1') {
+    const waiting: { path: string; answer: (status: number, body?: unknown) => Promise<void> }[] =
+      [];
+    const page = {
+      cookie,
+      time: 0,
+      fetch: (path: string) =>
+        new Promise<Response>((resolve, reject) => {
+          waiting.push({
+            path,
+            answer: async (status, body = {}) => {
+              if (status === 0) reject(new TypeError('offline'));
+              else resolve(new Response(status === 204 ? null : JSON.stringify(body), { status }));
+              // The store may have to load the contracts first.
+              await new Promise((done) => setTimeout(done, 50));
+            },
+          });
+        }),
+    };
+    const store = new AccountStore({
+      fetch: page.fetch,
+      cookies: () => page.cookie,
+      now: () => page.time,
+    });
+    const seen: Account['kind'][] = [];
+    store.subscribe(() => seen.push(store.getSnapshot().kind));
+    const next = () => {
+      const request = waiting.shift();
+      if (!request) throw new Error('Nothing was asked');
+      return request;
+    };
+    return { page, store, seen, waiting, next };
+  }
+
+  it('is nobody’s without the server’s cookie, and nothing is asked', async () => {
+    for (const cookie of [
+      '',
+      'x=1',
+      'bot-arena-signed-in=',
+      'xbot-arena-signed-in=1',
+      'a=bot-arena-signed-in=1',
+    ]) {
+      const { store, waiting } = openPage(cookie);
+      await store.look();
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+      expect(waiting).toEqual([]);
+    }
+  });
+
+  it('is asked for once at a time, and again after a minute', async () => {
+    const { page, store, waiting, next } = openPage('a=1; bot-arena-signed-in=1; b=2');
+    expect(store.getSnapshot()).toEqual({ kind: 'loading' });
+    const looks = [store.look(), store.look()];
+    expect(waiting).toHaveLength(1);
+    const request = next();
+    expect(request.path).toBe('/api/me');
+    await request.answer(200, me);
+    await Promise.all(looks);
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+
+    page.time = FRESH_TIME - 1;
+    await store.look();
+    expect(waiting).toEqual([]);
+    page.time = FRESH_TIME;
+    const look = store.look();
+    // What is known stays on the screen.
+    expect(store.getSnapshot().kind).toBe('signed-in');
+    await next().answer(200, other);
+    await look;
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+  });
+
+  it('stays when the server is down later, and ends when the server says so', async () => {
+    const { page, store, next } = openPage();
+    void store.look();
+    await next().answer(200, me);
+    for (const status of [0, 500, 503]) {
+      page.time += FRESH_TIME;
+      void store.look();
+      await next().answer(status);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+    }
+    // It asks again the next time, without waiting a minute.
+    void store.look();
+    await next().answer(401, { error: 'signed-out' });
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+  });
+
+  it('can’t be reached at first, or gets an answer that makes no sense', async () => {
+    for (const [status, body] of [
+      [0],
+      [500],
+      [404],
+      [200, {}],
+      [200, { ...me, email: 'x' }],
+    ] as const) {
+      const { store, seen, next } = openPage();
+      void store.look();
+      await next().answer(status, body);
+      expect(seen).toEqual(['unavailable']);
+      void store.look();
+      await next().answer(200, me);
+      expect(seen).toEqual(['unavailable', 'loading', 'signed-in']);
+    }
+  });
+
+  it('ignores an answer from before the player signed out or changed the name', async () => {
+    const { store, next, page } = openPage();
+    void store.look();
+    const old = next();
+    const out = store.signOut();
+    await next().answer(204);
+    expect(await out).toBe(true);
+    await old.answer(200, me);
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+
+    void store.look();
+    await next().answer(200, me);
+    page.time += FRESH_TIME;
+    void store.look();
+    const stale = next();
+    const naming = store.setName('kilovolt');
+    await next().answer(200, other);
+    expect(await naming).toBe('saved');
+    await stale.answer(200, me);
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+  });
+
+  it('is still there if signing out fails', async () => {
+    for (const status of [0, 500, 403]) {
+      const { store, next } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      const out = store.signOut();
+      await next().answer(status);
+      expect(await out).toBe(false);
+      expect(store.getSnapshot().kind).toBe('signed-in');
+    }
+  });
+
+  it('says why a name isn’t saved', async () => {
+    for (const [status, body, result, kind] of [
+      [409, { error: 'name-taken' }, 'name-taken', 'signed-in'],
+      [409, { error: 'name-reserved' }, 'name-reserved', 'signed-in'],
+      [400, { error: 'invalid-request', issues: [] }, 'invalid-request', 'signed-in'],
+      [401, { error: 'signed-out' }, 'signed-out', 'signed-out'],
+      [429, { error: 'rate-limited' }, 'failed', 'signed-in'],
+      [500, { error: 'internal' }, 'failed', 'signed-in'],
+      [502, null, 'failed', 'signed-in'],
+      [200, { name: 1 }, 'failed', 'signed-in'],
+      [0, {}, 'failed', 'signed-in'],
+    ] as const) {
+      const { store, next } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      const naming = store.setName('nightshift');
+      await next().answer(status, body);
+      expect(await naming).toBe(result);
+      expect(store.getSnapshot().kind).toBe(kind);
+    }
+  });
+});

@@ -48,7 +48,42 @@ If the database isn't in N. Virginia, open **Settings → Functions → Function
 6. Open a pull request's preview and look at its build log. It should say `Database migrations: skipped, because this is not a production build.`
 7. Comment the production URL on the T03 issue and remove its `factory:blocked` label. Don't paste a connection string.
 
-Google sign-in has its own variables. T25 adds them here.
+### 6. Set up signing in with Google
+
+This is for the T30 issue, once the site is live. Until then, everything but ranked play works, and the "Sign in" button says that it isn't available. It costs nothing.
+
+**Your site's address** is the one that players use, such as `https://bot-arena-example.vercel.app`. If you want a domain of your own, connect it in Vercel first, because Google and the variables below must both have the final address.
+
+**At Google**, open [console.cloud.google.com](https://console.cloud.google.com) and sign in with the Google account that should own this:
+
+1. In the project list at the top, choose **New project**, name it "Bot Arena" and select it.
+2. Search for **Google Auth Platform**, open it and choose **Get started**. Enter "Bot Arena" as the app name, choose your email address where it asks for one, and choose **External** as the audience.
+3. Under **Audience**, choose **Publish app** and confirm, so that it says **In production**. While it says **Testing**, only people on a list can sign in. Google doesn't have to review the app, because it asks for nothing but an ID.
+4. Leave **Data Access** (the scopes) and the logo empty. A logo would need a review.
+5. Under **Clients**, choose **Create client**, then **Web application**.
+6. Leave **Authorized JavaScript origins** empty. Under **Authorized redirect URIs**, add your site's address followed by `/api/auth/callback/google`, for example `https://bot-arena-example.vercel.app/api/auth/callback/google`. It must be exactly that: `https`, no `www` that players don't use, and no `/` at the end.
+7. Choose **Create** and copy the client ID and the client secret. **Google may show the secret only this once.** Don't send it to anyone or paste it in an issue.
+
+**In Vercel**, under **Environment Variables**, add these three. Untick Preview and Development:
+
+| Variable | Value | Environments | Secret |
+|---|---|---|---|
+| `GOOGLE_CLIENT_ID` | The client ID. It ends in `.apps.googleusercontent.com` | **Production only** | No |
+| `GOOGLE_CLIENT_SECRET` | The client secret | **Production only** | Yes |
+| `SITE_URL` | Your site's address, with `https://` and nothing after the name | **Production only** | No |
+
+Never add `FAKE_SIGN_IN`. It's for development, and a build or a server that has it stops with an error.
+
+**Check it:**
+
+1. Redeploy, because a new variable only reaches new deployments.
+2. Open `/api/health`. `signIn` should be `configured`. If it's `not-configured`, none of the three variables is there. If it's `invalid`, one is missing or wrong, and the function's log in Vercel names it.
+3. Open the site at the address in `SITE_URL` and select **Sign in**. Google should ask which account to use. If it shows `redirect_uri_mismatch` instead, the address from step 6 isn't exactly right. A correction can take a few minutes to work.
+4. Choose an account. You should be back on the page you left, with **Choose a name** at the top.
+5. Reload the page, then select **Sign out**.
+6. Comment on the T30 issue that it works and remove its `factory:blocked` label. Don't paste the secret.
+
+If you change the site's address later, change it at Google and in `SITE_URL`. For a new secret, create one at Google, put it in Vercel, redeploy, and then delete the old one. That only interrupts sign-ins that are under way.
 
 ## How a deployment works
 
@@ -72,3 +107,26 @@ The log says why, without the database's address.
 | `55P03` | Another build or a busy table was in the way. Redeploy |
 | `… migration(s) would be skipped, so none were applied` | If a new migration is dated before one that already ran, generate it again so that it gets a later date. If an old one was edited, restore it and put the change in a new migration. Either way, use a new pull request |
 | Anything else | The migration itself has an error. Fix it in a new pull request |
+
+## If the database can't be reached
+
+`/api/health` says `unreachable`, and the function's log has `Database: unreachable (…)` with one of the codes above, or this one.
+
+| Message | What to do |
+|---|---|
+| `no answer` | It didn't answer within three seconds. It may only have been waking up, so open `/api/health` again. If it stays, check that the database isn't paused in Neon, and copy `DATABASE_URL` again |
+
+## If signing in doesn't work
+
+The player gets a message and can try again. The function's log has `Sign-in: failed (…)` with the reason. It never has an account, an email address or a secret.
+
+| Message | What to do |
+|---|---|
+| `not configured` | Do step 6, or step 3 if `/api/health` says that the database is `not-configured` |
+| `at Google: invalid_client` | `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is wrong, or the secret was deleted. Copy them again and redeploy |
+| `at Google: redirect_uri_mismatch` | The return address at Google isn't exactly the one in step 6 |
+| `at Google: invalid_grant` | An answer from Google was used twice or too late. Nothing to do, unless it's every time |
+| `at Google:` and another code | If it's `ECONNREFUSED`, `ENOTFOUND` or has `TIMEOUT` in it, Google couldn't be reached. Any other means that an answer didn't pass a check, so nobody was signed in |
+| `here:` and a code | The database couldn't be reached. See above |
+| `not under way here` | The player took more than 15 minutes, came back in another browser, opened Google's answer twice, or started at another address than `SITE_URL`. Nothing to do, unless it's every time |
+| `started elsewhere` | Another site linked to the sign-in address. It was refused, as it should be |

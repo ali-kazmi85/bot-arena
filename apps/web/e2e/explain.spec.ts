@@ -403,7 +403,7 @@ test('while it plays, the panel follows, and a screen reader hears only where it
   await page.evaluate(() => {
     const spoken: string[] = [];
     Object.assign(window, { spoken });
-    const status = document.querySelector('[role=status]');
+    const status = document.querySelector('main [role=status]');
     if (!status) throw new Error('Nothing is read out.');
     new MutationObserver(() => {
       if (status.textContent) spoken.push(status.textContent);

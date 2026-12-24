@@ -92,6 +92,11 @@ export class PracticeStore {
     return null;
   }
 
+  /** Whether a match would be gone after a reload. */
+  hasUnsaved(): boolean {
+    return this.unsaved.size > 0;
+  }
+
   /** Whether a stored match has a copy of this script, even one that can't be shown. */
   hasCopyOf(scriptId: string): boolean {
     return this.storedIds().some((id) => this.read(id)?.includes(JSON.stringify(scriptId)));

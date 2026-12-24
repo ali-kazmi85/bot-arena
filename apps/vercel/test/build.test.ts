@@ -1,7 +1,7 @@
 // Runs the build command from vercel.json, without Vercel's tools or an account.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -102,7 +102,12 @@ describe('a build served on this machine', () => {
     const response = await fetch(`${address}/api/health`);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: 'ok', commit, database: 'not-configured' });
+    expect(await response.json()).toEqual({
+      status: 'ok',
+      commit,
+      database: 'not-configured',
+      signIn: 'not-configured',
+    });
   });
 
   it.each([
@@ -147,15 +152,19 @@ describe('a build served on this machine', () => {
   });
 });
 
+/** Serves a copy of the build above, since a module reads its variables only once. */
+async function serveWith(name: string, env: Record<string, string>) {
+  const folder = join(temporary, name);
+  cpSync(join(temporary, 'served'), folder, { recursive: true });
+  for (const [variable, value] of Object.entries(env)) vi.stubEnv(variable, value);
+  return serveBuild(folder, 0).finally(() => {
+    vi.unstubAllEnvs();
+  });
+}
+
 describe('the API of a build that has a database', () => {
-  /** Serves a copy of the build above, since a module reads its variables only once. */
   async function health(name: string, address: string) {
-    const folder = join(temporary, name);
-    cpSync(join(temporary, 'served'), folder, { recursive: true });
-    vi.stubEnv('DATABASE_URL', address);
-    const server = await serveBuild(folder, 0).finally(() => {
-      vi.unstubAllEnvs();
-    });
+    const server = await serveWith(name, { DATABASE_URL: address });
     try {
       const { port } = server.address() as AddressInfo;
       const response = await fetch(`http://127.0.0.1:${port}/api/health`);
@@ -168,7 +177,7 @@ describe('the API of a build that has a database', () => {
   it.skipIf(postgres === undefined)('reaches it', async () => {
     expect(await health('reachable', postgres ?? '')).toEqual({
       status: 200,
-      body: { status: 'ok', commit: null, database: 'ok' },
+      body: { status: 'ok', commit: null, database: 'ok', signIn: 'not-configured' },
     });
   });
 
@@ -177,10 +186,58 @@ describe('the API of a build that has a database', () => {
 
     expect(await health('hosted', 'postgres://owner:s3cret@db-host.invalid/arena-db')).toEqual({
       status: 503,
-      body: { status: 'unavailable', commit: null, database: 'unreachable' },
+      body: {
+        status: 'unavailable',
+        commit: null,
+        database: 'unreachable',
+        signIn: 'not-configured',
+      },
     });
     expect(log.mock.calls).toEqual([['Database: unreachable (ENOTFOUND).']]);
     log.mockRestore();
+  });
+});
+
+describe('signing in to a build', () => {
+  const settings = {
+    GOOGLE_CLIENT_ID: '1234-abc.apps.googleusercontent.com',
+    GOOGLE_CLIENT_SECRET: 's3cret',
+    SITE_URL: 'https://arena.example',
+  };
+
+  it('is set up by three variables, and health repeats none of them', async () => {
+    const server = await serveWith('google', settings);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const text = await (await fetch(`http://127.0.0.1:${port}/api/health`)).text();
+      expect(JSON.parse(text)).toMatchObject({ status: 'ok', signIn: 'configured' });
+      expect(text).not.toMatch(/1234|s3cret|arena/);
+    } finally {
+      await once(server.close(), 'close');
+    }
+  });
+
+  it('has no fake Google in it, and refuses to start if one is asked for', async () => {
+    const api = join(temporary, 'served/functions/api.func');
+    expect(files(api).join('\n')).toContain('https://accounts.google.com');
+    expect(files(api).join('\n')).not.toMatch(/Fake Google|fake-client|fake-secret/);
+
+    for (const [index, env] of [
+      { FAKE_SIGN_IN: 'true' },
+      { ...settings, FAKE_SIGN_IN: 'true' },
+      { VERCEL: '1', VERCEL_ENV: 'preview', FAKE_SIGN_IN: '1' },
+    ].entries()) {
+      await expect(serveWith(`fake-${index}`, env)).rejects.toThrow('FAKE_SIGN_IN is set');
+    }
+  });
+
+  it.each(['production', 'preview'])('fails a %s build with the fake one', async (target) => {
+    const folder = join(temporary, `fake-${target}`);
+    const env = { VERCEL: '1', VERCEL_ENV: target, FAKE_SIGN_IN: 'true' };
+    const { code, log } = await build(`"${folder}"`, env);
+    expect(code).toBe(1);
+    expect(log).toContain('FAKE_SIGN_IN is set');
+    expect(existsSync(folder)).toBe(false);
   });
 });
 

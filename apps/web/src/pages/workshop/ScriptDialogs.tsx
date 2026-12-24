@@ -4,8 +4,8 @@ import { isNameTaken, nameProblem } from '../../scripts/names.ts';
 import type { SavedScript, UnreadableScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
 import { Dialog } from '../../ui/Dialog.tsx';
+import styles from '../../ui/Field.module.css';
 import { typeName } from './messages.ts';
-import styles from './ScriptDialogs.module.css';
 import { ScriptName } from './ScriptName.tsx';
 
 const cantDelete = 'This browser didn’t let the game delete it. It’s still there.';
