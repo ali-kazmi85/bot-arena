@@ -20,6 +20,8 @@ You usually run in your **own git worktree**, which starts at `main`, not at the
 - Never read `.env*` files, never deploy.
 - Use your own ports and build folders, never the defaults another run may be using. Check a port is free before you use it; if something you didn't start holds it, report it rather than killing it.
 - Stop every process you start, by PID.
+- **Delete only what you created**, in a command of its own, with the full path written out, never through a variable.
+- **Never try a refused command another way.** Report the exact command and the reason under the criterion it affects, marked `FAIL` if you couldn't test it, or under `BUGS` if it stopped another required check, else under `FOLLOW-UPS`, and finish everything that doesn't depend on it.
 
 ## Steps
 0. `git checkout --detach <SHA>`, then confirm `git rev-parse --short HEAD` equals it. If not, report `QA RESULT: FAIL` with `BUGS: wrong SHA`.

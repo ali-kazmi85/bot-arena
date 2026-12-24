@@ -43,6 +43,41 @@ it.each([
   expect(named.filter((file) => !existsSync(join(root, file)))).toEqual([]);
 });
 
+const deleting = [/delete/i, /only/i, /you created/i, /full path/i, /never.*variable/i];
+const refused = [/never/i, /refused/i, /another way/i, /exact command/i, /reason/i, /finish/i];
+const ownCommand = /command of its own/i;
+
+it.each([
+  ['builder', 'repo files', [/files in the repo/i, /\bWrite or Edit\b/]],
+  [
+    'builder',
+    'risky steps',
+    [
+      ownCommand,
+      /optional/i,
+      /risky/i,
+      /download/i,
+      /compiled/i,
+      /simulation/i,
+      /break/i,
+      /delet/i,
+    ],
+  ],
+  ['builder', 'deleting', deleting],
+  ['builder', 'refused commands', refused],
+  ['qa', 'deleting', [...deleting, ownCommand]],
+  ['qa', 'refused commands', [...refused, /FAIL/, /BUGS/]],
+  ['reviewer', 'deleting', [...deleting, ownCommand]],
+  ['reviewer', 'refused commands', refused],
+])('the %s definition has the rule about %s', (agent, _rule, parts) => {
+  // One list item or paragraph has to hold the whole rule, however its lines are wrapped.
+  const items = read(`.claude/agents/${agent}.md`)
+    .split(/\n\s*(?:\n|(?=(?:-|\d+\.) ))/)
+    .map((item) => item.replace(/\s+/g, ' '));
+
+  expect(items.filter((item) => parts.every((part) => part.test(item)))).toHaveLength(1);
+});
+
 it('finds only the final decisions comments the owner’s account posted', () => {
   const [, heading] = /first line is the heading `([^`]+)`/.exec(skill) ?? [];
   expect(heading).toBeDefined();
