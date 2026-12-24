@@ -472,6 +472,40 @@ describe('when something goes wrong', () => {
     await audit(db, first);
   });
 
+  it('runs that wait for the database leave connections for everyone else', async ({
+    database,
+  }) => {
+    const { db, url } = database;
+    const { versionId } = await start(database);
+    const versionIds = [versionId];
+    while (versionIds.length < 8) {
+      versionIds.push(await enter(database, (await addPlayer(db)).id));
+    }
+    const api = openDatabase(url);
+    const admin = await connect(url);
+    try {
+      await admin.query('begin; select from players for update');
+      const runs = Promise.all(versionIds.map(rankingOf(api)));
+      // Both connections that ranking may use wait for the lock.
+      await expect
+        .poll(async () => {
+          const { rows } = await db.execute(sql`select from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`);
+          return rows.length;
+        })
+        .toBe(2);
+      expect(await api.isReachable()).toBe(true);
+      await admin.query('commit');
+      await runs;
+    } finally {
+      await admin.end();
+      await api.close();
+    }
+    for (const id of versionIds) {
+      expect(await readRun(db, id)).toMatchObject({ status: 'ranked' });
+    }
+  });
+
   it('a step that never works makes it fail, and the ratings stay', async ({ database }) => {
     const { db } = database;
     const { me, versionId } = await start(database);

@@ -73,10 +73,10 @@ export function createRanking(
       }
     } catch (error) {
       if (error instanceof TakenOver) return;
+      // If this doesn't work either, the run is picked up again later.
+      await limited(() => failRun(db, run));
       // Never the error itself, which can have a script in it.
       console.error(`Ranking: version ${run.versionId} failed (${codeOf(error)}).`);
-      // If this fails too, the run is picked up again later.
-      await limited(() => failRun(db, run));
     }
   }
 
