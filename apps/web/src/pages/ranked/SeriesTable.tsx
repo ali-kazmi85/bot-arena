@@ -2,6 +2,7 @@ import { MATCHES_PER_SERIES, type Series } from '@bot-arena/contracts';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { changeText, outcomes, ratingText } from '../../ranked/words.ts';
+import { BuiltIn } from '../../ui/Table.tsx';
 import { rankedReplayLink } from '../replays/replayLink.ts';
 import styles from './SeriesTable.module.css';
 
@@ -51,7 +52,7 @@ export function SeriesTable({ title, series, children }: Props) {
             <tr key={opponent.id} role="row">
               <th role="rowheader" scope="row" className={styles.opponent}>
                 {opponent.name}
-                {opponent.builtIn && <span className={styles.builtIn}> built-in bot</span>}
+                {opponent.builtIn && <BuiltIn />}
               </th>
               <td role="cell" className={styles.number} data-label="Their rating">
                 {ratingText(opponentRating)}
