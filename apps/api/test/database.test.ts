@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { connect, postgres, withDatabase } from './database.ts';
+import { addressOf, connect, overIPv4, postgres, withDatabase } from './database.ts';
 
 const harness = resolve(import.meta.dirname, 'database.ts');
 const children: ChildProcess[] = [];
@@ -39,7 +39,20 @@ async function existing(names: string[]): Promise<number | null> {
   }
 }
 
+it('no address can lead a connection to itself', () => {
+  const [before, after] = ['postgres://me:localhost@', ':55432/localhost'];
+  for (const host of ['localhost', '127.0.0.1']) {
+    expect(overIPv4(before + host + after)).toBe(`${before}127.0.0.1${after}`);
+  }
+});
+
 describe.skipIf(postgres === undefined)('withDatabase', () => {
+  it('uses such an address for every database', () => {
+    for (const url of [postgres ?? '', addressOf('other')]) {
+      expect(new URL(url).hostname).toBe('127.0.0.1');
+    }
+  });
+
   it('removes the database, also after a failure', async () => {
     let names: string[] = [];
     const run = withDatabase((url, withCopy) =>

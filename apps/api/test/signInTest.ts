@@ -57,8 +57,21 @@ export class Browser {
     return response.headers.get('location');
   }
 
-  async signIn(account: string, answer?: Answer, returnTo?: string): Promise<string | null> {
-    return this.comeBack(this.answer(await this.start(returnTo), account, answer));
+  /** Throws if a normal answer signs nobody in, so that a test fails here and not later. */
+  async signIn(account: string, answer: Answer = 'normal', returnTo?: string) {
+    const failed = (status: string) =>
+      new Error(`Signing in failed (${status}). ${this.#world.logged()}`);
+    const address = await this.start(returnTo);
+    if (!URL.canParse(address)) throw failed(`led to ${address || 'nowhere'}`);
+    const response = await this.request(this.answer(address, account, answer), {
+      headers: { 'sec-fetch-site': 'cross-site' },
+    });
+    const place = response.headers.get('location');
+    const isSignedIn = this.token !== undefined && !place?.includes('signInError=');
+    if (answer === 'normal' && !isSignedIn) {
+      throw failed(`${response.status}, back to ${place ?? 'nowhere'}`);
+    }
+    return place;
   }
 
   setName(name: unknown): Promise<Response> {

@@ -65,7 +65,7 @@ Any local Postgres from version 17 up will do. For one in Docker, choose a free 
 
 ```
 docker run -d --name bot-arena-dev -e POSTGRES_PASSWORD=local -p 127.0.0.1:55432:5432 postgres:17
-export DATABASE_URL=postgres://postgres:local@localhost:55432/postgres
+export DATABASE_URL=postgres://postgres:local@127.0.0.1:55432/postgres
 pnpm db:migrate                             # create or update the tables. Wait a moment for Postgres first
 pnpm dev                                    # /api/health now says "database":"ok"
 pnpm check                                  # also runs the database tests
@@ -74,6 +74,7 @@ docker rm -f -v bot-arena-dev               # remove it, with everything in it
 ```
 
 - **Only localhost.** Tests and local commands refuse any other `DATABASE_URL`: `pnpm check`, `pnpm test:e2e`, `pnpm dev`, `pnpm db:generate`, `pnpm db:migrate`, `pnpm serve:production` and drizzle-kit's own commands. The rule is `localAddress` in `apps/api/src/database/localAddress.ts`, and anything new that uses a database on a developer's machine must go through it. The host has to be `localhost` or `127.0.0.1`, with no options after a `?`, because those can name another host. It can't notice a tunnel from localhost to somewhere else, and drizzle-kit doesn't read our configuration if it's given `--url`, so never use that.
+- **Prefer `127.0.0.1` to `localhost`.** `localhost` is tried as `::1` first, where a container like the one above doesn't listen. On macOS, about one in 16,000 of those tries gets the port it's going to, from 49152 up, as its own. It's then connected to itself, and hangs. Tests replace `localhost` themselves.
 - **Tests never use the tables in `DATABASE_URL` itself.** They make databases of their own beside it, called `bot_arena_test_…`, and remove them, so several runs can share a server. A run that was stopped can leave some behind. The next test that uses a database removes them.
 - **In CI**, a missing `DATABASE_URL` is an error, so these tests can't be skipped there unnoticed.
 

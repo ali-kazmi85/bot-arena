@@ -9,9 +9,21 @@ import { localAddress } from '../src/database/localAddress.ts';
 export const postgres = readAddress(process.env['DATABASE_URL']);
 
 function readAddress(url: string | undefined): string | undefined {
-  if (url) return localAddress(url);
+  if (url) return overIPv4(localAddress(url));
   if (process.env['CI']) throw new Error('DATABASE_URL must be set in CI.');
   return undefined;
+}
+
+/**
+ * The same address with 127.0.0.1 instead of `localhost`, which would be tried as ::1 first. Often
+ * nothing listens there, and on macOS a new connection can then be given the very port it's going
+ * to, about once in 16,000 times for a high port such as 55432. It's then connected to itself: it
+ * hears only what it says, and hangs.
+ */
+export function overIPv4(url: string): string {
+  const address = new URL(url);
+  if (address.hostname === 'localhost') address.hostname = '127.0.0.1';
+  return address.href;
 }
 
 export async function connect(url: string, applicationName?: string): Promise<Client> {
