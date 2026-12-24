@@ -87,6 +87,8 @@ export interface World {
   /** The API's clock. Change it with `setTime`. */
   now: Date;
   browser: () => Browser;
+  /** What the API would do after its responses. It only happens if a test calls it. */
+  work: (() => Promise<void>)[];
   /** Everything that was logged. */
   logged: () => string;
 }
@@ -107,10 +109,14 @@ export const signInTest = baseDatabaseTest
         google,
         server,
         now,
+        work: [],
         options: {
           database: { ...database, isReachable: () => Promise.resolve(true) },
           signIn: google.settingsFor(SITE),
           clock: () => now,
+          background: (work) => {
+            world.work.push(work);
+          },
         },
         browser: () => new Browser(world),
         logged: () => log.mock.calls.flat().map(String).join('\n'),

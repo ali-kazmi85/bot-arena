@@ -20,6 +20,9 @@ const functionConfig = {
   runtime: 'nodejs24.x',
   handler: 'index.mjs',
   launcherType: 'Nodejs',
+  // In seconds, with the work after a response. It's the most that every plan allows. A ranking
+  // needs a few, and one that is cut off is picked up again.
+  maxDuration: 300,
 };
 
 const writeJson = (path: string, value: unknown) => {

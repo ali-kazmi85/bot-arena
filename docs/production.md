@@ -81,16 +81,17 @@ Never add `FAKE_SIGN_IN`. It's for development, and a build or a server that has
 3. Open the site at the address in `SITE_URL` and select **Sign in**. Google should ask which account to use. If it shows `redirect_uri_mismatch` instead, the address from step 6 isn't exactly right. A correction can take a few minutes to work.
 4. Choose an account. You should be back on the page you left, with **Choose a name** at the top.
 5. Reload the page, then select **Sign out**.
-6. Comment on the T30 issue that it works and remove its `factory:blocked` label. Don't paste the secret.
+6. Submit a bot to ranked play. It should be ranked within half a minute. If its progress stops, and only goes on 20 seconds later or more, the function doesn't go on after its response: check that **Fluid Compute** is on under **Settings → Functions**.
+7. Comment on the T30 issue that it works and remove its `factory:blocked` label. Don't paste the secret.
 
 If you change the site's address later, change it at Google and in `SITE_URL`. For a new secret, create one at Google, put it in Vercel, redeploy, and then delete the old one. That only interrupts sign-ins that are under way.
 
 ## How a deployment works
 
 - Merging to `main` deploys to production. Every other branch gets a preview, which has no database.
-- The build command writes the web app and the API to `.vercel/output`. Then, only for production, it applies new database migrations. If one fails, none of them apply, the build fails, and the site stays on the previous version.
+- The build command writes the web app and the API to `.vercel/output`. Then, only for production, it applies new database migrations and stores the built-in bots. If one fails, none of them apply, the build fails, and the site stays on the previous version.
 - The new site goes live a little after its migrations run, so a migration must also work with the version already running (ADR-005).
-- If two production builds overlap, the second waits up to 5 minutes for the first one's migrations. An older build that finishes last leaves a newer database as it is.
+- If two production builds overlap, the second waits up to 5 minutes for the first one's migrations. An older build that finishes last leaves the tables as they are. But if the two have different scripts for a built-in bot, the older one is active again, as a new version, until the next build.
 - **Rolling back in Vercel doesn't undo migrations.** The older version runs on the newer database, which is another reason they must be compatible.
 - **After an Instant Rollback, merging to `main` no longer changes the live site.** Vercel [stops assigning the production domain](https://vercel.com/docs/instant-rollback#undo-a-rollback) to new deployments. They still build as production, so they still update the database, and it moves further ahead of the version that's live. Fix the problem soon, or hold back pull requests that have migrations. To go back to normal, select **Manage** on the project's production deployment tile, choose the deployment with the fix and confirm. That puts it live, and later merges go live by themselves again.
 
@@ -115,6 +116,16 @@ The log says why, without the database's address.
 | Message | What to do |
 |---|---|
 | `no answer` | It didn't answer within three seconds. It may only have been waking up, so open `/api/health` again. If it stays, check that the database isn't paused in Neon, and copy `DATABASE_URL` again |
+
+## If a ranking fails
+
+The player can retry it. The function's log has one of these.
+
+| Message | What it means |
+|---|---|
+| `Ranking: trying again (…)` | A query failed. If it's rare, there is nothing to do. `55P03` is a player's row that was locked for more than 3 seconds, and other codes are in the tables above |
+| `Ranking: version … failed (…)` | It didn't work after six tries, or a match couldn't be played (`unknown`) |
+| `Ranking: stopped (…)` | The database couldn't be reached. The run goes on when its player looks at it again |
 
 ## If signing in doesn't work
 

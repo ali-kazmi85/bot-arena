@@ -4,6 +4,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client, DatabaseError } from 'pg';
+import { storeBuiltInBots } from './builtInBots.ts';
 
 /** Any fixed number, as long as nothing else in the database locks the same one. */
 const LOCK = 4_202_612;
@@ -20,6 +21,8 @@ interface Options {
    * table queue up behind it, so this is short.
    */
   waitForTables?: number;
+  /** Whether to store the built-in bots too, as `updateDatabase` does. */
+  bots?: boolean;
 }
 
 /** What went wrong, without any part of the database's address. */
@@ -55,7 +58,7 @@ function parseAddress(url: string): URL {
 
 async function run(
   client: Client,
-  { folder, waitForOthers, waitForTables }: Required<Options>,
+  { folder, waitForOthers, waitForTables, bots }: Required<Options>,
 ): Promise<void> {
   await client.connect();
   const setLockTimeout = (ms: number) =>
@@ -67,6 +70,7 @@ async function run(
   await setLockTimeout(waitForTables);
   await refuseSkipped(client, folder);
   await migrate(drizzle(client), { migrationsFolder: folder });
+  if (bots) await storeBuiltInBots(drizzle(client));
 }
 
 /**
@@ -105,7 +109,7 @@ async function refuseSkipped(client: Client, folder: string): Promise<void> {
  */
 export async function applyMigrations(
   url: string,
-  { folder = FOLDER, waitForOthers = 300_000, waitForTables = 10_000 }: Options = {},
+  { folder = FOLDER, waitForOthers = 300_000, waitForTables = 10_000, bots = false }: Options = {},
 ): Promise<void> {
   const address = parseAddress(url);
   let client: Client | undefined;
@@ -115,7 +119,7 @@ export async function applyMigrations(
     // A lost connection also rejects the query. Without a listener it would end the process
     // first, printing the client.
     client.on('error', () => undefined);
-    await run(client, { folder, waitForOthers, waitForTables });
+    await run(client, { folder, waitForOthers, waitForTables, bots });
   } catch (error) {
     // No `cause`: Node would print it, and it can have the address.
     // eslint-disable-next-line preserve-caught-error
@@ -124,3 +128,6 @@ export async function applyMigrations(
     await client?.end().catch(() => undefined);
   }
 }
+
+/** Gives a database everything this release needs: the tables, and the built-in bots as players. */
+export const updateDatabase = (url: string) => applyMigrations(url, { bots: true });

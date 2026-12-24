@@ -44,7 +44,7 @@ export function elsewhere(browser: Browser, world: World, options: Partial<World
   return other;
 }
 
-/** Ends every run that is under way, as ranking will. A player can then submit again. */
+/** Ends every run that is under way, without ranking it. A player can then submit again. */
 export const finishRuns = (db: Db) =>
   db.execute(sql`update ranking_runs set status = 'failed' where status = 'ranking'`);
 

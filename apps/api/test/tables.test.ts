@@ -57,6 +57,8 @@ const player = (name: string | null, subject: string) =>
 databaseTest('refuses rows that break a rule', async ({ database }) => {
   await withClients(database.url, async (client) => {
     await client.query(START);
+    // It would refuse the updates below before the rules that they are about. It has its own test.
+    await client.query('alter table matches disable trigger matches_keep_setup');
 
     const cases: [query: string, refusedBy: string | undefined][] = [
       // One active version, unique numbers.
@@ -348,6 +350,38 @@ databaseTest('keeps the result of a match and of a series', async ({ database })
       `update series set finished_at = null, opponent_rating = null, rating_change = null`,
       `delete from series`,
       `truncate series cascade`,
+    ]) {
+      expect(await refusal(client, query), query).toBe('23001');
+    }
+  });
+});
+
+databaseTest('keeps the setup of a match and the result of a run', async ({ database }) => {
+  await withClients(database.url, async (client) => {
+    await client.query(START);
+    for (const change of [
+      `seed = 'ffffff'`,
+      `player_bot = 'B'`,
+      `position = 9`,
+      `id = '${id(49)}'`,
+      `played_at = now(), reason = 'turn-limit', turns = 200, log_hash = '${HASH}', seed = 'ffffff'`,
+    ]) {
+      const query = `update matches set ${change} where position = 1`;
+      expect(await refusal(client, query), change).toBe('23001');
+    }
+
+    // Before it's ranked, a run can fail and go on.
+    for (const status of ['failed', 'ranking']) {
+      const query = `update ranking_runs set status = '${status}'`;
+      expect(await refusal(client, query)).toBeUndefined();
+    }
+    const ranked = `update ranking_runs set status = 'ranked', rating_before = 1, rating_after = 1, rank = 1`;
+    expect(await refusal(client, ranked)).toBeUndefined();
+    for (const query of [
+      `update ranking_runs set status = 'ranking', rating_after = null, rank = null`,
+      `update ranking_runs set status = 'failed', rating_after = null, rank = null`,
+      `update ranking_runs set rank = 2`,
+      `delete from ranking_runs`,
     ]) {
       expect(await refusal(client, query), query).toBe('23001');
     }

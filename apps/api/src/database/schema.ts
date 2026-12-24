@@ -7,6 +7,7 @@ import {
   check,
   doublePrecision,
   foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -23,6 +24,9 @@ import {
 // so the rules that need one are in `migrations/0001_final_rows.sql`:
 // - A version never changes, except for `active`, and is never removed.
 // - A match that was played and a series that was finished never change and are never removed.
+// And in `migrations/0003_ranked_runs.sql`:
+// - A run that ended as `ranked` never changes and is never removed.
+// - A match keeps its series, position, seed and sides, also before it's played.
 
 // JavaScript's dates have milliseconds. With more digits here, a time that was read and sent back
 // would no longer be equal to the stored one.
@@ -138,12 +142,19 @@ export const rankingRuns = pgTable(
       .default('ranking'),
     /** When the run last showed that it's alive. An old one can be picked up again. */
     heartbeatAt: time('heartbeat_at').notNull().defaultNow(),
+    /** Who is working on the run: a random ID, new each time that someone picks it up. */
+    worker: uuid('worker'),
+    /** How often it was picked up since it last finished a series. */
+    attempts: integer('attempts').notNull().default(0),
     ratingBefore: doublePrecision('rating_before'),
     /** This and `rank` are from when the run finished. */
     ratingAfter: doublePrecision('rating_after'),
     rank: integer('rank'),
   },
   (table) => [
+    index('ranking_runs_unfinished')
+      .on(table.heartbeatAt)
+      .where(sql`${table.status} = 'ranking'`),
     check('ranking_runs_status_valid', sql`${table.status} in ('ranking', 'ranked', 'failed')`),
     check(
       'ranking_runs_result_complete',
