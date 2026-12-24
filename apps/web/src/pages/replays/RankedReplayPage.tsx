@@ -4,6 +4,7 @@ import { useLocation, useParams } from 'react-router';
 import { SignInLink } from '../../account/SignInLink.tsx';
 import type { Account } from '../../account/store.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
+import { useAccountRetry } from '../../account/useAccountRetry.ts';
 import { ask, type Refusal, type WatchedMatch } from '../../ranked/api.ts';
 import { askAs } from '../../ranked/askAs.ts';
 import { useLoader } from '../../ranked/useLoader.ts';
@@ -14,6 +15,7 @@ import { Button } from '../../ui/Button.tsx';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { MessagePage } from '../../ui/MessagePage.tsx';
 import { Notice } from '../../ui/Notice.tsx';
+import { RetryButton } from '../../ui/RetryButton.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { EditSubmitted } from './EditSubmitted.tsx';
 import { lastTurns } from './lastTurns.ts';
@@ -109,9 +111,7 @@ function Refused({ refusal: { error, retryAfter }, isAsking, onRetry }: RefusedP
           ];
   return (
     <MessagePage title={title} message={message}>
-      <Button variant="main" aria-disabled={isAsking} onClick={onRetry}>
-        {isAsking ? 'Trying again…' : 'Try again'}
-      </Button>
+      <RetryButton variant="main" {...{ isAsking, onRetry }} />
       <ButtonLink variant="text" to="/leaderboard">
         See the leaderboard
       </ButtonLink>
@@ -124,12 +124,11 @@ function Refused({ refusal: { error, retryAfter }, isAsking, onRetry }: RefusedP
  * doesn't tell the next person at this computer who was there before.
  */
 function AccountNotice({ account, hadSession }: { account: Account; hadSession: boolean }) {
-  if (account.kind === 'unavailable') {
+  const { isUnavailable, isAsking, onRetry } = useAccountRetry();
+  if (isUnavailable) {
     return (
       <Notice message="Your account can’t be reached. If you played in this match, your script and what its sensors saw are missing.">
-        <Button variant="secondary" onClick={() => void accountStore.look()}>
-          Try again
-        </Button>
+        <RetryButton variant="secondary" {...{ isAsking, onRetry }} />
       </Notice>
     );
   }
@@ -193,9 +192,7 @@ function Watch({ visit, match, you, notice }: WatchProps) {
       {notice}
       {Object.keys(missing).length > 0 && (
         <Notice message={missingText(missing, cast.names, you)}>
-          <Button variant="secondary" aria-disabled={isAsking} onClick={again}>
-            {isAsking ? 'Trying again…' : 'Try again'}
-          </Button>
+          <RetryButton variant="secondary" isAsking={isAsking} onRetry={again} />
         </Notice>
       )}
       <Replay

@@ -1,0 +1,4 @@
+/* Takes no room before the first try. */
+.tries:empty {
+  position: absolute;
+}

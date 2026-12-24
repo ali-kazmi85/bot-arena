@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import type { Failure } from '../ranked/loader.ts';
 import { waitText } from '../ranked/words.ts';
-import { Button } from './Button.tsx';
 import styles from './LoadProblem.module.css';
+import { RetryButton } from './RetryButton.tsx';
 
 interface Props {
   /** What isn't there, as in “The leaderboard”. */
@@ -37,9 +37,7 @@ export function LoadProblem({ name, refusal, isAsking, onRetry }: Props) {
     <div className={styles.problem}>
       <p role="alert">{problemText(name, refusal)}</p>
       {refusal.error !== 'rate-limited' && (
-        <Button variant="secondary" aria-disabled={isAsking} onClick={onRetry}>
-          {isAsking ? 'Trying again…' : 'Try again'}
-        </Button>
+        <RetryButton variant="secondary" {...{ isAsking, onRetry }} />
       )}
     </div>
   );

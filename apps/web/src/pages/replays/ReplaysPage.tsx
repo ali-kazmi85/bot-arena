@@ -1,7 +1,8 @@
 import { useSearchParams } from 'react-router';
 import { SignInLink } from '../../account/SignInLink.tsx';
-import { accountStore, useAccount } from '../../account/useAccount.ts';
-import { Button } from '../../ui/Button.tsx';
+import { useAccount } from '../../account/useAccount.ts';
+import { useAccountRetry } from '../../account/useAccountRetry.ts';
+import { RetryButton } from '../../ui/RetryButton.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { PracticeMatches } from './PracticeMatches.tsx';
 import { RankedMatches } from './RankedMatches.tsx';
@@ -16,6 +17,7 @@ export function ReplaysPage() {
   const [search] = useSearchParams();
   const before = search.get('before');
   const account = useAccount();
+  const { isUnavailable, isAsking, onRetry } = useAccountRetry();
   const isOlder = before !== null && account.kind === 'signed-in';
   return (
     <div className={styles.page}>
@@ -26,19 +28,19 @@ export function ReplaysPage() {
         {account.kind === 'signed-in' && (
           <RankedMatches key={account.me.id} me={account.me} before={before} />
         )}
-        {account.kind === 'loading' && <p role="status">Your account is loading…</p>}
+        {account.kind === 'loading' && !isUnavailable && (
+          <p role="status">Your account is loading…</p>
+        )}
         {account.kind === 'signed-out' && (
           <div className={styles.way}>
             <p>Sign in to see your ranked matches. Anyone’s latest one is on the leaderboard.</p>
             <SignInLink>Sign in with Google</SignInLink>
           </div>
         )}
-        {account.kind === 'unavailable' && (
+        {isUnavailable && (
           <div className={styles.way}>
             <p>Your account can’t be reached, so your ranked matches can’t be listed right now.</p>
-            <Button variant="secondary" onClick={() => void accountStore.look()}>
-              Try again
-            </Button>
+            <RetryButton variant="secondary" {...{ isAsking, onRetry }} />
           </div>
         )}
       </section>
