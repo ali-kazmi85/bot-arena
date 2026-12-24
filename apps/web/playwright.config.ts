@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { newDatabaseName } from '../api/test/database.ts';
 import { e2ePorts } from './e2e/ports.ts';
 
 const { WEB_PORT, API_PORT } = e2ePorts();
@@ -20,6 +21,8 @@ if (!['', 'all'].includes(browsers)) {
 // Playwright stops its servers on SIGINT only. Other signals would end it and leave them running
 // with the ports held. Workers load this file too, but the main process owns the servers.
 if (process.env['TEST_WORKER_INDEX'] === undefined) {
+  // The API and the workers get it from here. A new name each time, so that runs can't meet.
+  process.env['E2E_DATABASE'] = newDatabaseName();
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
     // Not `once`: that would let a repeated signal end the process before the servers stop.
     process.on(signal, () => process.kill(process.pid, 'SIGINT'));
@@ -51,7 +54,14 @@ export default defineConfig({
       : [{ name: 'harness', testMatch: harness, timeout: 120_000 }]),
   ],
   webServer: [
-    { name: 'api', command: 'node ../api/src/server.ts', port: API_PORT, env },
+    {
+      name: 'api',
+      command: 'node e2e/api.ts',
+      port: API_PORT,
+      env,
+      // Time to remove its database.
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
+    },
     {
       name: 'web',
       command: `vite build --logLevel warn --outDir ${site} && vite preview --outDir ${site}`,
