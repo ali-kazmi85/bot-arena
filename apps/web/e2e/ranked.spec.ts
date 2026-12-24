@@ -364,14 +364,15 @@ test.describe('with a database', () => {
 /** Signs a made-up player in, and answers for the server from the contract's examples. */
 async function pretend(page: Page, answers: { version?: () => Version | null; me?: Me } = {}) {
   const [me] = apiExamples.getMe.success;
-  await page
-    .context()
-    .addCookies([{ name: 'bot-arena-signed-in', value: 'x', domain: '127.0.0.1', path: '/' }]);
   await page.route('**/api/me', (route) => route.fulfill({ json: answers.me ?? me }));
   await page.route('**/api/versions/*', async (route) => {
     const version = answers.version?.();
     await (version ? route.fulfill({ json: version }) : route.abort());
   });
+  // The last step, because an open page asks who it is as soon as the cookie is there.
+  await page
+    .context()
+    .addCookies([{ name: 'bot-arena-signed-in', value: 'x', domain: '127.0.0.1', path: '/' }]);
 }
 const [waiting, halfway, ranked, failed] = apiExamples.getVersion.success as [
   Version,
