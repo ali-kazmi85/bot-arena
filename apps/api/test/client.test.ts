@@ -178,6 +178,22 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     });
   });
 
+  it('gives up on a query that gets no answer, after ten seconds', async () => {
+    await withDatabase(async (url) => {
+      const network = new Network();
+      await network.up();
+      const database = open(network.to(url));
+      await database.db.execute('select 1');
+      network.silent = true;
+      const start = performance.now();
+      await expect(database.db.execute('select 1')).rejects.toThrow();
+      expect(performance.now() - start).toBeLessThan(12_000);
+      await database.close();
+      opened.splice(0);
+      await network.down();
+    });
+  }, 30_000);
+
   it('survives losing a connection that a transaction holds, between two queries', async () => {
     await withDatabase(async (url) => {
       const database = open(url);
