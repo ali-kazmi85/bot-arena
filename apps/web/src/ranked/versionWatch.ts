@@ -1,5 +1,6 @@
 import type { Version } from '@bot-arena/contracts';
 import type { Answer, Ask } from './api.ts';
+import type { Clock } from './clock.ts';
 import { askedPause, HIDDEN_PAUSE, PAUSE, pauseAfter } from './pauses.ts';
 
 export interface Watched {
@@ -13,13 +14,8 @@ export interface Watched {
   isSlow: boolean;
 }
 
-export interface WatchedPage {
+export interface WatchedPage extends Clock {
   ask: Ask;
-  isHidden: () => boolean;
-  /** Calls back after so many milliseconds, unless what it returns is called before. */
-  wait: (milliseconds: number, done: () => void) => () => void;
-  /** A clock for measuring, in milliseconds. */
-  now: () => number;
 }
 
 /** After so long without a step, the page says that it takes longer. A step takes a second or two. */

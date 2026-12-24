@@ -1,4 +1,4 @@
-import { submitRequestSchema, type SubmitRequest, type Version } from '@bot-arena/contracts';
+import { submitRequestSchema, type SubmitRequest } from '@bot-arena/contracts';
 import type { Ask, Refusal } from './api.ts';
 
 export type SubmitResult =
@@ -35,7 +35,7 @@ export interface Submission {
 }
 
 /** Whether a version is exactly this script and name, in whatever order its fields are. */
-export function isSame({ botName, script }: Version, request: SubmitRequest): boolean {
+export function isSame({ botName, script }: SubmitRequest, request: SubmitRequest): boolean {
   const written = (value: SubmitRequest) => JSON.stringify(submitRequestSchema.parse(value));
   return written({ botName, script }) === written(request);
 }

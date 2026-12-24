@@ -3,7 +3,10 @@ import { apiExamples } from '@bot-arena/contracts/fixtures';
 import { expect, it } from 'vitest';
 import { createAsk } from './api.ts';
 
-const names = ['getMe', 'submitVersion', 'getVersion', 'retryRanking'] as const;
+const names = [
+  ...(['getMe', 'submitVersion', 'getVersion', 'retryRanking'] as const),
+  ...(['listMatches', 'getMatch', 'getTrace', 'getLeaderboard'] as const),
+];
 const none = { refusal: { error: 'no-answer' } };
 
 /** Asks a server that always gives the same answer. */
@@ -34,10 +37,12 @@ it('sends an ID in the address, and a body as JSON', async () => {
   await ask('getVersion', { id: 'a/../b?c' });
   await ask('submitVersion', { body: { botName: 'é' } });
   await ask('getMe');
+  await ask('getTrace', { id: 'a', query: { bot: 'A&x=é' } });
   expect(seen).toEqual([
     ['GET', '/api/versions/a%2F..%2Fb%3Fc', undefined],
     ['POST', '/api/versions', '{"botName":"é"}'],
     ['GET', '/api/me', undefined],
+    ['GET', '/api/matches/a/trace?bot=A%26x%3D%C3%A9', undefined],
   ]);
 });
 
@@ -76,5 +81,17 @@ it('reads how long to wait, if it’s a whole number of seconds', async () => {
   expect(await wait('12')).toEqual({ error: 'rate-limited', retryAfter: 12 });
   for (const value of ['0', '-1', '1.5', 'soon', 'Wed, 21 Oct 2026 07:28:00 GMT', '']) {
     expect(await wait(value), value).toEqual({ error: 'rate-limited' });
+  }
+});
+
+it('passes on a match whose log is wrong, for the replay to explain, but nothing else wrong', async () => {
+  const [match] = apiExamples.getMatch.success;
+  if (!match) throw new Error('There is no example');
+  const ask = (body: unknown) => askOf(() => json(body, 200))('getMatch');
+  for (const log of [{ ...match.log, logVersion: 2 }, null, 'x', []]) {
+    expect(await ask({ ...match, log })).toEqual({ value: { ...match, log } });
+  }
+  for (const wrong of [{ players: {} }, { script: {} }, { id: 'x' }, { playedAt: 'now' }]) {
+    expect(await ask({ ...match, ...wrong })).toEqual(none);
   }
 });

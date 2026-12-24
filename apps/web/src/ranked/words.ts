@@ -1,11 +1,13 @@
 import {
   MATCHES_PER_SERIES,
   MAX_OPPONENTS,
+  type EventLog,
   type Outcome,
   type Series,
   type Version,
 } from '@bot-arena/contracts';
 
+type Result = EventLog['result'];
 type Ranked = Extract<Version['ranking'], { status: 'ranked' }>;
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
@@ -33,6 +35,11 @@ export const outcomes = {
   draw: { letter: 'D', word: 'Draw' },
   loss: { letter: 'L', word: 'Loss' },
 } as const satisfies Record<Outcome, { letter: string; word: string }>;
+
+/** How a match went, as in “Win on turn 25”. */
+export function resultText(outcome: Outcome, { reason, turns }: Pick<Result, 'reason' | 'turns'>) {
+  return `${outcomes[outcome].word} ${reason === 'turn-limit' ? 'at the turn limit' : `on turn ${turns}`}`;
+}
 
 /** What follows the bot's name in the heading. */
 export function headline({ ratingBefore, ratingAfter }: Ranked): string {
@@ -99,6 +106,12 @@ export function whenText(time: Date, now: Date, timeZone?: string): string {
   const day = (date: Date) => date.toLocaleDateString('en-CA', { timeZone });
   const clock = time.toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
   return `${clock} ${day(time) === day(now) ? 'today' : 'tomorrow'}`;
+}
+
+const dates = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+/** A moment on the player's own clock. `null` for a number that is no time, which storage can have. */
+export function dateText(time: number): string | null {
+  return Number.isNaN(new Date(time).getTime()) ? null : dates.format(time);
 }
 
 /** How long to wait, for a player who can't do anything but wait. */

@@ -72,6 +72,13 @@
   background: none;
 }
 
+/* The end of a list, where there is no other page. */
+.ended {
+  border-color: var(--color-line);
+  color: var(--color-line-control);
+  cursor: default;
+}
+
 .text {
   padding: 8px 0;
   border: 0;
