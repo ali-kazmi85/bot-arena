@@ -42,7 +42,7 @@ for (const path of screens) {
         path.includes('bot=hunter&editor=')
           ? 'Run match'
           : expect.stringMatching(
-              /^(Build with blocks|Choose a bot|Go to the home page|See your scripts|Sign in with Google)$/,
+              /^(Build with blocks|Choose a bot|Go to the home page|See the leaderboard|See your scripts|Sign in with Google)$/,
             ),
       ]);
     });
