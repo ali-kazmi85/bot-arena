@@ -29,10 +29,8 @@ afterEach(async () => {
 /** Stands between the API and Postgres, so that a test can take the database away. */
 class Network {
   silent = false;
-  connections = 0;
   readonly #sockets = new Set<Socket>();
   readonly #server = createServer((socket) => {
-    this.connections += 1;
     const target = new URL(postgres ?? 'postgres://localhost');
     const other = connectSocket(Number(target.port || 5432), '127.0.0.1');
     for (const [from, to] of [
@@ -92,11 +90,15 @@ describe('an address that can not work', () => {
   });
 
   it('is given up on after three seconds if nothing answers', async () => {
-    const network = new Network();
-    network.silent = true;
-    await network.up();
+    const sockets: Socket[] = [];
+    const server = createServer((socket) => {
+      socket.on('error', () => undefined);
+      sockets.push(socket);
+    });
+    await once(server.listen(0, '127.0.0.1'), 'listening');
+    const { port } = server.address() as AddressInfo;
     try {
-      const database = open(network.to('postgres://owner:s3cret@db-host/arena-db'));
+      const database = open(`postgres://owner:s3cret@127.0.0.1:${port}/arena-db`);
       const start = performance.now();
       const answers = await Promise.all(Array.from({ length: 50 }, () => database.isReachable()));
       const took = performance.now() - start;
@@ -105,10 +107,11 @@ describe('an address that can not work', () => {
       expect(took).toBeGreaterThan(2_900);
       expect(took).toBeLessThan(4_500);
       // Requests that wait together don't each take a connection.
-      expect(network.connections).toBe(1);
+      expect(sockets).toHaveLength(1);
       expect(logged()).toBe('Database: unreachable (no answer).');
     } finally {
-      await network.down();
+      for (const socket of sockets) socket.destroy();
+      await once(server.close(), 'close');
     }
   });
 });
