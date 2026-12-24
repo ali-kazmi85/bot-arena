@@ -129,7 +129,11 @@ describe('a match', () => {
       ['matches', `player_bot = case player_bot when 'A' then 'B' else 'A' end`, 'log'],
       ['matches', `log_hash = '${'0'.repeat(64)}'`, 'log'],
       ['matches', `winner = case winner when 'A' then 'B' else 'A' end`, 'another result'],
-      ['matches', `reason = 'turn-limit', winner = null`, 'another result'],
+      [
+        'matches',
+        `reason = case reason when 'destroyed' then 'turn-limit' else 'destroyed' end`,
+        'another result',
+      ],
       ['matches', `turns = turns + 1`, 'another result'],
       ['matches', `map_id = 'arena-2'`, '(engine 1.0.0)'],
       ['matches', `engine_version = '0.9.0'`, '(engine 0.9.0)'],

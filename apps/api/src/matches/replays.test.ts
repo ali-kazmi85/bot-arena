@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
 import { playMatch, serializeLog } from '@bot-arena/engine';
 import { arena1 } from '@bot-arena/contracts';
 import { builtInPrograms } from '@bot-arena/script';
@@ -84,8 +85,11 @@ it('refuses more matches than can wait, and nothing that is on its way or kept',
   gate = new Promise((resolve) => (release = resolve));
   const all = waiting.map((match) => replays.logOf(match));
   const joined = replays.runOf(waiting[0], 'A');
-  expect(await replays.logOf(extra)).toEqual({ error: 'rate-limited' });
-  expect(await replays.runOf(extra, 'A')).toEqual({ error: 'rate-limited' });
+  // At once, although nothing else gets an answer.
+  for (const asked of [replays.logOf(extra), replays.runOf(extra, 'A')]) {
+    const answer = await Promise.race([asked, setImmediate('waiting')]);
+    expect(answer).toEqual({ error: 'rate-limited' });
+  }
   expect(await replays.logOf(kept)).toHaveProperty('log');
   release?.();
   for (const result of await Promise.all(all)) expect(result).toHaveProperty('log');
