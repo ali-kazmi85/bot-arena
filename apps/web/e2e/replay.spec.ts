@@ -476,6 +476,21 @@ test('sensors are drawn only from a trace, and the switch hides them', async ({ 
   await expect(sensors).toHaveCount(0);
   await expect(part(page, 'shot')).toHaveCount(1);
 
+  // From here on there is no trace to draw them from, so none may be drawn, not even for a moment.
+  await page.evaluate(() => {
+    const drawn: string[] = [];
+    Object.assign(window, { drawn });
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        for (const { attributes } of [node, ...node.querySelectorAll('*')]) {
+          const name = attributes.getNamedItem('data-part')?.value ?? '';
+          if (['scan', 'radar', 'shot'].includes(name)) drawn.push(name);
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+
   // Without a trace there is nothing to switch, and nothing says so.
   await show(page, { log: everyEffect.log, cast: everyEffect.cast });
   await goTo(page, 1);
@@ -490,6 +505,9 @@ test('sensors are drawn only from a trace, and the switch hides them', async ({ 
   await goTo(page, 1);
   await expect(part(page, 'shot')).toHaveCount(1);
   await expect(sensors).toHaveCount(0);
+  // Only the shot of each of the two matches.
+  const drawn = await page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+  expect(drawn).toEqual(['shot', 'shot']);
 });
 
 test('a log that can’t be shown gives a message and no player', async ({ page }) => {
