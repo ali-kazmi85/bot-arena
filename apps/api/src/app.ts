@@ -5,6 +5,7 @@ import type { Database } from './database/client.ts';
 import { codeOf } from './errorCode.ts';
 import { noStore, refuseCrossSite, sendError } from './http.ts';
 import { addMe } from './me.ts';
+import { createRanking } from './ranking/index.ts';
 import { addSignIn } from './signIn/index.ts';
 import type { SignInOptions } from './signIn/index.ts';
 import { addVersions } from './versions/index.ts';
@@ -17,9 +18,20 @@ export interface AppOptions {
   /** From `signInFromEnv`. Without it, or without a database, nobody can sign in. */
   signIn?: SignInOptions | 'invalid' | undefined;
   clock?: () => Date;
+  /**
+   * Starts work that goes on after the response. It's called while the request is handled, and the
+   * work never throws. A host that stops a program between requests has to be told to wait for it.
+   */
+  background?: (work: () => Promise<void>) => void;
 }
 
-export function createApp({ commit, database, signIn, clock = () => new Date() }: AppOptions = {}) {
+export function createApp({
+  commit,
+  database,
+  signIn,
+  clock = () => new Date(),
+  background = (work) => void work(),
+}: AppOptions = {}) {
   // Health is public, so a variable set to the wrong value must not be repeated there.
   const deployed = commit !== undefined && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
   const options = signIn === 'invalid' ? undefined : signIn;
@@ -40,7 +52,11 @@ export function createApp({ commit, database, signIn, clock = () => new Date() }
   });
   const signedIn = addSignIn(app, options, database, clock);
   addMe(app, signedIn, database?.db);
-  addVersions(app, signedIn, database, clock);
+  const rankVersion = database && createRanking(database);
+  const rank = (versionId: string) => {
+    if (rankVersion) background(() => rankVersion(versionId));
+  };
+  addVersions(app, signedIn, database, clock, rank);
 
   app.notFound((c) => c.json({ error: 'not-found' } satisfies ApiError, 404));
   app.onError((error, c) => {

@@ -1,5 +1,6 @@
 // Runs the build command from vercel.json, without Vercel's tools or an account.
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -7,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { updateDatabase } from '../../api/src/database/migrations.ts';
 import { connect, postgres, withDatabase } from '../../api/test/database.ts';
 import { serveBuild } from '../src/serve.ts';
 
@@ -198,13 +200,13 @@ describe('the API of a build that has a database', () => {
   });
 });
 
-describe('signing in to a build', () => {
-  const settings = {
-    GOOGLE_CLIENT_ID: '1234-abc.apps.googleusercontent.com',
-    GOOGLE_CLIENT_SECRET: 's3cret',
-    SITE_URL: 'https://arena.example',
-  };
+const settings = {
+  GOOGLE_CLIENT_ID: '1234-abc.apps.googleusercontent.com',
+  GOOGLE_CLIENT_SECRET: 's3cret',
+  SITE_URL: 'https://arena.example',
+};
 
+describe('signing in to a build', () => {
   it('is set up by three variables, and health repeats none of them', async () => {
     const server = await serveWith('google', settings);
     try {
@@ -238,6 +240,56 @@ describe('signing in to a build', () => {
     expect(code).toBe(1);
     expect(log).toContain('FAKE_SIGN_IN is set');
     expect(existsSync(folder)).toBe(false);
+  });
+});
+
+describe('ranking in a build', () => {
+  it('gives Vercel the work that goes on after the response', () => {
+    const { runtime, maxDuration } = JSON.parse(
+      readFileSync(join(temporary, 'served/functions/api.func/.vc-config.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    expect({ runtime, maxDuration }).toEqual({ runtime: 'nodejs24.x', maxDuration: 300 });
+  });
+
+  it.skipIf(postgres === undefined)('ranks a submission with it', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const waiting: Promise<unknown>[] = [];
+    // What Vercel gives a function, as its package `@vercel/functions` reads it.
+    vi.stubGlobal(Symbol.for('@vercel/request-context'), {
+      get: () => ({ waitUntil: (work: Promise<unknown>) => waiting.push(work) }),
+    });
+    await withDatabase(async (database) => {
+      await updateDatabase(database);
+      const client = await connect(database);
+      const server = await serveWith('ranking', { ...settings, DATABASE_URL: database });
+      try {
+        const token = 'a-token';
+        const hash = createHash('sha256').update(token).digest('hex');
+        await client.query(
+          `with player as (insert into players (google_subject, name) values ('1', 'nightshift') returning id)
+           insert into sessions (token_hash, player_id, expires_at)
+           select '${hash}', id, now() + interval '1 day' from player`,
+        );
+        const { port } = server.address() as AddressInfo;
+        const cookie = `__Host-bot-arena-session=${token}`;
+        const submit = await fetch(`http://127.0.0.1:${port}/api/versions`, {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/json' },
+          body: '{"botName":"Mine","script":{"astVersion":1,"body":[{"id":1,"type":"shoot"}]}}',
+        });
+        expect(submit.status).toBe(201);
+        expect(waiting).toHaveLength(1);
+        await Promise.all(waiting);
+        const { rows } = await client.query('select status from ranking_runs');
+        expect(rows).toEqual([{ status: 'ranked' }]);
+        expect(log.mock.calls).toEqual([]);
+      } finally {
+        await once(server.close(), 'close');
+        await client.end();
+      }
+    });
+    vi.unstubAllGlobals();
+    log.mockRestore();
   });
 });
 
@@ -296,7 +348,12 @@ describe('the migration step', () => {
         expect(log).toContain('Database migrations: done.');
         const client = await connect(database);
         try {
-          expect((await client.query('select * from players')).rows).toEqual([]);
+          const { rows } = await client.query(
+            'select name, active from players join versions on player_id = players.id order by 1',
+          );
+          expect(rows).toEqual(
+            ['Charger', 'Hunter', 'Sentry'].map((name) => ({ name, active: true })),
+          );
         } finally {
           await client.end();
         }
