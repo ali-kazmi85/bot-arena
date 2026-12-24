@@ -187,8 +187,8 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
       void accountStore.lookAgain();
       if (!isHere.current) return null;
       const state: BotLinkState = { script: id };
-      // In place of this screen, so that Back leads to the editor and not to submitting again.
-      void navigate(versionLink(result.id), { replace: true, state });
+      // Back leads here and not to Google. The button then says that this script was submitted.
+      void navigate(versionLink(result.id), { state });
       return null;
     }
     if (result.kind === 'same') setPast(result.id);

@@ -82,7 +82,7 @@
 
 /* It's always there, so that a screen reader hears what comes into it. */
 .message:empty {
-  margin-top: -16px;
+  position: absolute;
 }
 
 .next {
@@ -129,6 +129,10 @@
   display: grid;
   gap: 10px;
   margin-top: 20px;
+}
+
+.rules a {
+  display: inline-block;
 }
 
 @media (width < 1000px) {
