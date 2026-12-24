@@ -42,7 +42,7 @@ If the database isn't in N. Virginia, open **Settings → Functions → Function
 
 1. Redeploy the failed deployment. The build log should end with `Database migrations: done.`
 2. Open `/`, then open `/workshop?bot=hunter&editor=blocks` and refresh it. Both should show the app.
-3. Open `/api/health`. `commit` should be the latest commit on `main`. If it's `null`, system variables are still off: go back to step 3. `database` should be `ok`. If it's `not-configured`, `DATABASE_URL` is missing. If it's `unreachable`, the function's log in Vercel has the reason, as a code: see the table below.
+3. Open `/api/health`. `commit` should be the commit you deployed. After a **Redeploy**, that can be an older one than the latest on `main`. If it's `null`, system variables are still off: go back to step 3. `database` should be `ok`. If it's `not-configured`, `DATABASE_URL` is missing. If it's `unreachable`, the function's log in Vercel has the reason, as a code: see the table below.
 4. Open `/api/nope`. It should show `{"error":"not-found"}`.
 5. Open `/assets/nope.js`. It should be a 404 error, not the app.
 6. Open a pull request's preview and look at its build log. It should say `Database migrations: skipped, because this is not a production build.`
@@ -91,13 +91,21 @@ If you change the site's address later, change it at Google and in `SITE_URL`. F
 - Merging to `main` deploys to production. Every other branch gets a preview, which has no database.
 - The build command writes the web app and the API to `.vercel/output`. Then, only for production, it applies new database migrations and stores the built-in bots. If one fails, none of them apply, the build fails, and the site stays on the previous version.
 - The new site goes live a little after its migrations run, so a migration must also work with the version already running (ADR-005).
-- If two production builds overlap, the second waits up to 5 minutes for the first one's migrations. An older build that finishes last leaves the tables as they are. But if the two have different scripts for a built-in bot, the older one is active again, as a new version, until the next build.
+- If two production builds overlap, the second waits up to 5 minutes for the first one's migrations. If the first one is cancelled or loses its connection, the database notices and lets the second go on. An older build that finishes last leaves the tables as they are. But if the two have different scripts for a built-in bot, the older one is active again, as a new version, until the next build.
 - **Rolling back in Vercel doesn't undo migrations.** The older version runs on the newer database, which is another reason they must be compatible.
 - **After an Instant Rollback, merging to `main` no longer changes the live site.** Vercel [stops assigning the production domain](https://vercel.com/docs/instant-rollback#undo-a-rollback) to new deployments. They still build as production, so they still update the database, and it moves further ahead of the version that's live. Fix the problem soon, or hold back pull requests that have migrations. To go back to normal, select **Manage** on the project's production deployment tile, choose the deployment with the fix and confirm. That puts it live, and later merges go live by themselves again.
 
+## If a build fails while installing
+
+The site and the database stay as they are.
+
+| Message | What to do |
+|---|---|
+| `Cannot find matching keyid` | Vercel's Corepack is too old to check who signed this version of pnpm. In a pull request, put `npm install --global corepack@latest && corepack enable &&` in front of `installCommand` in `vercel.json`, which is [Vercel's fix](https://vercel.com/docs/errors/error-list#corepack-cannot-find-matching-keyid). Don't set `COREPACK_INTEGRITY_KEYS` to `0`, because that turns the check off |
+
 ## If a build fails while updating the database
 
-The log says why, without the database's address.
+The log says why, without the database's address. If it's a migration's fault, it names the file.
 
 | Message | What to do |
 |---|---|
@@ -105,8 +113,12 @@ The log says why, without the database's address.
 | `DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not` | System variables are off. Tick the box in step 3 and redeploy |
 | `The database address must be a postgres:// URL with a host` | Copy the string again, without quotes or a `psql` command around it |
 | `ENOTFOUND`, `ECONNREFUSED`, `28P01` or `3D000` | The host, port, password or database name is wrong. Copy the string again |
+| `the database stopped answering` or `timeout expired` | The connection was lost, or the database didn't wake up within 30 seconds. Wait a minute and redeploy. That's safe even if the update went through |
 | `55P03` | Another build or a busy table was in the way. Redeploy |
 | `… migration(s) would be skipped, so none were applied` | If a new migration is dated before one that already ran, generate it again so that it gets a later date. If an old one was edited, restore it and put the change in a new migration. Either way, use a new pull request |
+| `… migration(s) already ran with another date, so none were applied` | The date of an old migration was changed in `apps/api/migrations/meta/_journal.json`. Restore it in a new pull request |
+| `… has a transaction statement of its own` | Remove it from the file that is named, such as `commit`, in a new pull request. All new migrations already run in one transaction |
+| `57014` | A single step of the migration took more than 4 minutes. Split it or make it faster in a new pull request |
 | Anything else | The migration itself has an error. Fix it in a new pull request |
 
 ## If the database can't be reached
