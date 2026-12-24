@@ -217,7 +217,7 @@ describe('the account', () => {
     await next().answer(200, me);
     void store.lookAgain();
     await next().answer(401, { error: 'signed-out' });
-    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
   });
 
   it('stays when the server is down later, and ends when the server says so', async () => {
@@ -233,7 +233,7 @@ describe('the account', () => {
     // It asks again the next time, without waiting a minute.
     void store.look();
     await next().answer(401, { error: 'signed-out' });
-    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
   });
 
   it('can’t be reached at first, or gets an answer that makes no sense', async () => {

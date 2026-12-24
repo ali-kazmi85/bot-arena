@@ -133,7 +133,7 @@ function AccountNotice({ account, hadSession }: { account: Account; hadSession: 
       </Notice>
     );
   }
-  if (account.kind === 'signed-out' && hadSession) {
+  if (account.kind === 'signed-out' && (hadSession || account.hasExpired)) {
     return (
       <Notice message="You’re signed out. If you played in this match, sign in again to see your script and what its sensors saw.">
         <SignInLink>Sign in again</SignInLink>

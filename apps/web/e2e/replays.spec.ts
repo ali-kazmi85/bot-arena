@@ -113,6 +113,25 @@ const allOf = async (page: Page) =>
     ]),
   ]);
 
+/** As in a browser that doesn't tell a page about a cookie that another tab changed. */
+const hearNothing = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(window, 'cookieStore', { value: undefined });
+  });
+
+/** Everything that is on the page from now on, even for a moment. */
+async function watchTexts(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  await page.exposeFunction('note', (text: string) => seen.push(text));
+  await page.evaluate(() => {
+    const { note } = window as unknown as { note: (text: string) => void };
+    new MutationObserver(() => {
+      note(document.querySelector('main')?.textContent ?? '');
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  return seen;
+}
+
 /** Looks at every turn that could have an effect of a sensor. */
 async function expectNoSecrets(page: Page) {
   await inGrid(page).click();
@@ -233,8 +252,10 @@ test('an answer for one player that comes after another signed in never shows', 
     // The page may have given up on it already.
     await route.fulfill({ json: server.traces[bot] }).catch(() => undefined);
   };
+  await hearNothing(page);
   await page.goto(ADDRESS);
   await expect.poll(() => server.asked).toEqual(['A']);
+  const seen = await watchTexts(page);
   server.viewer = { id: idOf(9), name: 'third', builtIn: false };
   // The answer arrives before anything told this tab about the change.
   await pretendSession(page, 'y');
@@ -242,6 +263,7 @@ test('an answer for one player that comes after another signed in never shows', 
   await expect(timeline(page)).toBeVisible();
   await expect(header(page).getByRole('button', { name: 'third' })).toBeVisible();
   await expectNoSecrets(page);
+  expect(seen.filter((text) => text.includes(SCRIPT_TEXT))).toEqual([]);
   expect(server.asked).toEqual(['A']);
 });
 
@@ -336,23 +358,36 @@ test('without its trace, a match can still be watched, and says how to get the r
   await expect(notice(page)).toHaveCount(0);
   await expect(page.getByText(/^Turn 3 of \d+$/)).toBeVisible();
   expect(server.asked).toEqual(['A']);
+});
 
-  // The session ended on the server.
-  server.viewer = null;
-  server.onTrace = (route, bot) =>
-    bot === 'A'
-      ? route.fulfill({ status: 401, json: { error: 'signed-out' } })
-      : route.fulfill({ json: server.traces[bot] });
-  server.onMatch = async (route) => {
-    server.viewer = me;
-    await route.fulfill({ json: server.match });
+test('after the session ended, the match plays and says how to see the rest', async ({ page }) => {
+  const server = await serve(page, { A: me, B: other }, null);
+  const expectOffer = async () => {
+    await expect(notice(page)).toContainText('You’re signed out.');
+    await expect(notice(page).getByRole('link', { name: 'Sign in again' })).toBeVisible();
+    await expect(timeline(page)).toBeVisible();
+    await expect(yours(page)).toHaveCount(0);
+  };
+  // Before the page was opened.
+  await pretendSession(page);
+  await open(page, ADDRESS);
+  await expectOffer();
+  expect(server.asked).toEqual([]);
+
+  // Between who it is and what they may see.
+  server.viewer = me;
+  server.onTrace = async (route) => {
+    server.viewer = null;
+    await route.fulfill({ status: 401, json: { error: 'signed-out' } });
   };
   await open(page, ADDRESS);
-  server.viewer = null;
-  await expect(notice(page)).toContainText('You’re signed out.');
-  await expect(notice(page).getByRole('link', { name: 'Sign in again' })).toBeVisible();
+  await expectOffer();
+  expect(server.asked).toEqual(['A']);
+  // Someone who never signed in hears nothing about it.
+  await page.context().clearCookies({ name: 'bot-arena-signed-in' });
+  await open(page, ADDRESS);
   await expect(timeline(page)).toBeVisible();
-  await expect(yours(page)).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
 });
 
 test('trying again waits as long as the server asked for, and asks once', async ({ page }) => {
@@ -594,18 +629,12 @@ test('a list that comes after someone else signed in never shows', async ({ page
       .fulfill({ json: { matches: [summaryOf(1), summaryOf(2)], more: false } })
       .catch(() => undefined);
   };
+  await hearNothing(page);
   await page.goto('/replays');
   await expect.poll(() => list.asked.length).toBe(1);
   server.viewer = { id: idOf(9), name: 'third', builtIn: false };
   await pretendSession(page, 'y');
-  const seen: string[] = [];
-  await page.exposeFunction('note', (text: string) => seen.push(text));
-  await page.evaluate(() => {
-    const { note } = window as unknown as { note: (text: string) => void };
-    new MutationObserver(() => {
-      note(document.querySelector('main')?.textContent ?? '');
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
-  });
+  const seen = await watchTexts(page);
   held.resolve(undefined);
   await expect(main(page)).toContainText('You haven’t submitted a bot yet.');
   expect(seen.filter((text) => text.includes('rival'))).toEqual([]);
