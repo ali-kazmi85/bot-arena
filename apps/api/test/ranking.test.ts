@@ -46,6 +46,19 @@ const seriesOf = (db: Database['db'], versionId: string) =>
 const sum = async (db: Database['db']) =>
   [...(await ratingsOf(db)).values()].reduce((total, rating) => total + rating, 0);
 
+/** For a hang, not for speed: other test files keep the machine busy. */
+const PATIENTLY = { timeout: 10_000, interval: 20 };
+
+/** Waits until so many queries wait for a lock, in this test's database alone. */
+const blocked = (db: Database['db'], count: number) =>
+  expect
+    .poll(async () => {
+      const { rows } = await db.execute(sql`select from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`);
+      return rows.length;
+    }, PATIENTLY)
+    .toBe(count);
+
 /** Ten results with this many wins and draws, for the matches of a planned series. */
 function resultsOf(planned: { id: string; playerBot: 'A' | 'B' }[], wins: number, draws: number) {
   return planned.map(({ id, playerBot }, index): PlayedMatch => {
@@ -441,16 +454,7 @@ describe('when something goes wrong', () => {
       // It gives up on the commit after 0.5 s and on that connection a second later.
       const running = rankingOf(impatient)(versionId);
       // The next try starts while the first one is still going on, and waits for its locks.
-      await expect
-        .poll(
-          async () => {
-            const { rows } = await db.execute(sql`select from pg_stat_activity
-              where datname = current_database() and wait_event_type = 'Lock'`);
-            return rows.length;
-          },
-          { timeout: 10_000, interval: 20 },
-        )
-        .toBe(1);
+      await blocked(db, 1);
       expect((await seriesOf(db, versionId))[0]?.finishedAt).toBeNull();
       await running;
     } finally {
@@ -501,13 +505,7 @@ describe('when something goes wrong', () => {
       await admin.query('begin; select from players for update');
       const runs = Promise.all(versionIds.map(rankingOf(api)));
       // Both connections that ranking may use wait for the lock.
-      await expect
-        .poll(async () => {
-          const { rows } = await db.execute(sql`select from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`);
-          return rows.length;
-        })
-        .toBe(2);
+      await blocked(db, 2);
       expect(await api.isReachable()).toBe(true);
       await admin.query('commit');
       await runs;
@@ -574,37 +572,44 @@ describe('a worker', () => {
   it('shows that it is alive while all steps wait, so nobody takes its run', async ({
     database,
   }) => {
-    const { db, url } = database;
+    const { db } = database;
     await addPlayer(db);
     const versionIds: string[] = [];
     while (versionIds.length < 3) {
       versionIds.push(await enter(database, (await addPlayer(db)).id));
     }
     const { count, counted } = counting(database);
-    const admin = await connect(url);
+    // Once all three have their opponents, no step gets on until the test says so.
+    const { promise: released, resolve: release } = Promise.withResolvers<undefined>();
+    let waiting = 0;
+    const transaction: Database['transaction'] = async (run) => {
+      const planned = await db.selectDistinct({ id: series.versionId }).from(series);
+      if (planned.length === versionIds.length) {
+        waiting += 1;
+        await released;
+      }
+      return database.transaction(run);
+    };
+    const rank = rankingOf({ ...counted, transaction }, { beatEvery: 20 });
+    const running = Promise.all(versionIds.map(rank));
     try {
-      await admin.query('begin; select from players for update');
-      const running = Promise.all(versionIds.map(rankingOf(counted, { beatEvery: 20 })));
-      // Each has played a series. Two use the connections that steps can have, and the third waits.
-      await expect
-        .poll(async () => (await db.execute(sql`select from pg_locks where not granted`)).rows)
-        .toHaveLength(2);
+      // Two have the connections that steps can use, and the third waits behind them.
+      await expect.poll(() => waiting, PATIENTLY).toBe(2);
       for (const versionId of versionIds) {
         const seen = async () => (await readRun(db, versionId)).heartbeatAt.getTime();
         const last = await seen();
-        // Less than the time after which a step gives up on a lock and makes room.
-        await expect.poll(seen, { timeout: 2_000 }).toBeGreaterThan(last);
+        await expect.poll(seen, PATIENTLY).toBeGreaterThan(last);
         expect(await claimRun(db, crypto.randomUUID(), versionId)).toBeUndefined();
       }
-      await admin.query('commit');
-      await running;
-      // It's quiet afterwards.
-      const { updates } = count;
-      await db.execute(sql`select pg_sleep(0.2)`);
-      expect(count.updates).toBe(updates);
+      expect(waiting).toBe(2);
     } finally {
-      await admin.end();
+      release(undefined);
+      await running;
     }
+    // It's quiet afterwards.
+    const { updates } = count;
+    await db.execute(sql`select pg_sleep(0.2)`);
+    expect(count.updates).toBe(updates);
     for (const versionId of versionIds) {
       expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked', attempts: 0 });
     }
