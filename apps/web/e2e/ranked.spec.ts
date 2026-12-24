@@ -417,40 +417,47 @@ test.describe('with a database', () => {
     expect(await versionsOf(account)).toHaveLength(1);
   });
 
-  test('a script is never submitted for someone who signed in meanwhile', async ({
-    page,
-    context,
-  }) => {
-    const [first, second] = [await newPlayer(), await newPlayer()];
-    await store(page, { a: textScript('Mine', 'shoot') });
-    await page.goto(submitAddress);
-    await signIn(page, first.account);
-    const other = await context.newPage();
-    await open(other, '/replays');
-    // The page asks who it is, and the answer takes until someone else has signed in.
-    const asked = Promise.withResolvers<undefined>();
-    const held = Promise.withResolvers<undefined>();
-    await page.route(
-      '**/api/me',
-      async (route) => {
-        const response = await route.fetch();
-        asked.resolve(undefined);
-        await held.promise;
-        await route.fulfill({ response });
-      },
-      { times: 1 },
-    );
-    await toSubmit(page).click();
-    await asked.promise;
-    await header(other).getByRole('button').click();
-    await other.getByRole('button', { name: 'Sign out' }).click();
-    await signIn(other, second.account);
-    held.resolve(undefined);
-    await expect(message(page)).toContainText('Who is signed in to this browser has changed');
-    await expect(page.getByRole('heading', { name: `Submit as ${second.name}` })).toBeVisible();
-    expect(await versionsOf(first.account)).toEqual([]);
-    expect(await versionsOf(second.account)).toEqual([]);
-  });
+  for (const isTold of [true, false])
+    test(`a script is never submitted for someone who signed in meanwhile, ${isTold ? 'which the tab is told' : 'which nothing tells the tab'}`, async ({
+      page,
+      context,
+    }) => {
+      const [first, second] = [await newPlayer(), await newPlayer()];
+      await store(page, { a: textScript('Mine', 'shoot') });
+      if (!isTold) {
+        await page.addInitScript(() => {
+          Object.defineProperty(window, 'cookieStore', { value: undefined });
+        });
+      }
+      await page.goto(submitAddress);
+      await signIn(page, first.account);
+      const other = await context.newPage();
+      await open(other, '/replays');
+      // The page asks who it is, and the answer takes until someone else has signed in.
+      const asked = Promise.withResolvers<undefined>();
+      const held = Promise.withResolvers<undefined>();
+      await page.route(
+        '**/api/me',
+        async (route) => {
+          const response = await route.fetch();
+          asked.resolve(undefined);
+          await held.promise;
+          await route.fulfill({ response });
+        },
+        { times: 1 },
+      );
+      await toSubmit(page).click();
+      await asked.promise;
+      await header(other).getByRole('button').click();
+      await other.getByRole('button', { name: 'Sign out' }).click();
+      await signIn(other, second.account);
+      held.resolve(undefined);
+      await expect(message(page)).toContainText('Who is signed in to this browser has changed');
+      await expect(page.getByRole('heading', { name: `Submit as ${second.name}` })).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(first.name);
+      expect(await versionsOf(first.account)).toEqual([]);
+      expect(await versionsOf(second.account)).toEqual([]);
+    });
 
   for (const button of ['Improve this bot', 'Try again'])
     test(`“${button}” does nothing for someone who signed in meanwhile`, async ({
