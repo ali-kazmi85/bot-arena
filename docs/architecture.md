@@ -11,7 +11,7 @@ Decisions already made, and clarifications of rules the PRD leaves open. Builder
 | `packages/script` | `@bot-arena/script` | Text parser, formatter, warnings and the built-in bots |
 | `packages/match-cli` | `@bot-arena/match-cli` | Command-line match runner, determinism check, benchmark and tournament |
 | `apps/web` | `@bot-arena/web` | React app: workshop, viewers, ranked screens. The blocks are in `src/blocks`, loaded only where they're shown, and the 3D arena is in `src/replay/arena3d`. Playwright tests live in `apps/web/e2e` |
-| `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard. A plain Node app on standard Postgres. Its database migrations are in `migrations` |
+| `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard. A plain Node app on standard Postgres. Its tables are in `src/database/schema.ts`, and their migrations in `migrations` |
 | `apps/vercel` | `@bot-arena/vercel` | The only code that knows about Vercel: the production build, the API's function and the migration step |
 
 Dependencies point one way: `contracts` ← `engine` and `script` ← `match-cli`, `web` and `api` ← `vercel`. The engine never imports `script`.
@@ -32,11 +32,14 @@ pnpm test:e2e                               # the whole end-to-end suite
 pnpm test:e2e apps/web/e2e/home.spec.ts     # one file
 ```
 
+None of these needs a database, but without one the tests that use it are skipped, and there is no ranked play. "With a database" below says how to add one.
+
 | Variable | Used for | `pnpm dev` | `pnpm test:e2e` |
 |---|---|---|---|
 | `WEB_PORT` | Web app. It passes `/api` on to the API | 5173 | 4173 |
 | `API_PORT` | API | 8787 | 4174 |
 | `API_HOST` | The address the API listens on. By default, only this machine can reach it | 127.0.0.1 | 127.0.0.1 |
+| `DATABASE_URL` | A Postgres on localhost | none | none |
 
 To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
 
@@ -49,15 +52,37 @@ E2E_BROWSERS=all pnpm test:e2e                                        # add --pr
 
 If `E2E_BROWSERS` is unset or empty, only Chromium runs. Any value other than `all` is an error. CI's Docker image has all three browsers, but `.github/workflows/ci.yml` doesn't pass this variable into it. To run all three in CI, make them the default in `apps/web/playwright.config.ts`, which needs no workflow change. For a choice made in the workflow, set `E2E_BROWSERS` on the `pnpm test:e2e` step and add its name to that step's `--env-file` filter.
 
-`pnpm check` also tests database migrations if `DATABASE_URL` is set to a Postgres on localhost. Without it, those tests are skipped, except in CI, where a missing `DATABASE_URL` is an error. Each test makes a database of its own and removes it:
+### With a database
+
+Any local Postgres from version 17 up will do. For one in Docker, choose a free port. In the factory, the name is `bot-arena-<role>-<issue>`.
 
 ```
-docker run -d --name bot-arena-<role>-<issue> -e POSTGRES_PASSWORD=local -p 127.0.0.1:<port>:5432 postgres:17
-DATABASE_URL=postgres://postgres:local@localhost:<port>/postgres pnpm check
+docker run -d --name bot-arena-dev -e POSTGRES_PASSWORD=local -p 127.0.0.1:55432:5432 postgres:17
+export DATABASE_URL=postgres://postgres:local@localhost:55432/postgres
+pnpm db:migrate                             # create or update the tables. Wait a moment for Postgres first
+pnpm dev                                    # /api/health now says "database":"ok"
+pnpm check                                  # also runs the database tests
+pnpm test:e2e                               # the run's API has a database
+docker rm -f -v bot-arena-dev               # remove it, with everything in it
 ```
 
-- Web only (`pnpm --filter @bot-arena/web dev`): enough for the editors, practice mode and viewers.
-- Ranked play also needs the API, a local Postgres and the fake identity provider. The last two don't exist yet.
+- **Only localhost.** Tests and local commands refuse any other `DATABASE_URL`: `pnpm check`, `pnpm test:e2e`, `pnpm dev`, `pnpm db:generate`, `pnpm db:migrate`, `pnpm serve:production` and drizzle-kit's own commands. The rule is `localAddress` in `apps/api/src/database/localAddress.ts`, and anything new that uses a database on a developer's machine must go through it. The host has to be `localhost` or `127.0.0.1`, with no options after a `?`, because those can name another host. It can't notice a tunnel from localhost to somewhere else, and drizzle-kit doesn't read our configuration if it's given `--url`, so never use that.
+- **Tests never use the tables in `DATABASE_URL` itself.** They make databases of their own beside it, called `bot_arena_test_…`, and remove them, so several runs can share a server. A run that was stopped can leave some behind. The next test that uses a database removes them.
+- **In CI**, a missing `DATABASE_URL` is an error, so these tests can't be skipped there unnoticed.
+
+**Writing a test that needs a database.** In Vitest, use `databaseTest` from `apps/api/test/databaseTest.ts` instead of `it`. Each test gets an empty database with all tables, which takes about a tenth of a second. For one without tables, use `withDatabase` from `database.ts` beside it.
+
+```ts
+databaseTest('stores a player', async ({ database }) => {
+  await database.db.insert(players).values({ googleSubject: '1' });
+});
+```
+
+In Playwright, all tests of a run share one database, which the run's API uses. `query` in `apps/web/e2e/database.ts` runs SQL on it. Start such a test with `test.skip(!hasDatabase)`, and give it players of its own.
+
+**Changing the tables.** Edit `apps/api/src/database/schema.ts` and run `pnpm db:generate`, which needs no database. `pnpm check` fails if the schema and the migrations disagree. For something that Drizzle can't describe, such as a trigger, `pnpm db:generate --custom --name <name>` makes an empty migration to fill in. Never edit a migration that is on `main`, and keep each one compatible with the version that is running (ADR-005).
+
+Ranked play will also need the fake identity provider, which doesn't exist yet. The editors, practice mode and viewers need only `pnpm --filter @bot-arena/web dev`.
 
 ## Match runner
 
@@ -92,7 +117,26 @@ The build writes `.vercel/output` in Vercel's [Build Output API](https://vercel.
 
 `serve:production` follows Vercel's documentation, but it isn't Vercel. Only a real deployment proves the routing, the function and the system variables there. `docs/production.md` lists those checks.
 
-To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
+To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. If its database isn't on localhost, set `ALLOW_REMOTE_DATABASE=true` as well, or it refuses to start. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
+
+## Database
+
+`apps/api/src/database/schema.ts` describes every table and column. In short:
+
+| Table | A row is |
+|---|---|
+| `players` | A person or a built-in bot, with their current rating |
+| `sessions` | A signed-in browser. It has a hash of the cookie's token, never the token |
+| `versions` | A submitted script. At most one per player is active |
+| `ranking_runs` | The ranking of one version: its progress and, at the end, its result |
+| `series` | Ten matches of a run against one opponent, with what they did to the rating |
+| `matches` | What is needed to play a match again (ADR-006) and, once played, its result |
+
+- **What Postgres itself enforces.** One active version per player, unique names whatever their case, unique version numbers, one series per opponent in a run, never against oneself, and different seeds in a series. A version can't be changed, except for whether it's active, or removed. A played match and a finished series can't be changed or removed either. That needs triggers, which are in `apps/api/migrations/0001_final_rows.sql`.
+- **Names.** Only A to Z, digits, `_` and `-` can be stored, so upper and lower case is a question about 26 letters, and the answer doesn't depend on the database's language. An accented letter, or one from another alphabet, is refused.
+- **Built-in bots.** T27 adds their rows, with their scripts. Until then their names are already refused for anyone else. A new built-in bot needs a migration, because the names are part of a rule.
+- **Connections.** `openDatabase` in `client.ts` has at most five for each running copy of the API, opens them when they're needed and closes them after five idle seconds.
+- **`/api/health`** asks the database, for at most three seconds. `database` is `ok`, `unreachable` (with status 503) or `not-configured` (with status 200, since practice works without one). The reason is only in the log, as a code such as `ECONNREFUSED`.
 
 ## Decisions
 
