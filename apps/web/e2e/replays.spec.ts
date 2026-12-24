@@ -709,8 +709,8 @@ test.describe('with a real server', () => {
 
   test('a player finds their matches in the list and watches one', async ({ page }) => {
     const player = await addEntrant();
-    const older = await addSeries(player, await builtIn('hunter'), new Date(Date.now() - 60_000));
-    const newer = await addSeries(player, await builtIn('sentry'));
+    const oldest = await addSeries(player, await builtIn('hunter'), new Date(Date.now() - 60_000));
+    const newer = await addSeries(player, await builtIn('sentry'), new Date(Date.now() - 30_000));
     const newest = await addSeries(player, await builtIn('charger'));
     await page.goto('/replays');
     await signIn(page, player.account);
@@ -718,16 +718,28 @@ test.describe('with a real server', () => {
     const links = rows(page).getByRole('link');
     const addresses = () =>
       links.evaluateAll((all) => all.map((link) => link.getAttribute('href')));
+    // A ranking of another test can have chosen this player too, so there can be more than these.
+    const stored = [newest, newer, oldest].map((ids) => ids.map((id) => `/replays/ranked/${id}`));
     const listed = await addresses();
-    await page.getByRole('link', { name: 'Older' }).click();
-    await expect(rows(page)).toHaveCount(10);
-    // Each once, also across pages.
-    expect([...listed, ...(await addresses())].sort()).toEqual(
-      [...older, ...newer, ...newest].map((id) => `/replays/ranked/${id}`).sort(),
-    );
+    const older = page.getByRole('link', { name: 'Older' });
+    while ((await older.getAttribute('aria-disabled')) === null) {
+      const { length } = listed;
+      await older.click();
+      await expect.poll(async () => (await addresses())[0]).not.toBe(listed[length - 20]);
+      await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'false');
+      listed.push(...((await addresses()) as string[]));
+    }
+    // Each once, also across pages, and the newest series first.
+    expect(new Set(listed).size).toBe(listed.length);
+    const known = listed.filter((address) => stored.flat().includes(address ?? ''));
+    expect(known).toHaveLength(30);
+    for (const [index, series] of stored.entries()) {
+      expect(known.slice(index * 10, index * 10 + 10).sort()).toEqual(series.toSorted());
+    }
+    const first = await links.first().getAttribute('href');
     await links.first().click();
     await expect(yours(page)).toBeVisible();
     await page.goBack();
-    await expect(rows(page)).toHaveCount(10);
+    await expect(links.first()).toHaveAttribute('href', first ?? '');
   });
 });

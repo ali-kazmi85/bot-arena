@@ -625,18 +625,27 @@ test('with a real server, a player finds themselves and watches a match of anoth
   test.skip(!hasDatabase, 'DATABASE_URL is not set');
   const [me, other] = [await addEntrant({ rating: 700 }), await addEntrant({ rating: 710 })];
   await addSeries(me, await builtIn('sentry'));
-  const ids = await addSeries(other, me);
+  await addSeries(other, me);
   await page.goto('/leaderboard');
   await signIn(page, me.account);
-  // It can be on the first page, if the run has few players.
-  await expect(rows(page).first()).toBeVisible();
   const row = rows(page).filter({ hasText: `${me.name} (you)` });
-  if (!(await row.isVisible())) await find(page).click();
-  await expect(row).toBeVisible();
-  // The last match of the last series.
-  await row.getByRole('link', { name: `Watch latest match of ${me.name}` }).click();
-  await expect(page).toHaveURL(`/replays/ranked/${ids[9]}`);
-  await expect(heading(page)).toContainText(other.name);
+  const latest = row.getByRole('link', { name: `Watch latest match of ${me.name}` });
+  // Players of other tests come and move all the time, and can play against this one.
+  await expect(async () => {
+    await page.goto('/leaderboard');
+    // One or the other: it can be on the first page, if the run has few players.
+    await expect(row.or(find(page))).toBeVisible();
+    if (await find(page).isVisible()) await find(page).click();
+    await expect(row).toBeVisible({ timeout: 3_000 });
+    const { matches } = (await (await page.request.get(`/api/matches?player=${me.id}`)).json()) as {
+      matches: { id: string }[];
+    };
+    expect(await latest.getAttribute('href')).toBe(`/replays/ranked/${matches[0]?.id}`);
+  }).toPass();
+  const href = (await latest.getAttribute('href')) ?? '';
+  await latest.click();
+  await expect(page).toHaveURL(href);
+  await expect(page).toHaveTitle(new RegExp(`\\b${me.name}\\b`));
   await expect(page.getByRole('region', { name: 'Your script this turn' })).toBeVisible();
 });
 
