@@ -1,38 +1,53 @@
 # Production
 
-Status: not connected
+Status: live
 
-T03 fills this in once the owner has connected Vercel and Neon: the URL, the commit status to wait for, and `Status: live`. Never put a secret or connection string here.
+- **URL:** https://bot-arena-lyart.vercel.app
+- **Commit status to wait for:** `Vercel`, with the state `success`, on the merge commit
+
+The rest of this guide sets it up from scratch, and helps when something fails. Never put a secret or connection string here.
 
 ## What the owner does
 
-You need an account with Vercel and one with Neon. Both have a free plan, and [a full ranking run fits in it](https://github.com/ali-kazmi85/bot-arena/issues/4#issuecomment-7969987550).
+You need an account with Vercel. It can create the one with Neon, the database's host, for you. Both have a free plan, and [a full ranking run fits in it](https://github.com/ali-kazmi85/bot-arena/issues/4#issuecomment-7969987550).
 
-### 1. Create the database in Neon
-
-1. Choose the region closest to most players. **It can't be changed later** without moving the data to a new project. If you have no preference, use **AWS US East (N. Virginia)**, which is next to Vercel's default region.
-2. Create a project in that region. Any Postgres version from 17 up is fine.
-3. Copy two connection strings from **Connect**: one with connection pooling on, whose host contains `-pooler`, and one with it off.
-
-### 2. Create the project in Vercel
+### 1. Create the project in Vercel
 
 1. Import the GitHub repository. Leave the root directory as it is. `vercel.json` sets the framework and the commands.
-2. **Don't add the connection strings on the import page.** They could end up in previews too.
+2. **Don't add a database or connection strings on the import page.** They could end up in previews too.
 3. Deploy. **This first deployment should fail**, because Vercel treats it as production and there is no database address yet. If it succeeds, system variables are off, and step 3 turns them on.
+
+### 2. Create the database
+
+Do this in Vercel, on the project's **Storage** page:
+
+1. Create a **Neon** database. Choose the region closest to most players. **It can't be changed later** without moving the data to a new database. If you have no preference, use **US East (N. Virginia)**, which is Vercel's default region. The game doesn't use Neon's **Auth** or **Realtime**, so they can be off.
+2. Connect it to the project, with these settings:
+
+| Setting | Choose |
+|---|---|
+| Environments | **Production only**. Untick Preview, which is ticked by default |
+| Create Database Branch For Deployment | **Untick both Preview and Production.** With a branch for each production deployment, new accounts and results could end up in a copy that the next deployment doesn't use |
+| Sensitive | On |
+| Connection name | Empty. It would change the names of the variables |
+
+3. Under **Environment Variables**, check that there is a `DATABASE_URL` and a `DATABASE_URL_UNPOOLED`, with exactly these names. Ignore any others that it added.
+
+A preview runs code that hasn't been reviewed yet, so it must never have the production database's address.
+
+**Or copy the strings by hand**, if you already have a database at Neon. It needs Postgres 17 or later. Under **Connect**, copy the string with connection pooling on, whose host contains `-pooler`, and the one with it off. Add both in step 3.
 
 ### 3. Set the variables
 
 In the project's **Environment Variables** settings, tick **Enable access to System Environment Variables**. Without it, the build can't tell that it is for production, so it fails instead of going live without updating the database.
 
-Then add these:
+These are the variables that it needs. The Storage page has already added the first two, so only add them if you copied the strings by hand. Only database strings and the client secret in step 6 have to be of the type **Secret**, which nobody can read again after saving. The others can be **Config**.
 
-| Variable | Value | Environments | Secret |
+| Variable | Value | Environments | Type |
 |---|---|---|---|
-| `DATABASE_URL_UNPOOLED` | The string with pooling **off**. Only the build uses it, to update the database | **Production only** | Yes |
-| `DATABASE_URL` | The string with pooling **on**. The API uses it | **Production only** | Yes |
-| `ENABLE_EXPERIMENTAL_COREPACK` | `1`. Makes Vercel use the pnpm version in `package.json` | All | No |
-
-A preview runs code that hasn't been reviewed yet, so it must never have the production database's address. If you use the Neon integration from Vercel's Marketplace instead of copying the strings, it sets both database variables itself, but **untick Preview** when you connect it, because it's ticked by default.
+| `DATABASE_URL_UNPOOLED` | The string with pooling **off**. Only the build uses it, to update the database | **Production only** | Secret |
+| `DATABASE_URL` | The string with pooling **on**. The API uses it | **Production only** | Secret |
+| `ENABLE_EXPERIMENTAL_COREPACK` | `1`. Makes Vercel use the pnpm version in `package.json` | All | Config |
 
 ### 4. Match the region
 
@@ -46,11 +61,11 @@ If the database isn't in N. Virginia, open **Settings → Functions → Function
 4. Open `/api/nope`. It should show `{"error":"not-found"}`.
 5. Open `/assets/nope.js`. It should be a 404 error, not the app.
 6. Open a pull request's preview and look at its build log. It should say `Database migrations: skipped, because this is not a production build.`
-7. Comment the production URL on the T03 issue and remove its `factory:blocked` label. Don't paste a connection string.
+7. In a pull request, put the site's address and `Status: live` at the top of this file. From then on, the factory checks the site after every merge.
 
 ### 6. Set up signing in with Google
 
-This is for the T30 issue, once the site is live. Until then, everything but ranked play works, and the "Sign in" button says that it isn't available. It costs nothing.
+Do this once the site is live. Without it, everything but ranked play works, and the "Sign in" button says that it isn't available. It costs nothing.
 
 **Your site's address** is the one that players use, such as `https://bot-arena-example.vercel.app`. If you want a domain of your own, connect it in Vercel first, because Google and the variables below must both have the final address.
 
@@ -59,18 +74,18 @@ This is for the T30 issue, once the site is live. Until then, everything but ran
 1. In the project list at the top, choose **New project**, name it "Bot Arena" and select it.
 2. Search for **Google Auth Platform**, open it and choose **Get started**. Enter "Bot Arena" as the app name, choose your email address where it asks for one, and choose **External** as the audience.
 3. Under **Audience**, choose **Publish app** and confirm, so that it says **In production**. While it says **Testing**, only people on a list can sign in. Google doesn't have to review the app, because it asks for nothing but an ID.
-4. Leave **Data Access** (the scopes) and the logo empty. A logo would need a review.
+4. Leave **Data Access** (the scopes) empty, and the logo too. The logo is optional, and Google would have to review it.
 5. Under **Clients**, choose **Create client**, then **Web application**.
 6. Leave **Authorized JavaScript origins** empty. Under **Authorized redirect URIs**, add your site's address followed by `/api/auth/callback/google`, for example `https://bot-arena-example.vercel.app/api/auth/callback/google`. It must be exactly that: `https`, no `www` that players don't use, and no `/` at the end.
 7. Choose **Create** and copy the client ID and the client secret. **Google may show the secret only this once.** Don't send it to anyone or paste it in an issue.
 
 **In Vercel**, under **Environment Variables**, add these three. Untick Preview and Development:
 
-| Variable | Value | Environments | Secret |
+| Variable | Value | Environments | Type |
 |---|---|---|---|
-| `GOOGLE_CLIENT_ID` | The client ID. It ends in `.apps.googleusercontent.com` | **Production only** | No |
-| `GOOGLE_CLIENT_SECRET` | The client secret | **Production only** | Yes |
-| `SITE_URL` | Your site's address, with `https://` and nothing after the name | **Production only** | No |
+| `GOOGLE_CLIENT_ID` | The client ID. It ends in `.apps.googleusercontent.com` | **Production only** | Config |
+| `GOOGLE_CLIENT_SECRET` | The client secret | **Production only** | Secret |
+| `SITE_URL` | Your site's address, with `https://` and nothing after the name | **Production only** | Config |
 
 Never add `FAKE_SIGN_IN`. It's for development, and a build or a server that has it stops with an error.
 
@@ -82,7 +97,6 @@ Never add `FAKE_SIGN_IN`. It's for development, and a build or a server that has
 4. Choose an account. You should be back on the page you left, with **Choose a name** at the top.
 5. Reload the page, then select **Sign out**.
 6. Submit a bot to ranked play. It should be ranked within half a minute. If its progress stops, and only goes on 20 seconds later or more, the function doesn't go on after its response: check that **Fluid Compute** is on under **Settings → Functions**.
-7. Comment on the T30 issue that it works and remove its `factory:blocked` label. Don't paste the secret.
 
 If you change the site's address later, change it at Google and in `SITE_URL`. For a new secret, create one at Google, put it in Vercel, redeploy, and then delete the old one. That only interrupts sign-ins that are under way.
 
@@ -105,17 +119,20 @@ The site and the database stay as they are.
 
 ## If a build fails while updating the database
 
-The log says why, without the database's address. If it's a migration's fault, it names the file.
+The log says why, without the database's address. If it's a migration's fault, it names the file. To "copy the string again" when the Storage page added it, remove only the project's connection there and connect it again as in step 2. **Don't delete the database**, because that would lose its data. Then redeploy, because new values only reach new deployments.
 
 | Message | What to do |
 |---|---|
-| `DATABASE_URL_UNPOOLED is not set for production` | Do step 3 |
+| `DATABASE_URL_UNPOOLED is not set for production` | Do step 2 |
 | `DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not` | System variables are off. Tick the box in step 3 and redeploy |
 | `The database address must be a postgres:// URL with a host` | Copy the string again, without quotes or a `psql` command around it |
 | `ENOTFOUND`, `ECONNREFUSED`, `28P01` or `3D000` | The host, port, password or database name is wrong. Copy the string again |
 | `the database stopped answering`, `timeout expired`, `ETIMEDOUT`, `ECONNRESET` or `Connection terminated` | The connection was lost, or the database didn't wake up within 30 seconds. Wait a minute and redeploy. That's safe even if the update went through |
+| `the database stopped answering` again, with the same migration | One part of it may have several slow statements, which took more than 4.5 minutes together. Redeploying doesn't help. Put `--> statement-breakpoint` between them in a new pull request |
+| `57P01`, `57P03` or `53300` | The database restarted or closed the connection, is still starting up, or has too many connections. Wait a minute and redeploy, which is just as safe |
+| `DEPTH_ZERO_SELF_SIGNED_CERT`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, or another code with `CERT` in it | The server that answered couldn't prove that it's the database, so it didn't get the password. Neon's certificates pass this check, so copy the string again. Don't turn the check off with `sslmode=no-verify` |
 | `55P03` | Another build or a busy table was in the way. Redeploy |
-| `… migration(s) would be skipped, so none were applied` | If a new migration is dated before one that already ran, generate it again so that it gets a later date. If an old one was edited, restore it and put the change in a new migration. Either way, use a new pull request |
+| `… migration(s) would be skipped, so none were applied` | Look at the migrations that it names. A new one is dated before one that already ran: generate it again, so that it gets a later date. An old one was edited: restore it, and put the change in a new migration. The date of an old one was changed in `apps/api/migrations/meta/_journal.json`: restore the date, and don't generate it again. Each time, use a new pull request |
 | `… migration(s) already ran with another date, so none were applied` | The date of an old migration was changed in `apps/api/migrations/meta/_journal.json`. Restore it in a new pull request |
 | `… has a transaction statement of its own` | Remove it from the file that is named, such as `commit`, in a new pull request. All new migrations already run in one transaction |
 | `57014` | A single step of the migration took more than 4 minutes. Split it or make it faster in a new pull request |
@@ -145,7 +162,7 @@ The player gets a message and can try again. The function's log has `Sign-in: fa
 
 | Message | What to do |
 |---|---|
-| `not configured` | Do step 6, or step 3 if `/api/health` says that the database is `not-configured` |
+| `not configured` | Do step 6, or step 2 if `/api/health` says that the database is `not-configured` |
 | `at Google: invalid_client` | `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is wrong, or the secret was deleted. Copy them again and redeploy |
 | `at Google: redirect_uri_mismatch` | The return address at Google isn't exactly the one in step 6 |
 | `at Google: invalid_grant` | An answer from Google was used twice or too late. Nothing to do, unless it's every time |
