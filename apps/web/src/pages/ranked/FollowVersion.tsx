@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { accountStore } from '../../account/useAccount.ts';
 import { ask, type Ask } from '../../ranked/api.ts';
 import { askAs } from '../../ranked/askAs.ts';
+import { browserClock } from '../../ranked/clock.ts';
 import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
 import { VersionWatch } from '../../ranked/versionWatch.ts';
 import { headline } from '../../ranked/words.ts';
@@ -16,24 +17,13 @@ import { CutOff, Limited, Loading, NotFound, tooMany } from './VersionMessages.t
 
 type Status = Version['ranking']['status'];
 
-const page = {
-  isHidden: () => document.visibilityState === 'hidden',
-  wait: (milliseconds: number, done: () => void) => {
-    const timer = setTimeout(done, milliseconds);
-    return () => {
-      clearTimeout(timer);
-    };
-  },
-  now: () => performance.now(),
-};
-
 /** One version of the signed-in player: its ranking, or how that ended. */
 export function FollowVersion({ id }: { id: string }) {
   // The player whose screen this is. The one that comes after them gets a new one.
   const [askForPlayer] = useState(() =>
     askAs(ask, accountStore.hold(), () => void accountStore.look()),
   );
-  const [watch] = useState(() => new VersionWatch({ ...page, ask: askForPlayer }, id));
+  const [watch] = useState(() => new VersionWatch({ ...browserClock, ask: askForPlayer }, id));
   const { version, end, trouble, isSlow } = useSyncExternalStore(
     watch.subscribe,
     watch.getSnapshot,

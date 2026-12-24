@@ -63,13 +63,14 @@
   list-style: none;
 }
 
-.matches span {
+.matches a {
   display: grid;
   place-items: center;
   width: 40px;
   height: 44px;
   border: 1px solid var(--color-line-control);
   font-weight: 600;
+  text-decoration: none;
 }
 
 .matches .win {
@@ -126,7 +127,7 @@
     padding-inline: 8px;
   }
 
-  .matches span {
+  .matches a {
     width: 34px;
   }
 }
@@ -174,14 +175,14 @@
   }
 
   .matches ol {
-    max-width: 436px;
+    max-width: 516px;
   }
 
   .matches li {
     flex: 1;
   }
 
-  .matches span {
+  .matches a {
     width: auto;
   }
 
@@ -194,5 +195,13 @@
     display: block;
     color: var(--color-text-muted);
     font-size: var(--text-small);
+  }
+}
+
+/* Two rows on a phone, so that a finger hits the right one. */
+@media (width < 560px) {
+  .matches ol {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
   }
 }
