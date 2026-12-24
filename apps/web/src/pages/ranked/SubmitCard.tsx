@@ -7,6 +7,7 @@ import { SignInLink } from '../../account/SignInLink.tsx';
 import { signInIsMissing } from '../../account/signInState.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
+import { handover, ignoreHeldEnter, isEcho } from '../../ranked/handover.ts';
 import { submit } from '../../ranked/submission.ts';
 import { Button } from '../../ui/Button.tsx';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
@@ -39,10 +40,13 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
     setSaid({ message: next, who: now.kind === 'signed-in' ? now.me.id : now.kind });
   };
 
-  // The control that was used can be gone with the player's session, and the focus with it.
+  // The control that was used can be gone with the player's session, and the focus with it. So is
+  // the one that asked again who is signed in.
+  const [hasAsked, setHasAsked] = useState(false);
   useEffect(() => {
-    if (message !== null && document.activeElement === document.body) card.current?.focus();
-  }, [message, account]);
+    if ((message !== null || hasAsked) && document.activeElement === document.body)
+      card.current?.focus();
+  }, [message, account, hasAsked]);
 
   const signInTrouble = {
     missing: signInIsMissing,
@@ -102,15 +106,16 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
             ? 'This takes a moment.'
             : 'Check your connection, then try again. Your script is still here.'}
         </p>
-        <Button variant="main" aria-disabled={isLoading} onClick={() => void accountStore.look()}>
-          Try again
+        {/* What takes its place submits, so it isn't the button that gets the player there. */}
+        <Button variant="main" aria-disabled>
+          Submit to ranked play
         </Button>
       </>
     );
   }
 
   return (
-    <div className={styles.card} ref={card} tabIndex={-1}>
+    <div className={styles.card} ref={card} tabIndex={-1} onKeyDown={ignoreHeldEnter}>
       {body}
       <div className={styles.message} role="alert">
         {message}
@@ -119,6 +124,18 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
         <Edit variant="text" id={id} toEdit={toEdit}>
           Keep editing
         </Edit>
+      )}
+      {program && (account.kind === 'unavailable' || (hasAsked && account.kind === 'loading')) && (
+        <Button
+          variant="secondary"
+          aria-disabled={account.kind === 'loading'}
+          onClick={() => {
+            setHasAsked(true);
+            void accountStore.look();
+          }}
+        >
+          Try again
+        </Button>
       )}
     </div>
   );
@@ -169,6 +186,7 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
       isHere.current = false;
     };
   }, []);
+  const submitButton = useRef<HTMLButtonElement>(null);
   /** What earlier tries say about the next one. */
   const [past, setPast] = useState<string | null>(null);
   const [isRetry, setIsRetry] = useState(false);
@@ -179,20 +197,27 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
   };
 
   /** Returns why it didn't work, or `null`. */
-  const send = async (isStill: () => boolean): Promise<SubmitProblem | null> => {
+  const send = async (
+    isStill: () => boolean,
+    confirmed: string | null,
+  ): Promise<SubmitProblem | null> => {
     const request = { botName, script: program };
-    const result = await submit(ask, { playerId: me.id, isStill, request, past, isRetry });
+    const known = { past: confirmed ?? past, isRetry };
+    const result = await submit(ask, { playerId: me.id, isStill, request, ...known });
     if (result.kind === 'submitted') {
       // The header and this screen know the player's active version from it.
       void accountStore.lookAgain();
       if (!isHere.current) return null;
+      handover.submitted = result.id;
       const state: BotLinkState = { script: id };
       // Back leads here and not to Google. The button then says that this script was submitted.
       void navigate(versionLink(result.id), { state });
       return null;
     }
-    if (result.kind === 'same') setPast(result.id);
-    if (result.kind === 'unknown') setIsRetry(true);
+    if (result.kind === 'unknown') {
+      setIsRetry(true);
+      setPast(known.past);
+    }
     return result;
   };
 
@@ -205,16 +230,34 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
       if (kind !== 'unsure' && now === 'signed-out') kind = 'signed-out';
       if (kind === 'signed-out' && now === 'signed-in') kind = 'other-player';
       onMessage(submitMessage({ kind }, new Date()));
+    } else if (problem.kind === 'same') {
+      // A button of its own. The one that was pressed only ever says this again, so neither a
+      // second click nor a held key can go on without the player.
+      onMessage(
+        <>
+          {submitMessage(problem, new Date())}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              submitButton.current?.focus();
+              start('', problem.id);
+            }}
+          >
+            Submit it again
+          </Button>
+        </>,
+      );
     } else {
       onMessage(submitMessage(problem, new Date()));
     }
   };
 
-  const press = async (typed: string) => {
+  /** `confirmed` is the version that the player was told is the same, and wants to go past. */
+  const press = async (typed: string, confirmed: string | null) => {
     const isStill = accountStore.hold();
     onMessage(null);
     setNameProblem(null);
-    if (me.name === null) {
+    if (me.name === null && confirmed === null) {
       const problem = displayNameProblem(typed);
       if (problem !== null) {
         refuseName(problem);
@@ -230,23 +273,26 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
         return;
       }
     }
-    const problem = await send(isStill);
+    const problem = await send(isStill, confirmed);
     if (problem) await explain(problem);
   };
+
+  function start(typed: string, confirmed: string | null) {
+    if (busy.current) return;
+    busy.current = true;
+    setIsBusy(true);
+    void press(typed, confirmed).finally(() => {
+      busy.current = false;
+      setIsBusy(false);
+    });
+  }
 
   return (
     <form
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy.current) return;
-        busy.current = true;
-        setIsBusy(true);
-        const typed = input.current?.value.trim() ?? '';
-        void press(typed).finally(() => {
-          busy.current = false;
-          setIsBusy(false);
-        });
+        start(input.current?.value.trim() ?? '', null);
       }}
     >
       <h2>{me.name === null ? 'Choose your name and submit' : `Submit as ${me.name}`}</h2>
@@ -269,7 +315,15 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
           <NameRules id={`${fieldId}-rules`} />
         </div>
       )}
-      <Button variant="main" type="submit" aria-disabled={isBusy}>
+      <Button
+        ref={submitButton}
+        variant="main"
+        type="submit"
+        aria-disabled={isBusy}
+        onClick={(event) => {
+          if (isEcho(event)) event.preventDefault();
+        }}
+      >
         {isBusy
           ? 'Submitting…'
           : me.name === null

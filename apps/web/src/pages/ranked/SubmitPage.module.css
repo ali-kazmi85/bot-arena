@@ -67,10 +67,6 @@
   color: var(--color-text-muted);
 }
 
-.card > a:last-child {
-  justify-self: center;
-}
-
 /* The link, and above it the note that it opened in a new tab. */
 .signIn {
   display: grid;
@@ -83,6 +79,15 @@
 /* It's always there, so that a screen reader hears what comes into it. */
 .message:empty {
   position: absolute;
+}
+
+.message button {
+  display: block;
+  margin-top: 12px;
+}
+
+.message ~ * {
+  justify-self: center;
 }
 
 .next {

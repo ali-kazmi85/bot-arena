@@ -14,8 +14,8 @@ export function submitMessage(problem: SubmitProblem, now: Date): ReactNode {
       return (
         <>
           Your active bot is already exactly this script, as version {problem.number}.{' '}
-          <Link to={versionLink(problem.id)}>See how it did</Link>, or submit it again to play new
-          matches with it.
+          <Link to={versionLink(problem.id)}>See how it did</Link>, or play new matches with it,
+          which counts as another submission.
         </>
       );
     case 'in-progress':

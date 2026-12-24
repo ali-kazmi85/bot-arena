@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { accountStore } from '../../account/useAccount.ts';
 import { ask, type Ask } from '../../ranked/api.ts';
 import { askAs } from '../../ranked/askAs.ts';
+import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
 import { VersionWatch } from '../../ranked/versionWatch.ts';
 import { headline } from '../../ranked/words.ts';
 import { Notice } from '../../ui/Notice.tsx';
@@ -12,6 +13,8 @@ import { Progress } from './Progress.tsx';
 import { Results } from './Results.tsx';
 import styles from './Results.module.css';
 import { CutOff, Limited, Loading, NotFound, tooMany } from './VersionMessages.tsx';
+
+type Status = Version['ranking']['status'];
 
 const page = {
   isHidden: () => document.visibilityState === 'hidden',
@@ -54,18 +57,42 @@ export function FollowVersion({ id }: { id: string }) {
     if (end === 'signed-out') void accountStore.lookAgain();
   }, [end]);
 
-  if (end === 'not-found') return <NotFound />;
-  if (!version) {
-    if (trouble === 'rate-limited') return <Limited />;
-    return trouble ? <CutOff onRetry={watch.refresh} /> : <Loading />;
+  // The player who has just submitted it waits for news, even if it's over by the first answer.
+  const [isAwaited] = useState(() => handover.submitted === id);
+  useEffect(() => {
+    handover.submitted = null;
+  }, []);
+  /** What was there on arrival is read as part of the page. */
+  const [first, setFirst] = useState<Status | null>(null);
+  const status = version?.ranking.status ?? null;
+  if (first === null && status !== null) setFirst(status);
+  const isNews = isAwaited || first === 'ranking' || status !== first;
+
+  let screen: ReactNode;
+  if (end === 'not-found') {
+    screen = <NotFound />;
+  } else if (version) {
+    screen = (
+      <>
+        {trouble === 'rate-limited' && <Notice message={tooMany} />}
+        {trouble === 'cut-off' && (
+          <Notice message="The server can’t be reached right now. This page keeps trying, and shows how things are as soon as it can." />
+        )}
+        <Shown version={version} isSlow={isSlow} watch={watch} ask={askForPlayer} />
+      </>
+    );
+  } else if (trouble === 'rate-limited') {
+    screen = <Limited />;
+  } else {
+    screen = trouble ? <CutOff onRetry={watch.refresh} /> : <Loading />;
   }
   return (
     <>
-      {trouble === 'rate-limited' && <Notice message={tooMany} />}
-      {trouble === 'cut-off' && (
-        <Notice message="The server can’t be reached right now. This page keeps trying, and shows how things are as soon as it can." />
-      )}
-      <Shown version={version} isSlow={isSlow} watch={watch} ask={askForPlayer} />
+      {/* Here from the start, because a screen reader only hears what changes in it. */}
+      <span className={styles.spoken} role="status">
+        {version && isNews && spoken(version)}
+      </span>
+      {screen}
     </>
   );
 }
@@ -94,9 +121,6 @@ function Shown({ version, isSlow, watch, ask }: ShownProps) {
   const { status } = ranking;
   usePageTitle({ ranking: 'Ranking', ranked: 'Ranked results', failed: 'Ranking stopped' }[status]);
   const area = useRef<HTMLDivElement>(null);
-  const [first] = useState(status);
-  /** What was there on arrival is read as part of the page. */
-  const isNews = first === 'ranking' || status !== first;
 
   // The button that went on with the ranking is gone afterwards.
   const shown = useRef(status);
@@ -115,10 +139,7 @@ function Shown({ version, isSlow, watch, ask }: ShownProps) {
     screen = <Failed version={version} series={ranking.series} watch={watch} ask={ask} />;
   }
   return (
-    <div className={styles.page} ref={area} tabIndex={-1}>
-      <span className={styles.spoken} role="status">
-        {isNews && spoken(version)}
-      </span>
+    <div className={styles.page} ref={area} tabIndex={-1} onKeyDown={ignoreHeldEnter}>
       {screen}
     </div>
   );

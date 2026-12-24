@@ -348,18 +348,21 @@ describe('the account', () => {
         page.cookie = cookie;
         expect(isStill()).toBe(false);
         const paths = () => waiting.splice(0).map(({ path }) => path);
-        expect(await store.setName('someone')).toBe(result);
+        const naming = store.setName('someone');
         expect(paths()).toEqual(cookie ? ['/api/me'] : []);
+        expect(await naming).toBe(result);
         // Such as a dialog that was open the whole time, though the tab knows by now.
-        expect(await store.setName('someone', isStill)).toBe(result);
+        const again = store.setName('someone', isStill);
         expect(paths()).toEqual([]);
+        expect(await again).toBe(result);
       }
       const { page, store, next, waiting } = openPage(FIRST);
       void store.look();
       await next().answer(200, me);
       page.cookie = SECOND;
-      expect(await store.signOut()).toBe(true);
+      const leaving = store.signOut();
       expect(waiting.map(({ path }) => path)).toEqual(['/api/me']);
+      expect(await leaving).toBe(true);
     });
 
     it('signing out ends with the cookie gone, as the server does it', async () => {

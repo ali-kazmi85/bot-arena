@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import type { BlocksEditor, BlocksView } from '../../blocks/index.ts';
 import { newMatch } from '../../practice/match.ts';
 import { readPracticeState, type PracticeSetup } from '../../practice/setup.ts';
 import { practiceStore } from '../../practice/store.ts';
 import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
+import { handover, placeOf } from '../../ranked/handover.ts';
 import { heldScript } from '../../ranked/heldScript.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
@@ -85,11 +86,12 @@ export function OpenScript({ id, script, saved }: Props) {
     void navigate(replay);
   };
 
-  const goToSubmit = () => {
+  const goToSubmit = (event: MouseEvent) => {
     const now = scriptNow();
     if (!now || whyNotRun(now.content, 0) !== null) return;
     // What the screen was left with on an earlier way to Google.
     heldScript.drop();
+    handover.openedAt = placeOf(event);
     void navigate(submitLink(id));
   };
 
