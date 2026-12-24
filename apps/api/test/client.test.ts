@@ -46,7 +46,8 @@ class Network {
       from.on('error', () => undefined);
       from.on('close', () => {
         this.#sockets.delete(from);
-        to.destroy();
+        // A silent network doesn't tell the other side.
+        if (!this.silent) to.destroy();
       });
     }
   });

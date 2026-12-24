@@ -30,11 +30,12 @@ export function submit(
 
     // A query of its own, because it has to see what was stored while the first one waited. The
     // same goes for the time. It's the database's, because copies of the API can disagree about
-    // when midnight is. Cut off, because rounding up could move it to the next day.
+    // when midnight is. A `Date` drops what is smaller than a millisecond. Postgres would round it
+    // up, perhaps to the next day.
     const [player] = await tx
       .select({
         name: players.name,
-        now: sql`date_trunc('milliseconds', clock_timestamp())`.mapWith(versions.createdAt),
+        now: sql`clock_timestamp()`.mapWith(versions.createdAt),
         latest: { id: versions.id, number: versions.number },
         status: rankingRuns.status,
       })
