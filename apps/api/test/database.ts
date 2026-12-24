@@ -48,16 +48,19 @@ async function removeAbandoned(admin: Client): Promise<void> {
   for (const { name } of rows) await admin.query(`drop database if exists ${name} with (force)`);
 }
 
-/** Creates an empty database, runs `use` with its address, and removes it. */
+/**
+ * Creates a database, runs `use` with its address, and removes it. It's empty, or a copy of the
+ * database `template`, which nobody may be connected to.
+ */
 export async function withDatabase(
   use: (url: string) => Promise<void>,
-  name = newDatabaseName(),
+  { name = newDatabaseName(), template = 'template1' } = {},
 ): Promise<void> {
   if (postgres === undefined) throw new Error('Set DATABASE_URL to a local Postgres.');
   const admin = await connect(postgres, name);
   try {
     await removeAbandoned(admin);
-    await admin.query(`create database ${name}`);
+    await admin.query(`create database ${name} template ${template}`);
     try {
       await use(addressOf(name));
     } finally {

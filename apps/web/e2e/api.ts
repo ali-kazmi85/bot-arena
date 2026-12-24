@@ -18,11 +18,14 @@ if (postgres === undefined) {
       });
     }
   });
-  await withDatabase(async (url) => {
-    await updateDatabase(url);
-    process.env['DATABASE_URL'] = url;
-    await startServer();
-    await stopped;
-  }, process.env['E2E_DATABASE']);
+  await withDatabase(
+    async (url) => {
+      await updateDatabase(url);
+      process.env['DATABASE_URL'] = url;
+      await startServer();
+      await stopped;
+    },
+    { name: process.env['E2E_DATABASE'] },
+  );
   process.exit();
 }
