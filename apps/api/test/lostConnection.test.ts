@@ -60,6 +60,18 @@ describe.skipIf(postgres === undefined)('a connection that goes silent', () => {
     },
   );
 
+  it('says so too while it stores the built-in bots', async () => {
+    await withDatabase(async (url) => {
+      const silentFrom = (data: Buffer) => data.includes('insert into "players"');
+      await withProxy(url, { silentFrom }, async (proxy) => {
+        await expect(applyMigrations(proxy.href, { bots: true, limits })).rejects.toThrow(
+          /^Database migration failed: the database stopped answering$/,
+        );
+        await applyMigrations(url, { bots: true, limits: { others: 20_000 } });
+      });
+    });
+  });
+
   it('fails a run that waits for its turn, and passes the turn on', async () => {
     await withDatabase(async (url) => {
       const holder = await connect(url);

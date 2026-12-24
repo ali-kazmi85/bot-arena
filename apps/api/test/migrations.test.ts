@@ -499,6 +499,13 @@ create function g() returns int begin atomic select 1; select 2; end;--> stateme
     });
   });
 
+  it('hides a name that pg reads in its own way', async () => {
+    const url = new URL(postgres ?? '');
+    url.pathname = '/%C3%A9t%C3%A9%2Farena';
+    const { message } = await failure(url.href);
+    expect(message).toBe('Database migration failed: database "[hidden]" does not exist (3D000)');
+  });
+
   it('hides what the server repeats of the options in the address', async () => {
     const url = new URL(postgres ?? '');
     url.searchParams.set('options', '-c s3cret.name=1 -c secret_name=1');

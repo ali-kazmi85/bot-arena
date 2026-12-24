@@ -79,15 +79,18 @@ export async function withProxy(
     server.on('data', (data) => {
       if (!silent) client.write(data);
     });
-    client.on('close', () => {
-      if (!silent) server.destroy();
-    });
+    for (const event of ['end', 'close']) {
+      client.on(event, () => {
+        if (!silent) server.destroy();
+      });
+    }
     server.on('close', () => {
       if (!silent) client.destroy();
     });
   };
 
-  const proxy = createServer((socket) => {
+  // Half open, or a client that says goodbye would be told that the proxy heard it.
+  const proxy = createServer({ allowHalfOpen: true }, (socket) => {
     keep(socket);
     if (!certificate) {
       join(socket);
