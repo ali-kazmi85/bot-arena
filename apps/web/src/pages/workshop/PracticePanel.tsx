@@ -1,5 +1,5 @@
 import { builtInBots, findBuiltInBot } from '@bot-arena/script/bots';
-import { useId, useRef, useState, type MouseEvent } from 'react';
+import { useId, useRef, useState } from 'react';
 import { randomSeed, readSeed } from '../../practice/seed.ts';
 import { FIRST_OPPONENT, type PracticeSetup } from '../../practice/setup.ts';
 import { practiceStore } from '../../practice/store.ts';
@@ -15,7 +15,7 @@ interface Props {
   /** Does nothing if the script can't run. */
   onRun: (setup: PracticeSetup) => void;
   /** Leads on to submitting the script. */
-  onSubmit: (event: MouseEvent) => void;
+  onSubmit: () => void;
 }
 
 /** What this script last ran with, or else the last opponent on a new seed. */

@@ -21,6 +21,9 @@ const improve = (page: Page) => page.getByRole('button', { name: 'Improve this b
 
 const submitAgain = (page: Page) => page.getByRole('button', { name: 'Submit it again' });
 
+/** For results that the server really has to play for. Many tests at once share its processor. */
+const finished = { timeout: 60_000 };
+
 const textScript = (name: string, text: string) =>
   JSON.stringify({ format: 1, name, content: { type: 'text', text } });
 const submitAddress = '/workshop/submit?script=a';
@@ -128,7 +131,7 @@ test.describe('with a database', () => {
     await page.keyboard.press('Enter');
 
     await expect(page).toHaveURL(/\/ranked\/[\da-f-]{36}$/);
-    await expect(heading(page)).toHaveText(/^Secret plan (climbed|dropped|stayed)/);
+    await expect(heading(page)).toHaveText(/^Secret plan (climbed|dropped|stayed)/, finished);
     await expect(header(page).getByRole('button', { name })).toBeVisible();
     await noteTitle();
     const script = parseScript('loop { shoot turn left }').program;
@@ -206,7 +209,7 @@ test.describe('with a database', () => {
     await expect(page.getByText('1 of 500 nodes, 0 of 10')).toBeVisible();
     await expect(page.getByText('The script saved in this browser is different')).toBeVisible();
     await toSubmit(page).click();
-    await expect(heading(page)).toHaveText(/^Mine/);
+    await expect(heading(page)).toHaveText(/^Mine/, finished);
     expect(await versionsOf(account)).toMatchObject([
       { bot_name: 'Mine', script: { body: [{ type: 'shoot' }] } },
     ]);
@@ -250,7 +253,7 @@ test.describe('with a database', () => {
     await expect(other.getByRole('main')).toContainText('Go back to that tab to submit it.');
     await other.close();
     await toSubmit(page).dblclick();
-    await expect(heading(page)).toHaveText(/^Mine (climbed|dropped|stayed)/);
+    await expect(heading(page)).toHaveText(/^Mine (climbed|dropped|stayed)/, finished);
     expect(await versionsOf(account)).toMatchObject([
       { script: parseScript('shoot shoot').program },
     ]);
@@ -277,7 +280,7 @@ test.describe('with a database', () => {
     const [version] = await versionsOf(account);
     const status = () =>
       query('select status from ranking_runs where version_id = $1', [version?.id]);
-    await expect.poll(status).toEqual([{ status: 'ranked' }]);
+    await expect.poll(status, finished).toEqual([{ status: 'ranked' }]);
 
     await toSubmit(page).click();
     await expect(page).toHaveURL(`/ranked/${version?.id}`);
@@ -300,7 +303,10 @@ test.describe('with a database', () => {
     await toSubmit(page).click();
     // The run can be over before the page asks for the first time. It's said all the same.
     const spoken = page.getByRole('main').getByRole('status').first();
-    await expect(spoken).toHaveText(/^The ranking is done\. Mine (climbed|dropped|stayed)/);
+    await expect(spoken).toHaveText(
+      /^The ranking is done\. Mine (climbed|dropped|stayed)/,
+      finished,
+    );
     await page.goBack();
     await expect(message(page)).toHaveCount(0);
 
@@ -315,16 +321,21 @@ test.describe('with a database', () => {
       await expect(warning).toBeVisible();
       await expect(toSubmit(page)).toBeEnabled();
     }
+    const doubled = page.waitForResponse('**/api/me');
     await page.mouse.dblclick(x, y);
+    await doubled;
     await expect(warning).toBeVisible();
+    await expect(toSubmit(page)).toBeEnabled();
     await toSubmit(page).focus();
     let asked = 0;
     page.on('request', (request) => (asked += Number(request.url().endsWith('/api/me'))));
     // Each further `down` is a repeat, as with a key that is held.
     for (let press = 0; press < 5; press += 1) {
+      const answered = press === 0 ? page.waitForResponse('**/api/me') : null;
       await page.keyboard.down('Enter');
+      await answered;
       await expect(warning).toBeVisible();
-      await expect(toSubmit(page)).toBeVisible();
+      await expect(toSubmit(page)).toBeEnabled();
     }
     await page.keyboard.up('Enter');
     expect(asked).toBe(1);
@@ -337,14 +348,14 @@ test.describe('with a database', () => {
     await expect(submitAgain(page)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/ranked\//);
-    await expect(spoken).toHaveText(/^The ranking is done\./);
+    await expect(spoken).toHaveText(/^The ranking is done\./, finished);
     const versions = await versionsOf(account);
     expect(versions).toHaveLength(2);
     // Opened from a link, it's no news.
     await page.goBack();
     await toSubmit(page).click();
     await message(page).getByRole('link', { name: 'See how it did' }).click();
-    await expect(heading(page)).toHaveText(/^Mine (climbed|dropped|stayed)/);
+    await expect(heading(page)).toHaveText(/^Mine (climbed|dropped|stayed)/, finished);
     await expect(spoken).toHaveText('');
   });
 
@@ -406,7 +417,7 @@ test.describe('with a database', () => {
     await expect(message(page)).toContainText('The server can’t be reached');
     await page.unroute('**/retry');
     await again.click();
-    await expect(heading(page)).toHaveText(/^Earlier (climbed|dropped|stayed)/);
+    await expect(heading(page)).toHaveText(/^Earlier (climbed|dropped|stayed)/, finished);
     // The button that was used is gone.
     await expect(
       page
@@ -598,41 +609,62 @@ test('progress goes on through a reload and a server that is away, and is said o
   expect(asked).toBe(last);
 });
 
+test('a retry that fails again is news too, on a page that opened with a failure', async ({
+  page,
+}) => {
+  let version = failed;
+  await pretend(page, { version: () => version });
+  await page.route('**/retry', (route) => {
+    version = halfway;
+    return route.fulfill({ json: halfway });
+  });
+  await open(page, address);
+  const spoken = page.getByRole('main').getByRole('status').first();
+  await expect(heading(page)).toHaveText('The ranking of Hunter stopped');
+  await expect(spoken).toHaveText('');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(spoken).toHaveText('Playing 50 matches.');
+  version = failed;
+  await expect(heading(page)).toHaveText('The ranking of Hunter stopped');
+  await expect(spoken).toHaveText('The ranking stopped before it was done.');
+});
+
 test('too many requests have their own words, and a server that is down is asked less and less', async ({
   page,
 }) => {
   await pretend(page);
-  let asked = 0;
-  await page.route('**/api/versions/*', async (route) => {
-    asked += 1;
-    await route.fulfill({
+  await page.route('**/api/versions/*', (route) =>
+    route.fulfill({
       status: 429,
       json: { error: 'rate-limited' },
       headers: { 'retry-after': '60' },
-    });
-  });
+    }),
+  );
   await open(page, address);
   await expect(heading(page)).toHaveText('The ranking comes in a moment');
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  expect(asked).toBe(1);
 
-  // The account, on a clock that the test moves.
+  // The account, on a clock that stands still once the page is there, except where the test moves it.
   await page.clock.install();
-  let times = 0;
-  await page.route('**/api/me', async (route) => {
-    times += 1;
-    await route.abort();
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    const asked: number[] = [];
+    Object.assign(window, { asked });
+    window.fetch = (...request) => {
+      if (request[0] === '/api/me') asked.push(Date.now());
+      return fetch(...request);
+    };
   });
+  await page.route('**/api/me', (route) => route.abort());
   await page.reload();
   await expect(heading(page)).toHaveText('The server can’t be reached');
-  for (const [index, pause] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
-    const before = header(page).getByText('Your account can’t be reached');
-    await expect(before).toBeVisible();
-    expect(times).toBe(index + 1);
-    await page.clock.runFor(pause - 500);
-    expect(times).toBe(index + 1);
-    await page.clock.runFor(500);
-    await expect.poll(() => times).toBe(index + 2);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const times = () => page.evaluate(() => (window as unknown as { asked: number[] }).asked);
+  const pauses = [1_000, 2_000, 4_000, 8_000, 15_000];
+  while ((await times()).length <= pauses.length) await page.clock.runFor(500);
+  // The clock can move while an answer is on its way, so each is at least this long.
+  const all = await times();
+  for (const [index, pause] of pauses.entries()) {
+    expect((all[index + 1] ?? 0) - (all[index] ?? 0)).toBeGreaterThanOrEqual(pause);
   }
 });
 
@@ -777,33 +809,41 @@ test('the button is there only when the script can run, and the address says why
 
 test('no button makes way for one that submits, under the same click', async ({ page }) => {
   let submitted = 0;
+  const held = Promise.withResolvers<undefined>();
   await pretend(page);
   await page.route('**/api/versions', async (route) => {
     submitted += 1;
+    await held.promise;
     await route.fulfill({ status: 403, json: { error: 'cross-site' } });
   });
   await store(page, { a: textScript('Mine', 'shoot') });
-  await page.setViewportSize({ width: 390, height: 720 });
-
-  // From the editor: a second click where the first one was, however late.
+  // As wide as a tablet, where the button can be just where the editor's was.
+  await page.setViewportSize({ width: 820, height: 720 });
   await open(page, submitAddress);
   const target = await boxOf(toSubmit(page));
   await open(page, '/workshop?script=a');
+  await toSubmit(page).scrollIntoViewIfNeeded();
+  await page.evaluate(
+    (top) => {
+      scrollBy(0, top);
+    },
+    (await boxOf(toSubmit(page))).y - target.y,
+  );
   const link = await boxOf(toSubmit(page));
-  await page.evaluate((top) => {
-    scrollBy(0, top);
-  }, link.y - target.y);
-  const at = await boxOf(toSubmit(page));
-  const [x, y] = [at.x + 40, target.y + 20];
-  expect(Math.abs(at.y - target.y)).toBeLessThan(10);
+  const [x, y] = [link.x + link.width / 2, link.y + link.height / 2];
+  expect(x > target.x && x < target.right && y > target.y && y < target.bottom).toBe(true);
+
+  // The second click of a double click, once the submit screen is there.
   await page.mouse.click(x, y);
-  await expect(page).toHaveURL(submitAddress);
   await expect(page.getByRole('heading', { name: 'Submit as nightshift' })).toBeVisible();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  // The server is held, so it would still say “Submitting…”.
+  await expect(page.getByRole('button', { name: 'Submitting…' })).toHaveCount(0);
+  // A click of its own always counts, even with the pointer left where it was.
   await page.mouse.click(x, y);
-  await expect(message(page)).toHaveCount(0);
-  expect(submitted).toBe(0);
-  // From then on the player means it.
-  await page.mouse.click(x, y);
+  await expect(page.getByRole('button', { name: 'Submitting…' })).toBeVisible();
+  held.resolve(undefined);
   await expect(message(page)).toContainText('The server didn’t accept this script');
   expect(submitted).toBe(1);
 

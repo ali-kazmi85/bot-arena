@@ -66,7 +66,10 @@ export function FollowVersion({ id }: { id: string }) {
   const [first, setFirst] = useState<Status | null>(null);
   const status = version?.ranking.status ?? null;
   if (first === null && status !== null) setFirst(status);
-  const isNews = isAwaited || first === 'ranking' || status !== first;
+  /** Stays, because a retry can end just as the page found it. */
+  const [hasMoved, setHasMoved] = useState(false);
+  if (first !== null && status !== first && !hasMoved) setHasMoved(true);
+  const isNews = isAwaited || first === 'ranking' || hasMoved;
 
   let screen: ReactNode;
   if (end === 'not-found') {

@@ -7,7 +7,7 @@ import { SignInLink } from '../../account/SignInLink.tsx';
 import { signInIsMissing } from '../../account/signInState.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
-import { handover, ignoreHeldEnter, isEcho } from '../../ranked/handover.ts';
+import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
 import { submit } from '../../ranked/submission.ts';
 import { Button } from '../../ui/Button.tsx';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
@@ -321,7 +321,8 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
         type="submit"
         aria-disabled={isBusy}
         onClick={(event) => {
-          if (isEcho(event)) event.preventDefault();
+          // This button can be where the editor's was, by the second click of a double click.
+          if (event.detail > 1) event.preventDefault();
         }}
       >
         {isBusy
