@@ -862,34 +862,62 @@ test('a bot named like its opponent, or renamed since, is still told apart', asy
   await expect(heading(page)).toHaveText('Mover');
 });
 
-test('the largest script on the longest match doesn’t hold up the page', async ({ page }) => {
+/**
+ * How long the page has kept the processor busy since it opened, in milliseconds. Not how long that
+ * took: a busy machine also makes it wait, and here it waits even longer for its 3D picture, which
+ * a player's graphics card draws at once. Only Chromium says.
+ */
+async function workMeter(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Performance.enable', { timeDomain: 'threadTicks' });
+  return async () => {
+    const { metrics } = await browser.send('Performance.getMetrics');
+    const work = metrics.find(({ name }) => name === 'TaskDuration');
+    if (!work) throw new Error('This browser doesn’t say how long the page worked.');
+    return work.value * 1000;
+  };
+}
+
+test('the largest script on the longest match doesn’t hold up the page', async ({
+  page,
+  browserName,
+}) => {
   // 491 nodes, 100 instructions on every turn, and as much text as fits.
   const text = `${fullText}\n#${'x'.repeat(10_240 - fullText.length - 2)}`;
   await store(page, { a: textScript('Mine', text) });
   await open(page, '/workshop?script=a');
   await page.waitForLoadState('networkidle');
   await seed(page).fill('000001');
-  const times: number[] = [];
+  const worked = browserName === 'chromium' ? await workMeter(page) : () => 0;
+  const waits: number[] = [];
+  const works: number[] = [];
   for (let round = 0; round < 3; round += 1) {
-    times.push(
+    const before = await worked();
+    waits.push(
       await page.evaluate(async () => {
         const start = performance.now();
         document.querySelector<HTMLElement>('form button[type=submit]')?.click();
         while (!document.querySelector('[aria-label=Replay]')) {
           await new Promise((done) => requestAnimationFrame(done));
         }
+        const wait = performance.now() - start;
         // After the frame that shows it.
         await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
-        return performance.now() - start;
+        return wait;
       }),
     );
+    works.push((await worked()) - before);
     await expect(page.getByText('Start of 200 turns')).toBeVisible();
     await page.goBack();
     await expect(run(page)).toBeVisible();
   }
-  test.info().annotations.push({ type: 'run to replay', description: `${times.join(', ')} ms` });
-  // The fastest one, since a busy machine can hold up any of the others.
-  expect(Math.min(...times)).toBeLessThan(500);
+  test.info().annotations.push({
+    type: 'run to replay',
+    description: `on the page after ${waits.join(', ')} ms, with ${works.join(', ')} ms of work`,
+  });
+  // About 40 ms each. The fastest ones, since a busy machine can hold up any of the others.
+  expect(Math.min(...waits)).toBeLessThan(200);
+  expect(Math.min(...works)).toBeLessThan(200);
 });
 
 for (const [width, height] of [
