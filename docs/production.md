@@ -119,7 +119,7 @@ The site and the database stay as they are.
 
 ## If a build fails while updating the database
 
-The log says why, without the database's address. If it's a migration's fault, it names the file. To "copy the string again" when the Storage page added it, remove the project's connection there and connect it again as in step 2.
+The log says why, without the database's address. If it's a migration's fault, it names the file. To "copy the string again" when the Storage page added it, remove only the project's connection there and connect it again as in step 2. **Don't delete the database**, because that would lose its data. Then redeploy, because new values only reach new deployments.
 
 | Message | What to do |
 |---|---|
@@ -130,7 +130,7 @@ The log says why, without the database's address. If it's a migration's fault, i
 | `the database stopped answering`, `timeout expired`, `ETIMEDOUT`, `ECONNRESET` or `Connection terminated` | The connection was lost, or the database didn't wake up within 30 seconds. Wait a minute and redeploy. That's safe even if the update went through |
 | `the database stopped answering` again, with the same migration | One part of it may have several slow statements, which took more than 4.5 minutes together. Redeploying doesn't help. Put `--> statement-breakpoint` between them in a new pull request |
 | `57P01`, `57P03` or `53300` | The database restarted or closed the connection, is still starting up, or has too many connections. Wait a minute and redeploy, which is just as safe |
-| `DEPTH_ZERO_SELF_SIGNED_CERT`, or another code with `CERT` in it | The server that answered couldn't prove that it's the database, so it didn't get the password. Neon's certificates pass this check, so copy the string again. Don't turn the check off with `sslmode=no-verify` |
+| `DEPTH_ZERO_SELF_SIGNED_CERT`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, or another code with `CERT` in it | The server that answered couldn't prove that it's the database, so it didn't get the password. Neon's certificates pass this check, so copy the string again. Don't turn the check off with `sslmode=no-verify` |
 | `55P03` | Another build or a busy table was in the way. Redeploy |
 | `… migration(s) would be skipped, so none were applied` | Look at the migrations that it names. A new one is dated before one that already ran: generate it again, so that it gets a later date. An old one was edited: restore it, and put the change in a new migration. The date of an old one was changed in `apps/api/migrations/meta/_journal.json`: restore the date, and don't generate it again. Each time, use a new pull request |
 | `… migration(s) already ran with another date, so none were applied` | The date of an old migration was changed in `apps/api/migrations/meta/_journal.json`. Restore it in a new pull request |

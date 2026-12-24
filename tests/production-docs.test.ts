@@ -87,9 +87,18 @@ it('production.md keeps the database away from previews and copies', () => {
   expect(production).toMatch(/^\| Connection name \| Empty\./m);
 });
 
+it('production.md warns not to delete the database when connecting it again', () => {
+  expect(production).toMatch(
+    /remove only the project's connection .*\*\*Don't delete the database\*\*.* Then redeploy/,
+  );
+});
+
 it.each([
   ['`57P01`, `57P03` or `53300`', /Wait a minute and redeploy/],
-  ['`DEPTH_ZERO_SELF_SIGNED_CERT`', /copy the string again\. Don't turn the check off/],
+  [
+    '`DEPTH_ZERO_SELF_SIGNED_CERT`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`',
+    /copy the string again\. Don't turn the check off/,
+  ],
   [
     '`the database stopped answering` again, with the same migration',
     /Redeploying doesn't help\. Put `--> statement-breakpoint` between them/,
