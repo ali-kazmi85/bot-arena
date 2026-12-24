@@ -77,7 +77,7 @@ export function finishSeries(
 
 /**
  * In one query, because both players' rows are locked meanwhile. All ten get the time of that query,
- * so in the order of `matches/order.ts` no match is newer than one before it.
+ * so in the order of `matches/finished.ts` no match is newer than one before it.
  */
 async function storeMatches(tx: Db, seriesId: string, played: PlayedMatch[]): Promise<void> {
   const { rowCount } = await tx.execute(sql`

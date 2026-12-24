@@ -68,11 +68,15 @@ it('every endpoint is in the contract and in the test below', () => {
     database: openDatabase('postgres://localhost/none'),
   });
   const served = app.routes
-    .filter(({ method, path }) => method !== 'ALL' && path !== '/api/health')
-    .map(({ method, path }) => `${method} ${path}`);
+    .map(({ method, path }) => `${method} ${path}`)
+    .filter((route) => route !== 'GET /api/health');
+  // What goes before every request: `noStore` and `refuseCrossSite`. An endpoint for any method is
+  // an `ALL` too, so there can't be a third.
+  const everywhere = served.filter((route) => route === 'ALL /*');
+  expect(everywhere).toHaveLength(2);
   const names = Object.keys(endpoints) as EndpointName[];
   const agreed = names.map((name) => `${endpoints[name].method} ${endpoints[name].path}`);
-  expect([...new Set(served)].sort()).toEqual(agreed.sort());
+  expect([...new Set(served)].sort()).toEqual([...agreed, 'ALL /*'].sort());
   expect(Object.keys(cases).sort()).toEqual(names.sort());
 });
 
