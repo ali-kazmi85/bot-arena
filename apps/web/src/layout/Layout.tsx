@@ -1,13 +1,19 @@
-import { useEffect, useRef } from 'react';
+import type { SignInError } from '@bot-arena/contracts';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { AccountMenu } from '../account/AccountMenu.tsx';
+import { SignInNotice, SignOutNotice } from '../account/AccountNotices.tsx';
 import styles from './Layout.module.css';
 
 /** The header, and the current screen below it. */
-export function Layout() {
+export function Layout({ signInError = null }: { signInError?: SignInError | null }) {
   const { pathname, search } = useLocation();
   const address = pathname + search;
   const main = useRef<HTMLElement>(null);
   const shown = useRef(address);
+  /** The screen that the player came back to from Google, until they close the message or go on. */
+  const [troubled, setTroubled] = useState(signInError && address);
+  const [isStuck, setIsStuck] = useState(false);
 
   // A new page load moves focus to the top of the page, but a route change doesn't: focus would be
   // lost with the link that was followed, and a screen reader would stay silent.
@@ -34,7 +40,18 @@ export function Layout() {
           <NavLink to="/replays">Replays</NavLink>
           <NavLink to="/leaderboard">Leaderboard</NavLink>
         </nav>
+        <AccountMenu onSignOutFailed={setIsStuck} />
       </header>
+      {isStuck && <SignOutNotice />}
+      {signInError && troubled === address && (
+        <SignInNotice
+          error={signInError}
+          onClose={() => {
+            setTroubled(null);
+            main.current?.focus();
+          }}
+        />
+      )}
       <main className={styles.main} ref={main} tabIndex={-1}>
         <Outlet />
       </main>

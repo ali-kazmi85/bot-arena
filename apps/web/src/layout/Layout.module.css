@@ -54,3 +54,20 @@
 .main:focus-visible {
   outline: none;
 }
+
+/* Two or three rows, on a phone. */
+@media (width < 800px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    height: auto;
+    min-height: var(--header-height);
+    padding: 8px 16px 0;
+  }
+
+  .nav {
+    order: 1;
+    width: 100%;
+    margin-inline: -16px;
+  }
+}

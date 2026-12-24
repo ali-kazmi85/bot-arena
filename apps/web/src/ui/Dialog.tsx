@@ -6,8 +6,10 @@ interface Props {
   title: ReactNode;
   /** The label of the button that goes ahead. */
   action: string;
-  /** Does it. Returning false keeps the dialog open, to show why it can't. */
-  onAction: (form: FormData) => boolean;
+  /**
+   * Does it, now or after a while. An answer of false keeps the dialog open, to show why it can't.
+   */
+  onAction: (form: FormData) => boolean | Promise<boolean>;
   /** Called once the dialog has closed, however that happened. */
   onClose: () => void;
   /** Puts the focus on Cancel first, so that pressing Enter twice doesn't go ahead. */
@@ -40,7 +42,9 @@ export function Dialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (onAction(new FormData(event.currentTarget))) close();
+          const done = onAction(new FormData(event.currentTarget));
+          if (done === true) close();
+          else if (done !== false) void done.then((isDone) => isDone && close());
         }}
       >
         <h2 id={titleId}>{title}</h2>

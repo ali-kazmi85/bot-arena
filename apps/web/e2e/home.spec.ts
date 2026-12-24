@@ -38,10 +38,10 @@ test.describe('at 1350 px wide, the design’s', () => {
     const lines = (await page.locator('body').innerText()).split('\n').map((line) => line.trim());
     expect(lines.filter(Boolean)).toEqual([
       'Bot Arena',
-      // "Sign in" comes with accounts (#27).
       'Workshop',
       'Replays',
       'Leaderboard',
+      'Sign in',
       'Script a robot.',
       'Watch it fight.',
       'Pick a bot that already works, change one thing, and run a match. You don’t need an account or any code.',
@@ -209,7 +209,7 @@ test('a player can choose a bot by keyboard, and see where the focus is', async 
   browserName,
 }) => {
   await open(page, '/');
-  const names = ['Bot Arena', 'Workshop', 'Replays', 'Leaderboard'];
+  const names = ['Bot Arena', 'Workshop', 'Replays', 'Leaderboard', 'Sign in'];
   for (const name of names) {
     await page.keyboard.press(tab(browserName));
     const link = page.getByRole('banner').getByRole('link', { name });

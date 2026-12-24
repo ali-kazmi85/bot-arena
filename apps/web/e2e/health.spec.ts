@@ -10,5 +10,8 @@ test('the web app reaches the API on its own origin', async ({ page }) => {
   });
 
   const database = hasDatabase ? 'ok' : 'not-configured';
-  expect(health).toEqual({ status: 200, body: { status: 'ok', commit: null, database } });
+  expect(health).toEqual({
+    status: 200,
+    body: { status: 'ok', commit: null, database, signIn: 'configured' },
+  });
 });
