@@ -5,6 +5,8 @@ import type { EditRequest } from './workshopLink.ts';
  * player's text for text. `programToRun` tells whether what it passed on can run.
  */
 export interface EditorProps<Value> {
+  /** The script's ID, for going on with what could be undone when it was last open. */
+  id: string;
   /**
    * What to open. Read it once: it doesn't change while the editor is on the page. If another tab
    * changes the script, the workshop puts a new editor in place of this one.

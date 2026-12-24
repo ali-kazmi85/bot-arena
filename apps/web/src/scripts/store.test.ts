@@ -6,7 +6,8 @@ import { makeDraft, MAX_DRAFT_NODES } from './draft.ts';
 import { FakeBrowser } from './fakeBrowser.ts';
 import { FORMAT, MAX_RECORD_LENGTH, writeRecord } from './record.ts';
 import { startFrom } from './startFrom.ts';
-import { KEY_PREFIX, type SavedScript, type ScriptStore } from './store.ts';
+import { KEY_PREFIX } from './presence.ts';
+import type { SavedScript, ScriptStore } from './store.ts';
 
 const text = (value: string): Content => ({ type: 'text', text: value });
 const script = (name: string, value = 'move'): Script => ({ name, content: text(value) });

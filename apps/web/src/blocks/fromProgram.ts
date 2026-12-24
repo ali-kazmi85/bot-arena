@@ -58,7 +58,7 @@ function stackInput(name: string, statements: OpenStatement[]): Inputs {
 const START = { x: 36, y: 28 };
 
 /** Firefox needs over half a minute to add a stack of 500 blocks where it can be seen. */
-function hidden(workspace: Blockly.Workspace, load: () => void): void {
+export function hidden(workspace: Blockly.Workspace, load: () => void): void {
   const style = workspace instanceof Blockly.WorkspaceSvg ? workspace.getCanvas().style : null;
   if (style) style.display = 'none';
   try {

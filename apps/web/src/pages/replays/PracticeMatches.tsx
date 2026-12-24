@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { castOf, playAgain, type PracticeMatch } from '../../practice/match.ts';
+import { castOf, outcomeOf, playAgain, type PracticeMatch } from '../../practice/match.ts';
 import { KEPT, practiceStore, type KeptMatch } from '../../practice/store.ts';
 import { dateText, resultText } from '../../ranked/words.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
@@ -73,9 +73,6 @@ export function PracticeMatches() {
   );
 }
 
-/** The player is always bot A. */
-const outcomes = { A: 'win', B: 'loss', none: 'draw' } as const;
-
 /**
  * How each match ended. That isn't stored, so they're played again, one after the other once the
  * list is on the screen. `null` is a match that the game would play differently now.
@@ -87,7 +84,7 @@ function useResults(rows: readonly Row[]): ReadonlyMap<string, string | null> {
     if (!next) return;
     const timer = setTimeout(() => {
       const result = playAgain(next.match)?.log.result;
-      const text = result ? resultText(outcomes[result.winner ?? 'none'], result) : null;
+      const text = result ? resultText(outcomeOf(result), result) : null;
       setResults((last) => new Map(last).set(next.id, text));
     });
     return () => {

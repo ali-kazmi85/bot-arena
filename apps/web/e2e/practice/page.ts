@@ -12,8 +12,8 @@ export interface Match extends PracticeSetup {
 /** Runs each match and watches it, as a player does. Returns the logs as they are hashed. */
 const play = (matches: Match[]) =>
   matches.map(({ content, ...setup }) => {
-    const match = newMatch('a', { name: 'Mine', content }, setup);
-    const played = match && playAgain(match);
+    const made = newMatch('a', { name: 'Mine', content }, setup);
+    const played = made && playAgain(made.match);
     if (!played) throw new Error(`The match with seed ${setup.seed} can’t be played.`);
     return serializeLog(played.log);
   });

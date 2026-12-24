@@ -11,7 +11,7 @@ const setup = { seed: '000004', opponent: 'sentry' } as const;
 const { hunter, sentry } = builtInPrograms;
 const text = (typed: string): Content => ({ type: 'text', text: typed });
 const run = (content: Content, chosen: Parameters<typeof newMatch>[2] = setup) =>
-  newMatch('a', { name: 'Mine', content }, chosen);
+  newMatch('a', { name: 'Mine', content }, chosen)?.match ?? null;
 
 /** Published values of 32-bit FNV-1a. */
 it.each([

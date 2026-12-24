@@ -1,4 +1,11 @@
-import { arena1, botNameSchema, engineVersionSchema, seedSchema } from '@bot-arena/contracts';
+import {
+  arena1,
+  botNameSchema,
+  engineVersionSchema,
+  seedSchema,
+  type EventLog,
+  type Outcome,
+} from '@bot-arena/contracts';
 import { ENGINE_VERSION, playMatch, serializeLog, type MatchOutput } from '@bot-arena/engine';
 import { builtInPrograms } from '@bot-arena/script';
 import { findBuiltInBot } from '@bot-arena/script/bots';
@@ -58,25 +65,31 @@ export function playPractice({ seed, opponent, script }: Sides): MatchOutput | n
 const checksumOf = ({ log, traces }: MatchOutput, opponent: PracticeMatch['opponent']) =>
   checksum(serializeLog(log) + JSON.stringify([arena1, builtInPrograms[opponent], traces]));
 
+type Result = EventLog['result'];
+
 /** Plays a new match with a script as it is now. `null` if it can't run, or has nothing to run. */
 export function newMatch(
   id: string,
   { name, content }: Script,
   { seed, opponent }: PracticeSetup,
-): PracticeMatch | null {
+): { match: PracticeMatch; result: Result } | null {
   // Without a draft, which wouldn't have run.
   const ran = content.type === 'text' ? content : { type: content.type, program: content.program };
   const sides = { seed, opponent, script: { id, content: ran } };
   const program = programToRun(content);
   const played = program && program.body.length > 0 ? playPractice(sides) : null;
   if (!played) return null;
+  const checksum = checksumOf(played, opponent);
   return {
-    ...sides,
-    name,
-    engineVersion: ENGINE_VERSION,
-    checksum: checksumOf(played, opponent),
+    match: { ...sides, name, engineVersion: ENGINE_VERSION, checksum },
+    result: played.log.result,
   };
 }
+
+const outcomes = { A: 'win', B: 'loss', none: 'draw' } as const;
+/** How a practice match went for the player, who is always bot A. */
+export const outcomeOf = ({ winner }: Pick<Result, 'winner'>): Outcome =>
+  outcomes[winner ?? 'none'];
 
 /** Plays a stored match again. `null` if the replay would no longer show what the player saw. */
 export function playAgain(match: PracticeMatch): MatchOutput | null {

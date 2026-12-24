@@ -1,49 +1,78 @@
 import { builtInBots, findBuiltInBot } from '@bot-arena/script/bots';
-import { useId, useRef, useState } from 'react';
-import { randomSeed, readSeed } from '../../practice/seed.ts';
+import { useId, useRef, useState, type MouseEvent } from 'react';
+import { newSeeds, randomSeed, readSeed } from '../../practice/seed.ts';
 import { FIRST_OPPONENT, type PracticeSetup } from '../../practice/setup.ts';
-import { practiceStore } from '../../practice/store.ts';
+import { STARTS } from '../../practice/startTest.ts';
+import { practiceStore, startTests } from '../../practice/store.ts';
+import type { Content, Script } from '../../scripts/content.ts';
 import { Button } from '../../ui/Button.tsx';
 import styles from './PracticePanel.module.css';
+import { TestResults, useStartTest } from './StartTest.tsx';
 
 interface Props {
   scriptId: string;
   /** What to start with, if the player came from a match. Read once. */
   initial: PracticeSetup | null;
+  /** The script as it is now. */
+  content: Content;
   /** Why the script can't run, or `null` if it can. */
   problem: string | null;
   /** Does nothing if the script can't run. */
   onRun: (setup: PracticeSetup) => void;
+  /** Gives the script to test, with its last change. `null` if the player has to see it first. */
+  onTest: (setup: PracticeSetup) => Script | null;
   /** Leads on to submitting the script. */
   onSubmit: () => void;
 }
 
+const SEED_HINT =
+  'Sets where bots and energy start. Keep it for the same start again. Walls never move.';
+
 /** What this script last ran with, or else the last opponent on a new seed. */
 function firstSetup(scriptId: string): PracticeSetup {
-  const same = practiceStore.last(scriptId)?.match;
-  if (same) return same;
-  return {
-    opponent: practiceStore.last()?.match.opponent ?? FIRST_OPPONENT,
-    seed: randomSeed(),
-  };
+  const match = practiceStore.last(scriptId);
+  const test = startTests.last(scriptId);
+  const last = test && test.playedAt > (match?.playedAt ?? 0) ? test : match;
+  const { opponent } = last?.match ?? practiceStore.last()?.match ?? { opponent: FIRST_OPPONENT };
+  return { opponent, seed: match?.match.seed ?? randomSeed() };
 }
 
-/** Chooses the opponent and the seed of a practice match, and runs it. Or goes on to ranked play. */
-export function PracticePanel({ scriptId, initial, problem, onRun, onSubmit }: Props) {
+/** By the second click of a double click, a button can be where another one was. */
+const onOneClick =
+  (action: () => void) =>
+  ({ detail }: MouseEvent) => {
+    if (detail < 2) action();
+  };
+
+/**
+ * Chooses the opponent and the start of a practice match, and runs it, or tests the script from ten
+ * starts. Or goes on to ranked play.
+ */
+export function PracticePanel(props: Props) {
+  const { scriptId, initial, content, problem, onRun, onTest, onSubmit } = props;
   const id = useId();
   const [{ opponent, seed: firstSeed }] = useState(() => initial ?? firstSetup(scriptId));
   const [chosen, setChosen] = useState(opponent);
   const [typed, setTyped] = useState(firstSeed);
   /** Only after a try, so that nothing is called wrong while it's still being typed. */
   const [showsProblem, setShowsProblem] = useState(false);
-  const [lastSeed, setLastSeed] = useState(() => practiceStore.last()?.match.seed);
+  /** The start of the match that the player came from, or else of the last one. */
+  const [sameSeed] = useState(
+    () => initial?.seed ?? (practiceStore.last(scriptId) ?? practiceStore.last())?.match.seed,
+  );
+  const { shown, isRunning, run: runTest } = useStartTest(scriptId);
   const field = useRef<HTMLInputElement>(null);
   const read = readSeed(typed);
   const seedProblem = showsProblem && 'problem' in read ? read.problem : null;
 
-  const pick = (seed: string) => {
-    setTyped(seed);
-    setShowsProblem(false);
+  const isStuck = problem !== null;
+  const runFrom = (seed: string) => {
+    onRun({ seed, opponent: chosen });
+  };
+  const test = (starts: 'same' | 'new') => {
+    const fieldSeed = 'seed' in read ? read.seed : firstSeed;
+    const script = onTest({ seed: sameSeed ?? fieldSeed, opponent: chosen });
+    if (script) runTest(script, chosen, starts);
   };
 
   return (
@@ -55,29 +84,29 @@ export function PracticePanel({ scriptId, initial, problem, onRun, onSubmit }: P
         event.preventDefault();
         setShowsProblem('problem' in read);
         if ('problem' in read) field.current?.focus();
-        else onRun({ seed: read.seed, opponent: chosen });
+        else runFrom(read.seed);
       }}
     >
       <h2 id={`${id}-heading`}>Practice match</h2>
-      <div className={styles.field}>
-        <label htmlFor={`${id}-opponent`}>Opponent</label>
-        <select
-          id={`${id}-opponent`}
-          value={chosen}
-          onChange={({ currentTarget: { value } }) => {
-            setChosen(findBuiltInBot(value)?.id ?? chosen);
-          }}
-        >
-          {builtInBots.map((bot) => (
-            <option key={bot.id} value={bot.id}>
-              {bot.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={`${id}-seed`}>Seed</label>
-        <div className={styles.seed}>
+      <div className={styles.setup}>
+        <div className={styles.field}>
+          <label htmlFor={`${id}-opponent`}>Opponent</label>
+          <select
+            id={`${id}-opponent`}
+            value={chosen}
+            onChange={({ currentTarget: { value } }) => {
+              setChosen(findBuiltInBot(value)?.id ?? chosen);
+            }}
+          >
+            {builtInBots.map((bot) => (
+              <option key={bot.id} value={bot.id}>
+                {bot.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor={`${id}-seed`}>Seed</label>
           <input
             id={`${id}-seed`}
             ref={field}
@@ -87,37 +116,18 @@ export function PracticePanel({ scriptId, initial, problem, onRun, onSubmit }: P
             autoCorrect="off"
             spellCheck={false}
             aria-invalid={seedProblem !== null}
-            aria-describedby={`${id}-seed-problem`}
+            aria-describedby={`${id}-seed-problem ${id}-seed-hint`}
             onChange={({ currentTarget: { value } }) => {
               setTyped(value);
               if ('seed' in readSeed(value)) setShowsProblem(false);
             }}
           />
-          <Button
-            variant="secondary"
-            aria-label="Random seed"
-            onClick={() => {
-              pick(randomSeed());
-            }}
-          >
-            Random
-          </Button>
-          <Button
-            variant="secondary"
-            aria-label="Last seed"
-            aria-disabled={lastSeed === undefined}
-            onClick={() => {
-              // Another tab may have run a match since.
-              const seed = practiceStore.last()?.match.seed;
-              setLastSeed(seed);
-              if (seed !== undefined) pick(seed);
-            }}
-          >
-            Last
-          </Button>
         </div>
         <p className={styles.problem} id={`${id}-seed-problem`}>
           {seedProblem}
+        </p>
+        <p className={styles.hint} id={`${id}-seed-hint`}>
+          {SEED_HINT}
         </p>
       </div>
       <div className={styles.run}>
@@ -125,7 +135,7 @@ export function PracticePanel({ scriptId, initial, problem, onRun, onSubmit }: P
           variant="main"
           type="submit"
           // A disabled button would lose the focus, and couldn't be asked why.
-          aria-disabled={problem !== null}
+          aria-disabled={isStuck}
           aria-describedby={`${id}-problem`}
           onClick={(event) => {
             // By the second click of a double click on “Edit line N”, this button is where that was.
@@ -137,10 +147,62 @@ export function PracticePanel({ scriptId, initial, problem, onRun, onSubmit }: P
         <p className={styles.problem} id={`${id}-problem`}>
           {problem}
         </p>
-        {problem === null && (
-          <Button variant="text" onClick={onSubmit}>
-            Submit to ranked play
+        <div className={styles.pair}>
+          {sameSeed !== undefined && (
+            <Button
+              variant="secondary"
+              aria-disabled={isStuck}
+              aria-describedby={`${id}-problem`}
+              onClick={onOneClick(() => {
+                runFrom(sameSeed);
+              })}
+            >
+              Same start
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            aria-disabled={isStuck}
+            aria-describedby={`${id}-problem`}
+            onClick={onOneClick(() => {
+              const others = [sameSeed ?? '', 'seed' in read ? read.seed : ''];
+              for (const seed of newSeeds(1, others)) runFrom(seed);
+            })}
+          >
+            New start
           </Button>
+        </div>
+        <div className={styles.pair}>
+          <Button
+            variant="secondary"
+            aria-disabled={isStuck || isRunning}
+            aria-describedby={`${id}-problem`}
+            onClick={onOneClick(() => {
+              test('same');
+            })}
+          >
+            Test {STARTS} starts
+          </Button>
+          {shown && (
+            <Button
+              variant="secondary"
+              aria-disabled={isStuck || isRunning}
+              aria-describedby={`${id}-problem`}
+              onClick={onOneClick(() => {
+                test('new');
+              })}
+            >
+              {STARTS} new starts
+            </Button>
+          )}
+        </div>
+        <TestResults {...{ shown, isRunning, content }} />
+        {problem === null && (
+          <div className={styles.submit}>
+            <Button variant="text" onClick={onSubmit}>
+              Submit to ranked play
+            </Button>
+          </div>
         )}
       </div>
     </form>

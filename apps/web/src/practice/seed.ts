@@ -11,7 +11,7 @@ export function readSeed(typed: string): { seed: string } | { problem: string } 
   const seed = text.toLowerCase();
   // Checked as typed too, since a few foreign letters turn into plain ones in lower case.
   if (seedSchema.safeParse(seed).success && /^[\da-f]+$/i.test(text)) return { seed };
-  if (text === '') return { problem: 'Type a seed, or press Random to get one.' };
+  if (text === '') return { problem: 'Type a seed, or press New start to play from a new one.' };
   const characters = Array.from(text);
   const wrong = characters.find((character) => !/^[\da-f]$/i.test(character));
   if (wrong !== undefined) {
@@ -29,3 +29,13 @@ export const randomSeed = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(SEED_LENGTH / 2)), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
+
+/** Random seeds that are all different, and none of `others`. */
+export function newSeeds(count: number, others: readonly string[] = []): string[] {
+  const seeds = new Set<string>();
+  while (seeds.size < count) {
+    const seed = randomSeed();
+    if (!others.includes(seed)) seeds.add(seed);
+  }
+  return [...seeds];
+}

@@ -16,7 +16,7 @@ describe('a seed that a player types', () => {
     expect(readSeed(typed)).toEqual({ seed });
   });
 
-  const empty = 'Type a seed, or press Random to get one.';
+  const empty = 'Type a seed, or press New start to play from a new one.';
   const wrong = (what: string) =>
     `A seed has only the digits 0 to 9 and the letters a to f, not ${what}.`;
   const length = (count: number) =>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { castOf, playAgain } from '../../practice/match.ts';
-import { KEPT, practiceStore, type FoundMatch } from '../../practice/store.ts';
+import { KEPT, type FoundMatch } from '../../practice/store.ts';
+import { findWatched, type InTest } from '../../practice/watched.ts';
 import { Replay } from '../../replay/Replay.tsx';
 import { useScripts } from '../../scripts/useScripts.ts';
 import { fetchAhead, loadArena, loadWorkshop } from '../../screens.ts';
@@ -15,6 +16,7 @@ import { SaveNotice } from '../workshop/SaveNotice.tsx';
 import { scriptLink } from '../workshop/workshopLink.ts';
 import { lastTurns } from './lastTurns.ts';
 import styles from './ReplayPage.module.css';
+import { TestBar } from './TestBar.tsx';
 
 const whyNotStored = {
   full: 'This browser has no room left for the game',
@@ -24,11 +26,12 @@ const matchIsLost = 'so this match isn’t saved. After a reload it’s gone.';
 const bothAreLost =
   'so this match and the latest version of your script aren’t saved. After a reload they’re gone. To keep the script, open it and export it.';
 
+const missing = (what: string) => ({
+  title: 'Replay not found',
+  message: `It isn’t in this browser. A practice match stays in the browser it was played in, which keeps the last ${what}.`,
+});
 const notFound = {
-  missing: {
-    title: 'Replay not found',
-    message: `It isn’t in this browser. A practice match stays in the browser it was played in, which keeps the last ${KEPT}.`,
-  },
+  missing: missing(`${KEPT}`),
   newer: {
     title: 'This replay can’t be shown',
     message:
@@ -52,9 +55,10 @@ export function PracticeReplayPage() {
 }
 
 function Visit({ visit, id }: { visit: string; id: string }) {
-  const [found] = useState(() => practiceStore.find(id));
-  if (found.match) return <Found {...found} visit={visit} />;
-  const { title, message } = notFound[found.reason];
+  const [{ found, inTest, isOfTest }] = useState(() => findWatched(id));
+  if (found.match) return <Found {...found} {...{ inTest, visit }} />;
+  const { title, message } =
+    isOfTest && found.reason === 'missing' ? missing(`${KEPT} tests`) : notFound[found.reason];
   return (
     <MessagePage title={title} message={message}>
       <ButtonLink variant="main" to="/">
@@ -67,9 +71,13 @@ function Visit({ visit, id }: { visit: string; id: string }) {
   );
 }
 
-type FoundProps = Extract<FoundMatch, { match: object }> & { visit: string };
+type FoundProps = Extract<FoundMatch, { match: object }> & {
+  /** The test it was one of. */
+  inTest: InTest | null;
+  visit: string;
+};
 
-function Found({ match, problem, visit }: FoundProps) {
+function Found({ match, problem, inTest, visit }: FoundProps) {
   // The log and the traces aren't stored, so the match is played again (ADR-006).
   const [played] = useState(() => playAgain(match));
   const { seed, opponent, script } = match;
@@ -105,6 +113,7 @@ function Found({ match, problem, visit }: FoundProps) {
       ) : (
         <Notice message={`${whyNotStored[problem]}, ${now?.problem ? bothAreLost : matchIsLost}`} />
       )}
+      {inTest && <TestBar {...inTest} />}
       <Replay
         {...{ ...played, cast, script }}
         kind="practice"

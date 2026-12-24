@@ -8,7 +8,7 @@ import {
   useState,
   type Ref,
 } from 'react';
-import { BlocksEditor, type BlocksView } from '../../blocks/index.ts';
+import { BlocksEditor, type BlocksHistory, type BlocksView } from '../../blocks/index.ts';
 import type { BlockContent } from '../../scripts/content.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
@@ -27,8 +27,12 @@ interface Question {
   answer: (yes: boolean) => void;
 }
 
+/** What can be undone in each script that was open, by its ID, until the page is closed. */
+const histories = new Map<string, BlocksHistory>();
+
 /** The palette, the blocks, and what is wrong with them. Blockly comes with it, so load it lazily. */
-export default function BlockEditor({ initial, start, onChange, onView: tell, ref }: Props) {
+export default function BlockEditor(props: Props) {
+  const { id, initial, start, onChange, onView: tell, ref } = props;
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<BlocksEditor>(null);
   const [view, setView] = useState<BlocksView | null>(null);
@@ -44,7 +48,8 @@ export default function BlockEditor({ initial, start, onChange, onView: tell, re
     const onConfirm = (text: string, answer: Question['answer']) => {
       setQuestion({ text, answer });
     };
-    const opened = new BlocksEditor(element, initial, { onView, onChange, onConfirm });
+    const listeners = { onView, onChange, onConfirm };
+    const opened = new BlocksEditor(element, initial, listeners, histories.get(id));
     if (start) opened.showNode(start.node);
     return opened;
   });
@@ -53,9 +58,9 @@ export default function BlockEditor({ initial, start, onChange, onView: tell, re
     const opened = open(container.current);
     editor.current = opened;
     return () => {
-      opened.close();
+      histories.set(id, opened.close());
     };
-  }, []);
+  }, [id]);
 
   const { problems = [], nodes = 0, levels = 0 } = view ?? {};
   return (
