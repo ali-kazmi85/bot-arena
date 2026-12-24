@@ -53,7 +53,11 @@ describe('GET /api/health with a database', () => {
       { status: 'unavailable', commit, database: 'unreachable', signIn: 'not-configured' },
     ],
   ])('when it answers: %s, has the status %i', async (reachable, status, body) => {
-    const database = { db: drizzle.mock(), isReachable: () => Promise.resolve(reachable) };
+    const database = {
+      db: drizzle.mock(),
+      transaction: () => Promise.reject(new Error('Health needs no transaction')),
+      isReachable: () => Promise.resolve(reachable),
+    };
     const response = await createApp({ commit, database }).request('/api/health');
 
     expect(response.status).toBe(status);

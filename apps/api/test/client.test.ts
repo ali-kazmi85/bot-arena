@@ -2,8 +2,9 @@ import { once } from 'node:events';
 import { connect as connectSocket, createServer } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
@@ -13,8 +14,8 @@ let log: MockInstance<typeof console.error>;
 const logged = () => log.mock.calls.flat().join('\n');
 const opened: Database[] = [];
 
-const open = (url: string) => {
-  const database = openDatabase(url);
+const open = (url: string, limits?: { queryTimeout: number }) => {
+  const database = openDatabase(url, limits);
   opened.push(database);
   return database;
 };
@@ -204,7 +205,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       const emit = vi.spyOn(Client.prototype, 'emit');
       const isLost = () => emit.mock.calls.some(([event]) => event === 'error');
       let next: Promise<unknown> = Promise.resolve();
-      const run = database.db.transaction(async (tx) => {
+      const run = database.transaction(async (tx) => {
         const { rows } = await tx.execute<{ pid: number }>('select pg_backend_pid() as pid');
         await admin.query('select pg_terminate_backend($1)', [rows[0]?.pid]);
         await vi.waitUntil(isLost);
@@ -217,13 +218,176 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         expect(crash).not.toHaveBeenCalled();
         await expect(next).rejects.toThrow();
         // The broken connection isn't used again.
-        await database.db.transaction((tx) => tx.execute('select 1'));
+        await database.transaction((tx) => tx.execute('select 1'));
         expect(await database.isReachable()).toBe(true);
       } finally {
         process.off('uncaughtException', crash);
         emit.mockRestore();
         await admin.end();
       }
+    });
+  });
+
+  describe('a transaction', () => {
+    const limits = { queryTimeout: 300 };
+    const add = (text: string) => sql`insert into notes values (${text})`;
+    const pidOf = async (db: Pick<Database['db'], 'execute'>) =>
+      (await db.execute<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]?.pid;
+
+    /** With an empty table `notes`, and `admin`, a connection that isn't the pool's. */
+    async function withNotes(
+      run: (parts: {
+        database: Database;
+        network: Network;
+        admin: Client;
+        notes: () => Promise<string[]>;
+      }) => Promise<void>,
+    ) {
+      await withDatabase(async (url) => {
+        const network = new Network();
+        await network.up();
+        const admin = await connect(url);
+        const database = open(network.to(url), limits);
+        try {
+          await admin.query('create table notes (text text unique); create table busy ()');
+          await run({
+            database,
+            network,
+            admin,
+            notes: async () => {
+              const { rows } = await admin.query<{ text: string }>('select text from notes');
+              return rows.map(({ text }) => text).sort();
+            },
+          });
+        } finally {
+          await admin.end();
+          await database.close();
+          opened.splice(0);
+          await network.down();
+        }
+      });
+    }
+
+    it('can only be started with the one that is safe', () => {
+      expectTypeOf<Database['db']>().not.toHaveProperty('transaction');
+      expectTypeOf<Database>().toHaveProperty('transaction');
+    });
+
+    it.each([
+      ['long after it was given up', 2_000],
+      ['while it is being undone', 700],
+    ])('stores nothing if a query is blocked until %s', async (_when, blocked) => {
+      await withNotes(async ({ database, admin, notes }) => {
+        await admin.query('begin; lock table busy');
+        const release = sleep(blocked).then(() => admin.query('commit'));
+        const failed = database.transaction(async (tx) => {
+          await tx.execute(add('lost'));
+          await tx.execute('select from busy');
+        });
+        await expect(failed).rejects.toThrow();
+        await release;
+
+        // Neither of these ends up in what the failed one left behind.
+        await database.db.execute(add('single'));
+        await database.transaction((tx) => tx.execute(add('together')));
+        expect(await notes()).toEqual(['single', 'together']);
+        // Nor does its first query take effect later.
+        await expect
+          .poll(async () => {
+            const { rows } = await admin.query(
+              `select from pg_stat_activity where datname = current_database()
+               and pid <> pg_backend_pid() and state <> 'idle'`,
+            );
+            return rows.length;
+          })
+          .toBe(0);
+        expect(await notes()).toEqual(['single', 'together']);
+      });
+    });
+
+    it('gives its connection back if not even its start gets an answer', async () => {
+      await withNotes(async ({ database, network, notes }) => {
+        const all = <T>(run: () => Promise<T>) =>
+          Promise.allSettled(Array.from({ length: 5 }, run));
+        // Opens every connection that the pool can have.
+        await all(() => database.db.execute('select pg_sleep(0.1)'));
+        network.silent = true;
+        const run = vi.fn(() => Promise.resolve());
+        const results = await all(() => database.transaction(run));
+        expect(results.map(({ status }) => status)).toEqual(Array(5).fill('rejected'));
+        expect(run).not.toHaveBeenCalled();
+
+        network.silent = false;
+        expect(await database.isReachable()).toBe(true);
+        await database.transaction((tx) => tx.execute(add('kept')));
+        expect(await notes()).toEqual(['kept']);
+      });
+    });
+
+    it('may be stored although its end got no answer, and the next one is separate', async () => {
+      await withNotes(async ({ database, admin, notes }) => {
+        await admin.query(`
+          create function wait() returns trigger language plpgsql
+            as 'begin perform pg_sleep(2); return null; end';
+          create constraint trigger slow after insert on notes deferrable initially deferred
+            for each row when (new.text = 'slow') execute function wait()`);
+        const failed = database.transaction((tx) => tx.execute(add('slow')));
+        await expect(failed).rejects.toThrow('Query read timeout');
+        await database.transaction((tx) => tx.execute(add('next')));
+        expect(await notes()).toEqual(['next']);
+        await expect.poll(notes, { timeout: 10_000 }).toEqual(['next', 'slow']);
+      });
+    });
+
+    it('is undone if our own code or a query fails, and keeps its connection', async () => {
+      await withNotes(async ({ database, notes }) => {
+        const pid = await pidOf(database.db);
+        const ours = database.transaction(async (tx) => {
+          await tx.execute(add('one'));
+          throw new Error('changed our mind');
+        });
+        await expect(ours).rejects.toThrow('changed our mind');
+        const twice = database.transaction(async (tx) => {
+          await tx.execute(add('two'));
+          await tx.execute(add('two'));
+        });
+        await expect(twice).rejects.toMatchObject({ cause: { code: '23505' } });
+        const caught = database.transaction(async (tx) => {
+          await tx.execute(add('three'));
+          await tx.execute(add('three')).catch(() => undefined);
+        });
+        await expect(caught).rejects.toThrow('A query of the transaction failed');
+
+        expect(await notes()).toEqual([]);
+        expect(await pidOf(database.db)).toBe(pid);
+        expect(await database.transaction((tx) => pidOf(tx))).toBe(pid);
+      });
+    });
+
+    it('is not needed for a single query, whose busy connection is dropped too', async () => {
+      await withNotes(async ({ database, admin, notes }) => {
+        const pid = await pidOf(database.db);
+        await admin.query('begin; lock table busy');
+        await expect(database.db.execute('select from busy')).rejects.toThrow();
+        expect(await pidOf(database.db)).not.toBe(pid);
+        await database.db.execute(add('kept'));
+        await admin.query('commit');
+        expect(await notes()).toEqual(['kept']);
+      });
+    });
+
+    it('leaves the database reachable once those that hold every connection fail', async () => {
+      await withNotes(async ({ database, admin }) => {
+        await admin.query('begin; lock table busy');
+        const stuck = Array.from({ length: 5 }, () =>
+          database.transaction((tx) => tx.execute('select from busy')),
+        );
+        const results = Promise.allSettled(stuck);
+        // Waits for a connection, for less than its three seconds.
+        expect(await database.isReachable()).toBe(true);
+        expect((await results).map(({ status }) => status)).toEqual(Array(5).fill('rejected'));
+        await admin.query('commit');
+      });
     });
   });
 

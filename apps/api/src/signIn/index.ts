@@ -34,7 +34,7 @@ const unavailable: MiddlewareHandler<SignedIn> = (c) => Promise.resolve(refused(
 export function addSignIn(
   app: Hono,
   options: SignInOptions | undefined,
-  db: Database['db'] | undefined,
+  database: Pick<Database, 'db' | 'transaction'> | undefined,
   clock: () => Date,
 ): MiddlewareHandler<SignedIn> {
   const goBack = (c: Context, page = '/', error?: SignInError) =>
@@ -44,7 +44,7 @@ export function addSignIn(
     return goBack(c, page, 'failed');
   };
 
-  if (!options || !db) {
+  if (!options || !database) {
     app.get(endpoints.signIn.path, (c) => {
       const query = check(c, 'query', startQuerySchema, queryOf(c));
       if ('refusal' in query) return query.refusal;
@@ -55,6 +55,7 @@ export function addSignIn(
     return unavailable;
   }
 
+  const { db } = database;
   const provider = createProvider(options, options.issuer);
   const cookies = createCookies(options.siteUrl, options.clientSecret);
 
@@ -84,7 +85,7 @@ export function addSignIn(
       // Opened again, too late, in another browser, or never asked for.
       if (!pending) return fail(c, undefined, 'not under way here');
       const subject = await provider.finish(new URL(c.req.url).search, pending);
-      const token = await startSession(db, subject, cookies.session(c), clock());
+      const token = await startSession(database, subject, cookies.session(c), clock());
       cookies.setSession(c, token, SESSION_TIME);
       return goBack(c, pending.returnTo);
     } catch (error) {

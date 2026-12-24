@@ -4,7 +4,7 @@ import type { Database } from '../src/database/client.ts';
 import { applyMigrations } from '../src/database/migrations.ts';
 import { postgres, withDatabase } from './database.ts';
 
-interface TestDatabase extends Pick<Database, 'db'> {
+interface TestDatabase extends Pick<Database, 'db' | 'transaction'> {
   /** For a second connection, with `connect`. */
   url: string;
 }
@@ -16,9 +16,9 @@ export const baseDatabaseTest = test.extend<{ database: TestDatabase }>({
   database: async ({}, use) => {
     await withDatabase(async (url) => {
       await applyMigrations(url);
-      const { db, close } = openDatabase(url);
+      const { db, transaction, close } = openDatabase(url);
       try {
-        await use({ db, url });
+        await use({ db, transaction, url });
       } finally {
         await close();
       }

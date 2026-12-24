@@ -17,14 +17,14 @@ const hashOf = (token: string) => createHash('sha256').update(token).digest('hex
 
 /** Signs in the player with this Google ID, who may be new, and returns the new session's token. */
 export async function startSession(
-  db: Db,
+  { db, transaction }: Pick<Database, 'db' | 'transaction'>,
   googleSubject: string,
   /** The session this browser had until now, which ends. */
   previous: string | undefined,
   now: Date,
 ): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await db.transaction(async (tx) => {
+  await transaction(async (tx) => {
     // Two tabs of a new player can get here at the same moment.
     await tx.insert(players).values({ googleSubject }).onConflictDoNothing({
       target: players.googleSubject,

@@ -12,7 +12,7 @@ export interface AppOptions {
   /** The Git commit this copy was built from. Anything that isn't a commit hash is ignored. */
   commit?: string | undefined;
   /** Without one, only ranked play is missing. */
-  database?: Pick<Database, 'isReachable' | 'db'> | undefined;
+  database?: Pick<Database, 'isReachable' | 'db' | 'transaction'> | undefined;
   /** From `signInFromEnv`. Without it, or without a database, nobody can sign in. */
   signIn?: SignInOptions | 'invalid' | undefined;
   clock?: () => Date;
@@ -37,7 +37,7 @@ export function createApp({ commit, database, signIn, clock = () => new Date() }
     if (await database.isReachable()) return c.json(health('ok', 'ok'));
     return c.json(health('unavailable', 'unreachable'), 503);
   });
-  const signedIn = addSignIn(app, options, database?.db, clock);
+  const signedIn = addSignIn(app, options, database, clock);
   addMe(app, signedIn, database?.db);
 
   app.notFound((c) => c.json({ error: 'not-found' } satisfies ApiError, 404));

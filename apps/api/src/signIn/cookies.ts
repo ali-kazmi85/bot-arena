@@ -32,7 +32,11 @@ export interface Cookies {
   clearSession: (c: Context) => void;
   /** Remembers a sign-in in this browser, until it comes back from Google. */
   setPending: (c: Context, pending: Pending, now: Date) => Promise<void>;
-  /** What was remembered, once. Nothing if it was changed, is too old or was never here. */
+  /**
+   * What was remembered, and tells the browser to forget it. Nothing if it was changed, is too old
+   * or was never here. A copy of the cookie would still be accepted: that a sign-in can't be
+   * repeated with one is up to Google, which accepts each code only once.
+   */
   takePending: (c: Context, state: string, now: Date) => Promise<Pending | undefined>;
 }
 

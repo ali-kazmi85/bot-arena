@@ -108,7 +108,7 @@ export const signInTest = baseDatabaseTest
         server,
         now,
         options: {
-          database: { db: database.db, isReachable: () => Promise.resolve(true) },
+          database: { ...database, isReachable: () => Promise.resolve(true) },
           signIn: google.settingsFor(SITE),
           clock: () => now,
         },
