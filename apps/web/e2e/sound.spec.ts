@@ -311,7 +311,7 @@ test.describe('with a stand-in for Web Audio', () => {
     await button(page, 'Play').dispatchEvent('click');
     await page.clock.runFor(1100);
     await expect(note(page)).toHaveText(
-      'The browser is holding back the sound. Press “Sound off” to turn it on.',
+      'The browser is holding back the sound. Press the sound button to hear it.',
     );
     await expect(sound(page)).toHaveAttribute('aria-checked', 'false');
     await expect(sound(page)).toHaveText('Sound off');

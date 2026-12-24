@@ -53,7 +53,7 @@ export function SoundControls({ sound }: { sound: SoundModel }) {
 }
 
 const PROBLEMS: Record<SoundProblem, string> = {
-  blocked: 'The browser is holding back the sound. Press “Sound off” to turn it on.',
+  blocked: 'The browser is holding back the sound. Press the sound button to hear it.',
   unavailable: 'This browser can’t play sound. The replay goes on without it.',
   'not-loaded': 'The sounds couldn’t be loaded. Check your connection and try again.',
 };
