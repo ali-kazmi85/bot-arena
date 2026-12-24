@@ -15,7 +15,11 @@ function readAddress(url: string | undefined): string | undefined {
 }
 
 export async function connect(url: string, applicationName?: string): Promise<Client> {
-  const client = new Client({ connectionString: url, application_name: applicationName });
+  const client = new Client({
+    connectionString: url,
+    application_name: applicationName,
+    connectionTimeoutMillis: 10_000,
+  });
   await client.connect();
   return client;
 }
