@@ -20,6 +20,8 @@ type Page = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> & {
  *   before the turn. It's always 1 while paused, so a paused viewer shows the logged state after it.
  * - `turnSpeed` is the speed that this turn began at. What depends on the speed uses this, so that a
  *   change of speed never takes back something that was already on the screen.
+ * - `hasEnded` is whether the last turn was played to its end, and nothing has moved since. A pause or
+ *   a jump there isn't that.
  * - `subscribe` calls back after any change, and so on every frame while it plays. All the fields
  *   can be read at any time. In React, select one field with `useSyncExternalStore`.
  *
@@ -35,6 +37,7 @@ export class Playback {
   #speed: Speed = 1;
   #turnSpeed: Speed = 1;
   #isPlaying = false;
+  #hasEnded = false;
   #frame: number | null = null;
   /** When the last frame was, or `null` before the first one. */
   #time: number | null = null;
@@ -59,6 +62,9 @@ export class Playback {
   get isPlaying() {
     return this.#isPlaying;
   }
+  get hasEnded() {
+    return this.#hasEnded;
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -69,6 +75,7 @@ export class Playback {
   play() {
     if (this.#isPlaying) return;
     this.#isPlaying = true;
+    this.#hasEnded = false;
     this.#turn = this.#turn === this.lastTurn ? 1 : this.#turn + 1;
     this.#progress = 0;
     this.#turnSpeed = this.#speed;
@@ -92,6 +99,7 @@ export class Playback {
     const target = Math.min(Math.max(turn, 0), this.lastTurn);
     if (!this.#isPlaying && target === this.#turn) return;
     this.#stop();
+    this.#hasEnded = false;
     this.#turn = target;
     this.#notify();
   }
@@ -130,6 +138,7 @@ export class Playback {
     this.#progress += (elapsed * this.#speed) / TURN_MS;
     if (this.#progress >= 1 && this.#turn === this.lastTurn) {
       this.#stop();
+      this.#hasEnded = true;
     } else {
       if (this.#progress >= 1) {
         this.#turn += 1;

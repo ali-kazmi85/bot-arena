@@ -7,6 +7,8 @@ import { keyMoments } from './moments.ts';
 import { SPEEDS } from './playback.ts';
 import styles from './ReplayPlayer.module.css';
 import { useShortcuts } from './shortcuts.ts';
+import { SoundControls, SoundNote } from './sound/SoundControls.tsx';
+import { useSound } from './sound/useSound.ts';
 import { Timeline } from './Timeline.tsx';
 import { TurnAccount } from './TurnAccount.tsx';
 import { TurnScript, type EditPlace } from './TurnScript.tsx';
@@ -60,6 +62,7 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
   const choice = useViewerChoice();
   const [camera] = useState(() => new CameraModel());
   const cameraName = useSyncExternalStore(camera.subscribe, () => camera.name);
+  const sound = useSound(replay.log, cast.you, playback);
   useShortcuts(playback, camera);
   const { lastTurn } = playback;
 
@@ -70,7 +73,7 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
       onClick={({ detail }) => {
         // After a click with the mouse, Space plays or pauses instead of pressing that button again.
         const { activeElement } = document;
-        if (detail > 0 && activeElement?.matches('button, [type=checkbox]')) {
+        if (detail > 0 && activeElement?.matches('button, [type=checkbox], [data-replay-volume]')) {
           (activeElement as HTMLElement).blur();
         }
       }}
@@ -104,7 +107,9 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
         <div className={styles.play}>
           <Viewers {...{ choice, camera, replay, playback, cast, showSensors }} />
           <div className={styles.controls}>
-            <Timeline {...{ playback, turn, moments }} />
+            <Timeline {...{ playback, turn, moments }}>
+              <SoundControls sound={sound} />
+            </Timeline>
             <div className={styles.row}>
               {/* A disabled button would lose the focus, and with it the keyboard. */}
               <Button
@@ -162,7 +167,9 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
                   : `of ${lastTurn}`}
               </p>
             </div>
-            <p className={styles.keys}>Keyboard: {KEYS[cameraName]}</p>
+            <SoundNote sound={sound}>
+              <p className={styles.keys}>Keyboard: {KEYS[cameraName]}</p>
+            </SoundNote>
           </div>
         </div>
       </div>

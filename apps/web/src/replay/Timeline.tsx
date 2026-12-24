@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { Mark, Moment } from './moments.ts';
 import { placeInRow } from './moments.ts';
 import type { Playback } from './playback.ts';
@@ -36,9 +36,11 @@ interface Props {
   playback: Playback;
   turn: number;
   moments: readonly Moment[];
+  /** What is above the timeline, on its right. */
+  children: ReactNode;
 }
 
-export function Timeline({ playback, turn, moments }: Props) {
+export function Timeline({ playback, turn, moments, children }: Props) {
   const { lastTurn } = playback;
   const [row, room] = useWidth();
   const boxes = moments.map(({ turn: at, marks }) => ({
@@ -49,7 +51,10 @@ export function Timeline({ playback, turn, moments }: Props) {
 
   return (
     <>
-      <p className={styles.caption}>Key moments: select a marker to jump to it</p>
+      <div className={styles.top}>
+        <p className={styles.caption}>Key moments: select a marker to jump to it</p>
+        {children}
+      </div>
       <ul className={styles.moments} ref={row} aria-label="Key moments">
         {room > 0 &&
           moments.map(({ turn: at, marks, words }, index) => (
