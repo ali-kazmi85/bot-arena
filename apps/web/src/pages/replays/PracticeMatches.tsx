@@ -51,7 +51,7 @@ export function PracticeMatches() {
       )}
       {rows.length > 0 ? (
         <>
-          <p>The newest first. This browser keeps the last {KEPT}, and nobody else can see them.</p>
+          <p>The newest first. This browser keeps the last {KEPT}, and sends them to nobody.</p>
           <Table labelledBy="practice" columns={columns} rows={rows} keyOf={({ id }) => id} />
         </>
       ) : (
