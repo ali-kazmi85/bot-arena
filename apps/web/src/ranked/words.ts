@@ -1,0 +1,108 @@
+import {
+  MATCHES_PER_SERIES,
+  MAX_OPPONENTS,
+  type Outcome,
+  type Series,
+  type Version,
+} from '@bot-arena/contracts';
+
+type Ranked = Extract<Version['ranking'], { status: 'ranked' }>;
+
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+
+const suffixes = { one: 'st', two: 'nd', few: 'rd', other: 'th', zero: 'th', many: 'th' };
+const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+export const ordinal = (rank: number) => `${rank}${suffixes[ordinals.select(rank)]}`;
+
+const MINUS = '−';
+const withMinus = (text: string) => text.replace('-', MINUS);
+
+/** A rating, which can go below zero. */
+export const ratingText = (rating: number) => withMinus(String(rating));
+
+/** What a series did to the rating, always with a sign, unless it did nothing. */
+export function changeText(change: number): string {
+  const text = Math.abs(change).toFixed(1);
+  if (text === '0.0') return text;
+  return (change < 0 ? MINUS : '+') + text;
+}
+
+export const outcomes = {
+  win: { letter: 'W', word: 'Win' },
+  draw: { letter: 'D', word: 'Draw' },
+  loss: { letter: 'L', word: 'Loss' },
+} as const satisfies Record<Outcome, { letter: string; word: string }>;
+
+/** What follows the bot's name in the heading. */
+export function headline({ ratingBefore, ratingAfter }: Ranked): string {
+  const verb =
+    ratingAfter > ratingBefore
+      ? 'climbed to'
+      : ratingAfter < ratingBefore
+        ? 'dropped to'
+        : 'stayed at';
+  return `${verb} ${ratingText(ratingAfter)}`;
+}
+
+export function summary({ number, active }: Version, ranked: Ranked): string {
+  const { matchesWon, matchesPlayed, ratingBefore, ratingAfter, rank } = ranked;
+  const won =
+    matchesWon === 0
+      ? `none of its ${matchesPlayed}`
+      : matchesWon === matchesPlayed
+        ? `all ${matchesPlayed}`
+        : `${matchesWon} of ${matchesPlayed}`;
+  // The first version starts the rating. Every later one goes on with what the player had.
+  const whose = number === 1 ? 'Its' : 'Your';
+  const rating =
+    ratingBefore === ratingAfter
+      ? `${whose} rating ${active ? 'is' : 'was'} still ${ratingText(ratingAfter)}`
+      : `${whose} rating went from ${ratingText(ratingBefore)} to ${ratingText(ratingAfter)}`;
+  // Someone's place can have changed since, but that of an older version surely is history.
+  const place = `which ${active ? 'puts' : 'put'} you in ${ordinal(rank)} place`;
+  return `Version ${number} won ${won} matches. ${rating}, ${place}.`;
+}
+
+/** Why there were fewer matches than usual, or `null` if there weren't. */
+export function fewOpponents(series: readonly Series[]): string | null {
+  const { length } = series;
+  if (length >= MAX_OPPONENTS) return null;
+  const matches = `${length * MATCHES_PER_SERIES} matches instead of ${MAX_OPPONENTS * MATCHES_PER_SERIES}`;
+  if (series.every(({ opponent }) => opponent.builtIn)) {
+    return `Nobody else had submitted a bot yet, so it played only the built-in bots: ${matches}.`;
+  }
+  return `There ${length === 1 ? 'was' : 'were'} only ${plural(length, 'other bot')} to play, so it played ${matches}.`;
+}
+
+/** Each rating is rounded to a whole number, and each change to one decimal. */
+const ROUNDING = 1 + 0.05 * MAX_OPPONENTS;
+
+/** Whether the changes don't add up, because other players' runs changed the rating too. */
+export function changedElsewhere({ ratingBefore, ratingAfter, series }: Ranked): boolean {
+  const sum = series.reduce((total, { ratingChange }) => total + ratingChange, 0);
+  // A little more, since these sums aren't exact.
+  return Math.abs(ratingAfter - ratingBefore - sum) > ROUNDING + 0.001;
+}
+
+export const othersPlayedToo =
+  'Other players’ bots played yours in the meantime, which changed your rating too. So it didn’t change by exactly the sum of these.';
+
+/** What has been played so far. */
+export function progressText(played: number, total: number | null): string {
+  if (total === null) return 'Choosing opponents…';
+  return `${played} of ${total} matches played`;
+}
+
+/** When a moment within the next day comes, on the player's own clock. */
+export function whenText(time: Date, now: Date, timeZone?: string): string {
+  const day = (date: Date) => date.toLocaleDateString('en-CA', { timeZone });
+  const clock = time.toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
+  return `${clock} ${day(time) === day(now) ? 'today' : 'tomorrow'}`;
+}
+
+/** How long to wait, for a player who can't do anything but wait. */
+export function waitText(seconds: number | undefined): string {
+  if (seconds === undefined || seconds > 45) return 'about a minute';
+  return plural(seconds, 'second');
+}
