@@ -126,7 +126,7 @@ The build writes `.vercel/output` in Vercel's [Build Output API](https://vercel.
 
 `serve:production` follows Vercel's documentation, but it isn't Vercel. Only a real deployment proves the routing, the function and the system variables there. `docs/production.md` lists those checks.
 
-To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. If its database isn't on localhost, set `ALLOW_REMOTE_DATABASE=true` as well, or it refuses to start. For signing in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `SITE_URL` as in `docs/production.md`. `applyMigrations` in `apps/api/src/database/migrations.ts` updates any Postgres.
+To run the API on another host, start `apps/api/src/server.ts`. In a container, such as on Coolify, set `API_HOST=0.0.0.0`, or nothing outside the container can reach it. Set `COMMIT_SHA` if `/api/health` should report a commit. If its database isn't on localhost, set `ALLOW_REMOTE_DATABASE=true` as well, or it refuses to start. For signing in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `SITE_URL` as in `docs/production.md`. `updateDatabase` in `apps/api/src/database/migrations.ts` updates any Postgres.
 
 ## Database
 
@@ -137,13 +137,13 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 | `players` | A person or a built-in bot, with their current rating |
 | `sessions` | A signed-in browser. It has a hash of the cookie's token, never the token |
 | `versions` | A submitted script. At most one per player is active |
-| `ranking_runs` | The ranking of one version: its progress and, at the end, its result |
+| `ranking_runs` | The ranking of one version: who is working on it and, at the end, its result |
 | `series` | Ten matches of a run against one opponent, with what they did to the rating |
 | `matches` | What is needed to play a match again (ADR-006) and, once played, its result |
 
-- **What Postgres itself enforces.** One active version per player, unique names whatever their case, unique version numbers, one series per opponent in a run, never against oneself, and different seeds in a series. A version can't be changed, except for whether it's active, or removed. A played match and a finished series can't be changed or removed either. That needs triggers, which are in `apps/api/migrations/0001_final_rows.sql`.
+- **What Postgres itself enforces.** One active version per player, unique names whatever their case, unique version numbers, one series per opponent in a run, never against oneself, and different seeds in a series. A version can't be changed, except for whether it's active, or removed. A played match and a finished series can't be changed or removed either. Nor can a run that ended as `ranked`, or a match's seed and sides, even before it's played. That needs triggers, which are in `0001_final_rows.sql` and `0003_ranked_runs.sql` in `apps/api/migrations`. That a series is finished only with its ten played matches, and gets no more, is up to the code, which stores all of that in one transaction.
 - **Names.** Only A to Z, digits, `_` and `-` can be stored, so upper and lower case is a question about 26 letters, and the answer doesn't depend on the database's language. An accented letter, or one from another alphabet, is refused.
-- **Built-in bots.** T27 adds their rows, with their scripts. Until then their names are already refused for anyone else. A new built-in bot needs a migration, because the names are part of a rule.
+- **Built-in bots** are rows in `players` and `versions`, without a Google ID, so nobody can sign in as them. `updateDatabase` in `migrations.ts` stores them right after the migrations: in a production build, with `pnpm db:migrate` and for `pnpm test:e2e`. Their scripts come from `packages/script`, the only copy, and it can run any number of times. If a release changes a script, the bot gets a new version and keeps its rating and its old versions. If an older build updates the database last, its scripts are the active ones until the next build. A new built-in bot also needs a migration, because the names are part of a rule.
 - **Connections.** `openDatabase` in `client.ts` has at most five for each running copy of the API, opens them when they're needed and closes them after five idle seconds.
 - **`/api/health`** asks the database, for at most three seconds. `database` is `ok`, `unreachable` (with status 503) or `not-configured` (with status 200, since practice works without one). The reason is only in the log, as a code such as `ECONNREFUSED`. `signIn` is `configured`, `not-configured` if none of its variables is set, or `invalid` if one is missing or wrong, which the log names.
 
@@ -151,12 +151,12 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 
 `createApp` in `apps/api/src/app.ts` puts everything together. What a new endpoint gets, and what it has to do:
 
-- **Refused without doing anything:** a request that could change data and comes from another site. `refuseCrossSite` in `http.ts` is for the whole API, by `Sec-Fetch-Site` or else `Origin`. It lets every GET through, so **a GET must never change a player's data**. The only two that change anything are sign-in's own, and they have checks of their own.
+- **Refused without doing anything:** a request that could change data and comes from another site. `refuseCrossSite` in `http.ts` is for the whole API, by `Sec-Fetch-Site` or else `Origin`. It lets every GET through, so **a GET must never change a player's data**. Sign-in's own two change something, and have checks of their own. Reading a version that is still being ranked can continue its run, which the player had already asked for by submitting.
 - **`Cache-Control: no-store`** on every answer that doesn't set its own.
 - **For signed-in players:** put the `signedIn` that `addSignIn` returns before the handler. `c.get('playerId')` is then the player. Read a body with `limitBody` and `readBody`, and a query with `queryOf` and `check`.
 - **Errors:** an exception becomes `internal`, and the log gets the route and a code. Never log an error itself, because a failed query's message has the values in it.
 - **Transactions:** use `transaction` from `openDatabase`. Drizzle's own is left out of the type of `db`, because after a query that took too long it gives a busy connection back to the pool. If any query in it fails or takes too long, nothing is stored, even if the code catches the error. If the API goes silent in the middle, Postgres undoes it after 10 seconds, so its locks don't stay.
-- **A write can fail and still happen.** We give up on a query after 10 seconds, but the database may still finish it. So after a write or a `commit` that timed out, or whose connection broke, nobody knows whether it was stored. Whatever tries again has to check first, or be safe to do twice, such as the rating updates of #29.
+- **A write can fail and still happen.** We give up on a query after 10 seconds, but the database may still finish it. So after a write or a `commit` that timed out, or whose connection broke, nobody knows whether it was stored. Whatever tries again has to check first, or be safe to do twice, such as the rating updates.
 
 **How signing in works.** `openid-client` does the protocol: the authorization code flow with PKCE, `state` and `nonce`, and the checks of the token's issuer, audience, expiry and signature. We ask only for the scope `openid`, so Google sends an ID and neither an email address nor a name. Google's access token is dropped at once.
 
@@ -170,12 +170,45 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 **Submitting a version.** `apps/api/src/versions` has `POST /api/versions` and `GET /api/versions/:id`.
 
 - **The first problem is the answer**, in this order: `cross-site`, `signed-out`, `rate-limited`, `body-too-large`, `invalid-json`, `script-over-limit`, `invalid-request`, `name-required`, `ranking-in-progress`, `daily-limit`. Only a version that was stored counts towards the day.
-- **What is stored:** the version, which becomes the active one, and its row in `ranking_runs` with the status `ranking` and no series, in one transaction. There is no version without a run. #29 picks up from there: a run with that status and an old `heartbeat_at` is one that nobody is working on.
+- **What is stored:** the version, which becomes the active one, and its row in `ranking_runs` with the status `ranking` and no series, in one transaction. A player has no version without a run. Ranking starts from there, below.
 - **One at a time.** The transaction locks the player's row, so a player's submissions wait for each other on all copies of the API. While a version is being ranked, another gets `ranking-in-progress` with its ID. So a second click, or a new try after an answer that got lost, leads to the version that is there. Once it was ranked, the same script again is a new version.
 - **A day** is a UTC day on the database's clock, because the clocks of several copies can disagree at midnight. What counts is the moment after the lock, which is also the version's `created_at`, so the numbers and the times have the same order.
 - **Signed in at the start is enough.** A session that ends while a submission is under way doesn't stop it.
 - **30 tries a minute** for each player, refused ones included, and then `rate-limited`. The largest bodies take a few milliseconds each to refuse, so this keeps one player from using up a processor. Each copy of the API counts in memory for itself, so it's a brake and not an exact limit. It doesn't stop someone with many accounts.
-- **Reading:** another player's version and one that doesn't exist are the same query and the same answer. An ID that isn't a UUID as the server makes them gets `invalid-request`, whoever asks.
+- **Reading:** another player's version and one that doesn't exist are the same query and the same answer. An ID that isn't a UUID as the server makes them gets `invalid-request`, for any signed-in player. A visitor gets `signed-out`.
+
+### Ranking a version
+
+The code is in `apps/api/src/ranking`, and `index.ts` has the order of things. After a submission is stored, the API answers and a **worker** goes on in the same process:
+
+1. **It takes the run**, by writing a random ID and the time in `ranking_runs`.
+2. **It chooses the opponents and seeds**, and stores them all in one transaction. They're the five closest ratings among players with an active version, or as many as there are, and never the player. Someone whose own first version is still being ranked, or failed, counts like anyone.
+3. **For each series**, it plays the ten matches without the database, and then stores their results and both new ratings in one transaction. The last series also ends the run, with the player's rating and rank.
+
+- **What is fixed in step 2:** the opponents and their order, the version each one plays with, even if they submit another, the seeds, and the sides. The player is bot A in matches 1, 3, 5, 7 and 9, and bot B in the others. `rating_before` is from that moment too.
+- **What is read at each series:** both players' ratings, with their rows locked, in the transaction that changes them. So `opponent_rating` is what it was just before the series, and two runs with a shared opponent can't lose an update. A run that is stopped and continued has the same results, since the matches are the same, and the same ratings, unless other runs changed one of them in between. Then each series counts from the ratings at that moment, as it also would have without a stop.
+- **Elo** (`elo.ts`): `change = 32 × (points / 10 − 1 / (1 + 10^((opponent − player) / 400)))`. The player gets it and the opponent loses it. Nothing is rounded except to be shown, so all ratings add up to 1200 for each player, apart from the rounding of doubles.
+- **Rank** is a place among everyone who has submitted a version, and the built-in bots: by exact rating and, between equals, by who joined first. The leaderboard (#30) has to use the same order.
+- **Seeds** come from the system's secure random numbers. No answer has them before the series is finished.
+
+**When a worker stops.** Nothing that it did has to be undone: what counts is stored, and a series that wasn't is played again, with the same result.
+
+- **A worker shows that it's alive** every five seconds. After 20 seconds without that, another can take the run. There is no scheduled job. What makes one look is the player reading the version, which the page does all the time while it's being ranked, or submitting again. A worker that is done also looks for runs of anyone that were left behind, for up to a minute. So a run ends even if its player never comes back, once someone else submits.
+- **Two workers.** The database lets only one take a run. If the old one was only asleep, it notices at its next write that the run isn't its own, and stops. A series that is finished is never counted again, whoever tries.
+- **After a lost answer**, such as of a `commit`, the same step runs again. It first locks the rows, so it waits for the other try to end, and then sees what that stored.
+- **Locks** are always taken in this order: players by their ID, then the run. Anything new that locks both has to do the same.
+
+**When it fails.**
+
+- **A step that needs the database is tried six times**, over about eight seconds and however long each try waits. A try waits up to 3 seconds for a lock, and Postgres ends any of its queries after 8. If it still doesn't work, the run fails. If not even that can be stored, the run stays as it is and is picked up later.
+- **A match that can't be played**, because the engine refuses a script, fails the run at once, since it would only happen again.
+- **Picked up five times without finishing a series**, a run fails when someone wants to take it once more. Otherwise one that ends its process each time would never end.
+- **`POST /api/versions/:id/retry`** sets a failed run of the active version back to `ranking`. It goes on with the opponents, seeds and finished series that it has. It shares the limit of 30 tries a minute with submitting. Of two at the same moment, one gets `not-retryable`.
+- **The log** has the version's ID and a code, never a script or a name.
+
+**Sharing the process.** Matches of all runs in a process take turns, and requests are answered between any two. Ranking uses at most two of the five connections, and none while a match is played.
+
+**On Vercel**, `apps/vercel/src/function.ts` hands the worker to `waitUntil`, which keeps the function running after the response. The function can take 300 seconds with that, the most that every plan allows, and a run needs a few. At the limit Vercel ends it, wherever it is, which is the same as any other stop. On a Node server, the worker just goes on.
 
 ## Decisions
 
@@ -306,7 +339,7 @@ Each is reversible. Change one by editing this list.
 - **Back from a replay.** “Edit line N” brings the opponent and the seed along, in the router's state. Going back to a replay shows the turn it was left at, and a reload starts at the beginning.
 - **Without a connection.** Once an editor or a replay has loaded, it fetches the code, fonts and pictures for the other in the background, so a player can go on editing, running and watching, in 3D too. Only the type of editor in use is fetched. There is no service worker, so a reload needs a connection.
 - **Replays page.** Leads to the last practice match and, when signed in, lists the player's ranked matches (#35). Without any, it shows how to start one.
-- **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. Ratings update one series at a time, in that order, which matches the figures in `06-ranked-result.png`.
+- **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. The closest one is played first, and ratings update one series at a time. The figures in `06-ranked-result.png` follow from doing that in the order of its rows.
 - **Win rate.** Matches won divided by matches played. Draws count as played.
 - **Daily limit.** Ten accepted submissions per UTC day. A second submission is refused while one is still being ranked.
 - **Display names.** 3 to 20 letters (A to Z), digits, underscores or hyphens, with at least one letter. Unique without regard to case. A new player isn't asked for one until they submit. Until then, the header has “Choose a name”, and nothing else changes.
