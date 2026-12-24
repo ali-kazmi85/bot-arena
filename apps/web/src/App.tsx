@@ -3,7 +3,8 @@ import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
 import { HomePage } from './pages/home/HomePage.tsx';
-import { loadArena, loadReplays, loadWorkshop } from './screens.ts';
+import { SUBMIT_PATH } from './pages/ranked/rankedLink.ts';
+import { loadArena, loadRanked, loadReplays, loadWorkshop } from './screens.ts';
 import { ButtonLink } from './ui/ButtonLink.tsx';
 import { LoadBoundary } from './ui/LoadBoundary.tsx';
 import { MessagePage } from './ui/MessagePage.tsx';
@@ -11,6 +12,8 @@ import { MessagePage } from './ui/MessagePage.tsx';
 /** Scripts, their editors and replays are most of the app, and the home page needs none of it. */
 const WorkshopPage = lazy(async () => ({ default: (await loadWorkshop()).WorkshopPage }));
 const ReplaysPage = lazy(async () => ({ default: (await loadReplays()).ReplaysPage }));
+const SubmitPage = lazy(async () => ({ default: (await loadRanked()).SubmitPage }));
+const VersionPage = lazy(async () => ({ default: (await loadRanked()).VersionPage }));
 const PracticeReplayPage = lazy(async () => {
   // At the same time, so that the arena is there with the page. If it fails, the replay tries again.
   loadArena().catch(() => undefined);
@@ -34,6 +37,22 @@ export function App({ signInError = null }: { signInError?: SignInError | null }
             }
           />
           <Route
+            path={SUBMIT_PATH}
+            element={
+              <LoadBoundary key="The submit screen" name="The submit screen">
+                <SubmitPage />
+              </LoadBoundary>
+            }
+          />
+          <Route
+            path="ranked/:id"
+            element={
+              <LoadBoundary key="The ranking" name="The ranking">
+                <VersionPage />
+              </LoadBoundary>
+            }
+          />
+          <Route
             path="replays"
             element={
               <LoadBoundary key="The list of replays" name="The list of replays">
@@ -53,7 +72,10 @@ export function App({ signInError = null }: { signInError?: SignInError | null }
           <Route
             path="leaderboard"
             element={
-              <MessagePage title="Leaderboard" message="Ranked play hasn’t started yet.">
+              <MessagePage
+                title="Leaderboard"
+                message="The leaderboard isn’t ready yet. Until then, a bot’s ranked results say which place it’s in."
+              >
                 <ButtonLink variant="main" to="/">
                   Choose a bot
                 </ButtonLink>

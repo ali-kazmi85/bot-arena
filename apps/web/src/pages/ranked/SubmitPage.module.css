@@ -1,0 +1,162 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 600px) minmax(0, 460px);
+  justify-content: center;
+  gap: 48px 72px;
+  padding: 64px 32px;
+}
+
+.page h1 {
+  font-size: var(--text-heading);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.checks {
+  display: grid;
+  gap: 13px;
+  margin: 24px 0 23px;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 18px;
+}
+
+.checks svg {
+  flex: none;
+  width: 22px;
+  height: 20px;
+  fill: none;
+  stroke: var(--color-energy);
+  stroke-width: 3;
+}
+
+.checks .failed svg {
+  stroke: var(--color-opponent-top);
+}
+
+.card,
+.card form {
+  display: grid;
+  gap: 16px;
+}
+
+.card {
+  padding: 28px;
+  background: var(--color-surface);
+}
+
+/* It can take focus, but it isn't a control. */
+.card:focus-visible {
+  outline: none;
+}
+
+.card h2,
+.next h2 {
+  margin: 0;
+  font: 600 22px/1.3 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.card p {
+  color: var(--color-text-muted);
+}
+
+/* The link, and above it the note that it opened in a new tab. */
+.signIn {
+  display: grid;
+}
+
+.message {
+  color: var(--color-opponent-top);
+}
+
+/* It's always there, so that a screen reader hears what comes into it. */
+.message:empty {
+  position: absolute;
+}
+
+.message button {
+  display: block;
+  margin-top: 12px;
+}
+
+.message ~ * {
+  justify-self: center;
+}
+
+.next {
+  padding-top: 14px;
+}
+
+.next h2 {
+  font-size: 24px;
+}
+
+.next ol {
+  display: grid;
+  gap: 22px;
+  margin: 24px 0 0;
+  padding: 0 0 20px;
+  border-bottom: 1px solid var(--color-line);
+  counter-reset: step;
+  list-style: none;
+}
+
+.next li {
+  position: relative;
+  padding-left: 40px;
+}
+
+.next li::before {
+  content: counter(step);
+  counter-increment: step;
+  position: absolute;
+  left: 0;
+  color: var(--color-you);
+  font: 700 30px/1 var(--font-display);
+}
+
+.next strong {
+  font-weight: 600;
+}
+
+.next p {
+  color: var(--color-text-muted);
+}
+
+.rules {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.rules a {
+  display: inline-block;
+}
+
+@media (width < 1000px) {
+  .page {
+    grid-template-columns: minmax(0, 600px);
+    padding-top: 40px;
+  }
+}
+
+@media (width < 800px) {
+  .page {
+    padding: 32px 16px;
+  }
+
+  .page h1 {
+    font-size: 38px;
+  }
+
+  .card {
+    padding: 20px;
+  }
+}

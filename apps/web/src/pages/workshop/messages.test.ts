@@ -43,4 +43,6 @@ it.each<[string, Content, number, string | null]>([
   ],
 ])('says why a script can’t run: %s', (_, content, blockProblems, expected) => {
   expect(whyNotRun(content, blockProblems)).toBe(expected);
+  const toSubmit = expected?.replace('to run', 'to submit') ?? null;
+  expect(whyNotRun(content, blockProblems, 'submit')).toBe(toSubmit);
 });

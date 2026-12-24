@@ -7,6 +7,7 @@ import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { MessagePage } from '../../ui/MessagePage.tsx';
 import { OpenScript } from './OpenScript.tsx';
 import { ScriptList } from './ScriptList.tsx';
+import { ScriptMissing } from './ScriptMissing.tsx';
 import {
   readBotLinkState,
   readWorkshopLink,
@@ -19,7 +20,7 @@ import {
 export function WorkshopPage() {
   const [search] = useSearchParams();
   const location = useLocation();
-  const { scripts, removed, unreadable } = useScripts();
+  const { scripts, removed } = useScripts();
   const request = readWorkshopLink(search);
 
   const id =
@@ -39,26 +40,8 @@ export function WorkshopPage() {
       return <StartFromBot bot={request.bot} editor={request.editor} />;
     case 'list':
       return <ScriptList />;
-    case 'script': {
-      const isUnreadable = unreadable.some((script) => script.id === request.id);
-      return (
-        <MessagePage
-          title={isUnreadable ? 'This script can’t be read' : 'Script not found'}
-          message={
-            isUnreadable
-              ? 'It’s still in this browser. You can export or delete it from your scripts.'
-              : 'It isn’t in this browser. Scripts stay in the browser they were made in, and this one may have been deleted.'
-          }
-        >
-          <ButtonLink variant="main" to="/">
-            Choose a bot
-          </ButtonLink>
-          <ButtonLink variant="text" to="/workshop">
-            See your scripts
-          </ButtonLink>
-        </MessagePage>
-      );
-    }
+    case 'script':
+      return <ScriptMissing id={request.id} />;
     case 'unknown-bot':
       return (
         <MessagePage
