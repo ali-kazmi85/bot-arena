@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boxOf, colorsAt, distance, layoutProblems, open, type Point } from './page.ts';
+import {
+  boxOf,
+  colorsAt,
+  distance,
+  layoutProblems,
+  open,
+  store,
+  stored,
+  type Point,
+} from './page.ts';
 
 // What docs/design/01-home.png shows. Its sizes are on a page 1440 px wide.
 const bots = [
@@ -44,6 +53,7 @@ test.describe('at 1350 px wide, the design’s', () => {
       'Sign in',
       'Script a robot.',
       'Watch it fight.',
+      'Build a robot that wins from any start.',
       'Pick a bot that already works, change one thing, and run a match. You don’t need an account or any code.',
       'Start from',
       ...bots.flatMap(({ name, description }) => [name, description]),
@@ -352,4 +362,51 @@ test('a history entry with an unknown bot starts with Hunter', async ({ page }) 
   expect(found).toBe(true);
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Hunter' })).toBeChecked();
+});
+
+const toScripts = (page: Page) =>
+  page.getByRole('main').getByRole('link', { name: 'Open your scripts' });
+
+test('a player who has scripts gets to them, also by keyboard', async ({ page, browserName }) => {
+  const mine = { format: 1, name: 'Mine', content: { type: 'text', text: 'move' } };
+  await open(page, '/');
+  await expect(toScripts(page)).toHaveCount(0);
+  await store(page, { a: JSON.stringify(mine) });
+  // The page isn't made for phones yet, but this is in view there too.
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await open(page, '/');
+    await expect(toScripts(page)).toBeInViewport({ ratio: 1 });
+  }
+  expect(await layoutProblems(page)).toEqual([]);
+  for (const name of ['Bot Arena', 'Workshop', 'Replays', 'Leaderboard', 'Sign in']) {
+    await page.keyboard.press(tab(browserName));
+    await expect(page.getByRole('banner').getByRole('link', { name })).toBeFocused();
+  }
+  await page.keyboard.press(tab(browserName));
+  await expect(toScripts(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/workshop');
+  await page.getByRole('link', { name: 'Mine', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mine');
+  // Looking stores nothing.
+  expect(Object.keys(await stored(page))).toHaveLength(1);
+});
+
+test('scripts that the browser can’t store are led to as well, while they last', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    });
+  });
+  await open(page, '/');
+  await expect(toScripts(page)).toHaveCount(0);
+  await page.getByRole('link', { name: 'Build with blocks' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hunter');
+  await page.getByRole('banner').getByRole('link', { name: 'Bot Arena' }).click();
+  await expect(toScripts(page)).toBeVisible();
 });

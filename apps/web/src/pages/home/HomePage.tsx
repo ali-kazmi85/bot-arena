@@ -1,4 +1,6 @@
-import { useLocation, useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { hasScripts } from '../../scripts/presence.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { workshopLink } from '../workshop/workshopLink.ts';
@@ -18,6 +20,7 @@ export function HomePage() {
   const location = useLocation();
   const { bot } = readHomeState(location.state);
   const navigate = useNavigate();
+  const [isReturning] = useState(hasScripts);
 
   return (
     <div className={styles.page}>
@@ -26,10 +29,18 @@ export function HomePage() {
           Script a robot. <br />
           Watch it fight.
         </h1>
-        <p className={styles.intro}>
-          Pick a bot that already works, change one thing, and run a match. You don’t need an
-          account or any code.
-        </p>
+        <p className={styles.goal}>Build a robot that wins from any start.</p>
+        {isReturning ? (
+          <p className={styles.intro}>
+            <Link to="/workshop">Open your scripts</Link> to go on with one you have, or start a new
+            bot below.
+          </p>
+        ) : (
+          <p className={styles.intro}>
+            Pick a bot that already works, change one thing, and run a match. You don’t need an
+            account or any code.
+          </p>
+        )}
         <BotPicker
           chosen={bot}
           onChoose={(chosen) => {
