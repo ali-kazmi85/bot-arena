@@ -65,9 +65,12 @@ export function countedSeeds(next = 1) {
   return () => (next++ * 7919).toString(16).padStart(6, '0').slice(-6);
 }
 
-/** Ranking that doesn't wait between two tries. */
+/**
+ * Ranks versions like a process of its own, but doesn't wait between two tries. It shows no sign of
+ * life by itself, because the workers that a test stops would go on with that.
+ */
 export const rankingOf = (database: Tables, options: RankingOptions = {}) =>
-  createRanking(database, { wait: () => Promise.resolve(), ...options });
+  createRanking(database, { wait: () => Promise.resolve(), beatEvery: 1e9, ...options }).start;
 
 export async function readRun(db: Db, versionId: string) {
   const [run] = await db.select().from(rankingRuns).where(eq(rankingRuns.versionId, versionId));

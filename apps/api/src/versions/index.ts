@@ -25,15 +25,15 @@ const MAX_TRIES = 30;
  * JSON, has a script over the limits or anything else the contract doesn't allow, and then what
  * `submit` checks.
  *
- * `rank` starts ranking a version, or does nothing if someone is working on it. Reading a version
- * and being told that one is still being ranked call it too, so a run that was cut off goes on.
+ * Reading a version, or being told that one is still being ranked, continues a run that was cut off.
+ * While its worker is alive, neither does anything for the ranking, however often it's asked.
  */
 export function addVersions(
   app: Hono,
   signedIn: MiddlewareHandler<SignedIn>,
   database: Pick<Database, 'db' | 'transaction'> | undefined,
   clock: () => Date,
-  rank: (versionId: string) => void,
+  ranking: Record<'start' | 'resume', (versionId: string) => void>,
 ): void {
   const { path } = endpoints.submitVersion;
   if (!database) {
@@ -52,11 +52,10 @@ export function addVersions(
     if ('refusal' in body) return body.refusal;
     const result = await submit(database, c.get('playerId'), body.value);
     if ('refusal' in result) {
-      const { refusal } = result;
-      if (refusal.error === 'ranking-in-progress') rank(refusal.versionId);
-      return sendError(c, refusal);
+      if (result.abandoned) ranking.resume(result.abandoned);
+      return sendError(c, result.refusal);
     }
-    rank(result.version.id);
+    ranking.start(result.version.id);
     return c.json(result.version, 201);
   });
 
@@ -64,10 +63,10 @@ export function addVersions(
     const checked = readId(c);
     if ('refusal' in checked) return checked.refusal;
     const { id } = checked.value;
-    const version = await readVersion(database.db, c.get('playerId'), id);
-    if (!version) return sendError(c, { error: 'not-found' });
-    if (version.ranking.status === 'ranking') rank(id);
-    return c.json(version);
+    const found = await readVersion(database.db, c.get('playerId'), id);
+    if (!found) return sendError(c, { error: 'not-found' });
+    if (found.abandoned) ranking.resume(id);
+    return c.json(found.version);
   });
 
   app.post(endpoints.retryRanking.path, signedIn, brake, async (c) => {
@@ -76,9 +75,9 @@ export function addVersions(
     const { id } = checked.value;
     const refusal = await retry(database, c.get('playerId'), id);
     if (refusal) return sendError(c, refusal);
-    rank(id);
-    const version = await readVersion(database.db, c.get('playerId'), id);
-    return version ? c.json(version) : sendError(c, { error: 'not-found' });
+    ranking.start(id);
+    const found = await readVersion(database.db, c.get('playerId'), id);
+    return found ? c.json(found.version) : sendError(c, { error: 'not-found' });
   });
 }
 

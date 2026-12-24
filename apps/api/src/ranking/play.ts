@@ -36,14 +36,14 @@ function nextTurn(): Promise<unknown> {
   return last;
 }
 
-/** Plays a series' matches, in their order. `beforeEach` can end it early by throwing. */
-export async function playSeries(
-  { script, opponentScript, matches }: PlannedSeries,
-  beforeEach: () => Promise<void>,
-): Promise<PlayedMatch[]> {
+/** Plays a series' matches, in their order. */
+export async function playSeries({
+  script,
+  opponentScript,
+  matches,
+}: PlannedSeries): Promise<PlayedMatch[]> {
   const played: PlayedMatch[] = [];
   for (const { id, seed, playerBot } of matches) {
-    await beforeEach();
     await nextTurn();
     const scripts =
       playerBot === 'A' ? { A: script, B: opponentScript } : { A: opponentScript, B: script };

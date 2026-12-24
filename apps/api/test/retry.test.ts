@@ -71,6 +71,22 @@ it('a run whose process died goes on when its player looks or submits again', as
   }
 });
 
+it('looking at a run that someone is working on starts nothing, however often', async ({
+  world,
+  database: { db },
+}) => {
+  const browser = await join(world, '1');
+  const { id } = await versionIn(await submit(browser));
+  world.work.length = 0;
+  for (let round = 0; round < 5; round += 1) {
+    await Promise.all(Array.from({ length: 20 }, () => read(browser, id)));
+    expect((await submit(browser)).status).toBe(409);
+    expect((await retry(browser, id)).status).toBe(409);
+  }
+  expect(world.work).toHaveLength(0);
+  expect(await readRun(db, id)).toMatchObject({ status: 'ranking', attempts: 0, worker: null });
+});
+
 it('only the owner can retry, and only the active version after it failed', async ({
   world,
   database: { db },

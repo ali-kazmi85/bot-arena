@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { Database } from '../database/client.ts';
 import { rankingRuns } from '../database/schema.ts';
 
@@ -26,18 +26,26 @@ export const MAX_ATTEMPTS = 5;
 const now = sql`clock_timestamp()`;
 const isStale = lt(rankingRuns.heartbeatAt, sql`${now} - make_interval(secs => ${STALE_AFTER})`);
 const isRanking = eq(rankingRuns.status, 'ranking');
+/** Whether a run should go on, but its worker gave no sign of life for too long. */
+export const isAbandoned = sql<boolean>`${and(isRanking, isStale)}`;
 
 /**
  * Takes a run that nobody is working on: the one of `versionId`, or else the one that has waited
- * longest. One that was picked up too often fails instead. Only one worker can get a run, and
- * asking again after a lost answer gives the same worker the same run.
+ * longest, but none of `except`. One that was picked up too often fails instead. Only one worker can
+ * get a run. After a lost answer, asking again with a `versionId` gives the same worker the same
+ * run. Without one it can give another, and the first is abandoned until someone takes it.
  */
-export async function claimRun(db: Db, worker: string, versionId?: string) {
+export async function claimRun(
+  db: Db,
+  worker: string,
+  versionId?: string,
+  except: readonly string[] = [],
+) {
   const isMine = eq(rankingRuns.worker, worker);
   const oldest = db
     .select({ id: rankingRuns.versionId })
     .from(rankingRuns)
-    .where(and(isRanking, isStale))
+    .where(and(isRanking, isStale, notInArray(rankingRuns.versionId, [...except])))
     .orderBy(rankingRuns.heartbeatAt)
     .limit(1)
     .for('update', { skipLocked: true });
@@ -63,10 +71,20 @@ export async function claimRun(db: Db, worker: string, versionId?: string) {
 const isOf = ({ versionId, worker }: Run) =>
   and(eq(rankingRuns.versionId, versionId), eq(rankingRuns.worker, worker), isRanking);
 
-/** Shows that the run is alive. Throws `TakenOver` if it isn't this worker's any more. */
-export async function beat(db: Db, run: Run): Promise<void> {
-  const { rowCount } = await db.update(rankingRuns).set({ heartbeatAt: now }).where(isOf(run));
-  if (rowCount === 0) throw new TakenOver();
+/**
+ * Shows that the runs of these workers are alive. It never waits for a lock: a run that is locked is
+ * just being changed, and shows it that way.
+ */
+export async function beat(db: Db, workers: readonly string[]): Promise<void> {
+  const runs = db
+    .select({ id: rankingRuns.versionId })
+    .from(rankingRuns)
+    .where(and(isRanking, inArray(rankingRuns.worker, [...workers])))
+    .for('no key update', { skipLocked: true });
+  await db
+    .update(rankingRuns)
+    .set({ heartbeatAt: now })
+    .where(inArray(rankingRuns.versionId, runs));
 }
 
 /** Ends the run as failed. The series that it finished stay, and a retry goes on from there. */
@@ -74,7 +92,7 @@ export async function failRun(db: Db, run: Run): Promise<void> {
   await db.update(rankingRuns).set({ status: 'failed' }).where(isOf(run));
 }
 
-/** Keeps the run as it is until the transaction ends. Throws `TakenOver` like `beat`. */
+/** Keeps the run as it is until the transaction ends. Throws `TakenOver` if it isn't this worker's. */
 export async function lockRun(tx: Db, run: Run): Promise<void> {
   const rows = await tx
     .select({ versionId: rankingRuns.versionId })

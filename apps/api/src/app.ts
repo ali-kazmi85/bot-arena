@@ -52,11 +52,15 @@ export function createApp({
   });
   const signedIn = addSignIn(app, options, database, clock);
   addMe(app, signedIn, database?.db);
-  const rankVersion = database && createRanking(database);
-  const rank = (versionId: string) => {
-    if (rankVersion) background(() => rankVersion(versionId));
-  };
-  addVersions(app, signedIn, database, clock, rank);
+  const ranking = database && createRanking(database);
+  addVersions(app, signedIn, database, clock, {
+    start: (versionId) => {
+      if (ranking) background(() => ranking.start(versionId));
+    },
+    resume: (versionId) => {
+      if (ranking) background(() => ranking.resume(versionId));
+    },
+  });
 
   app.notFound((c) => c.json({ error: 'not-found' } satisfies ApiError, 404));
   app.onError((error, c) => {

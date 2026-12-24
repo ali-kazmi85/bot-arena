@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { builtInPrograms } from '@bot-arena/script';
-import { fullScript } from '../../../packages/match-cli/src/full-script.ts';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
@@ -8,9 +7,10 @@ import type { Database } from '../src/database/client.ts';
 import { updateDatabase } from '../src/database/migrations.ts';
 import { matches, players, series } from '../src/database/schema.ts';
 import { finishSeries } from '../src/ranking/finish.ts';
+import { createRanking } from '../src/ranking/index.ts';
 import { plan, readPlan } from '../src/ranking/plan.ts';
 import type { PlayedMatch } from '../src/ranking/play.ts';
-import { beat, claimRun, TakenOver } from '../src/ranking/run.ts';
+import { beat, claimRun } from '../src/ranking/run.ts';
 import { readVersion } from '../src/versions/read.ts';
 import { retry } from '../src/versions/retry.ts';
 import { connect } from './database.ts';
@@ -92,8 +92,7 @@ describe('a run', () => {
     expect(await db.select().from(matches)).toEqual([]);
     await rankingOf(database)(versionId);
 
-    const version = await readVersion(db, player?.id ?? '', versionId);
-    const ranking = version?.ranking;
+    const ranking = (await readVersion(db, player?.id ?? '', versionId))?.version.ranking;
     if (ranking?.status !== 'ranked') throw new Error('It is not ranked.');
     const names = ranking.series.map(({ opponent }) => opponent);
     expect(names.map(({ name }) => name).sort()).toEqual(['Charger', 'Hunter', 'Sentry']);
@@ -158,7 +157,7 @@ describe('a run', () => {
       await finishSeries(database, run, one, played);
       await finishSeries(database, run, one, played);
     }
-    const ranking = (await readVersion(db, me.id, versionId))?.ranking;
+    const ranking = (await readVersion(db, me.id, versionId))?.version.ranking;
     if (ranking?.status !== 'ranked') throw new Error('It is not ranked.');
     expect(ranking).toMatchObject({ ratingBefore: 1200, ratingAfter: 1220, rank: 3 });
     for (const [index, [opponentRating, , , ratingChange]] of design.entries()) {
@@ -166,7 +165,7 @@ describe('a run', () => {
       expect(one).toMatchObject({ opponentRating, ratingChange });
     }
     const ratings = await ratingsOf(db);
-    // As in 07-leaderboard.png.
+    // As in 07-leaderboard.png, except that it has 1211 for the first one. The formula gives 1210.46.
     const shown = rivals.map((id) => Math.round(ratings.get(id) ?? NaN));
     expect([shown[0], shown[2], shown[4]]).toEqual([1210, 1233, 1237]);
     expect(await sum(db)).toBeCloseTo(1200 + 1216 + 1188 + 1231 + 1174 + 1240, 9);
@@ -199,7 +198,7 @@ describe('a run', () => {
     await rankingOf(database)(second);
     expect((await readRun(db, second)).ratingBefore).toBe(rating);
     await audit(db);
-    const names = (await readVersion(db, me.id, first))?.ranking.series;
+    const names = (await readVersion(db, me.id, first))?.version.ranking.series;
     expect(names?.map(({ opponent }) => opponent.name)).toEqual(['renamed']);
   });
 });
@@ -281,8 +280,10 @@ describe('a run that is stopped', () => {
     await abandon(db);
     const oldest = await Promise.all(times(10, () => claimRun(db, crypto.randomUUID())));
     expect(oldest.filter(Boolean)).toHaveLength(1);
-    const replaced = beat(db, { versionId, worker: worker ?? '' });
-    await expect(replaced).rejects.toThrow(TakenOver);
+    // Whoever was replaced can't show life for it any more.
+    const before = await readRun(db, versionId);
+    await beat(db, [worker ?? '', crypto.randomUUID()]);
+    expect(await readRun(db, versionId)).toEqual(before);
   });
 
   it('is finished by the next worker for anyone', async ({ database }) => {
@@ -431,14 +432,27 @@ describe('when something goes wrong', () => {
     const { versionId } = await start(database);
     const first = await ratingsOf(db);
     await db.execute(sql`create function wait() returns trigger language plpgsql
-      as 'begin perform pg_sleep(1.2); return null; end'`);
+      as 'begin perform pg_sleep(2.5); return null; end'`);
     // Runs in the commit of the first series.
     await db.execute(sql`create constraint trigger wait after update on series
       deferrable initially deferred for each row when (new.position = 1) execute function wait()`);
     const impatient = openDatabase(url, { queryTimeout: 500 });
     try {
-      // The second try has to wait for the first one's locks, longer than it waits for an answer.
-      await rankingOf(impatient, { wait: () => db.execute(sql`select pg_sleep(0.3)`) })(versionId);
+      // It gives up on the commit after 0.5 s and on that connection a second later.
+      const running = rankingOf(impatient)(versionId);
+      // The next try starts while the first one is still going on, and waits for its locks.
+      await expect
+        .poll(
+          async () => {
+            const { rows } = await db.execute(sql`select from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'`);
+            return rows.length;
+          },
+          { timeout: 10_000, interval: 20 },
+        )
+        .toBe(1);
+      expect((await seriesOf(db, versionId))[0]?.finishedAt).toBeNull();
+      await running;
     } finally {
       await impatient.close();
     }
@@ -544,22 +558,55 @@ describe('when something goes wrong', () => {
   });
 });
 
-it('a long run shows that it is alive between its matches', async ({ database }) => {
-  const { db } = database;
-  await addPlayer(db);
-  const me = await addPlayer(db);
-  const versionId = await enter(database, me.id, fullScript);
-  let updates = 0;
-  const counting = new Proxy(db, {
-    get: (target, key) => {
-      if (key === 'update') updates += 1;
-      return Reflect.get(target, key) as unknown;
-    },
+describe('a worker', () => {
+  it('shows that it is alive while a step waits, so nobody takes its run', async ({ database }) => {
+    const { db, url } = database;
+    await addPlayer(db);
+    const me = await addPlayer(db);
+    const versionId = await enter(database, me.id);
+    const admin = await connect(url);
+    try {
+      await admin.query('begin; select from players for update');
+      const running = rankingOf(database, { beatEvery: 20 })(versionId);
+      const seen = async () => (await readRun(db, versionId)).heartbeatAt.getTime();
+      // It has played its first series, and waits to store it.
+      await expect
+        .poll(async () => (await db.execute(sql`select from pg_locks where not granted`)).rows)
+        .not.toEqual([]);
+      for (let count = 0; count < 3; count += 1) {
+        const last = await seen();
+        await expect.poll(seen).toBeGreaterThan(last);
+      }
+      expect(await claimRun(db, crypto.randomUUID(), versionId)).toBeUndefined();
+      await admin.query('commit');
+      await running;
+      // It's quiet afterwards.
+      const last = await seen();
+      await db.execute(sql`select pg_sleep(0.1)`);
+      expect(await seen()).toBe(last);
+    } finally {
+      await admin.end();
+    }
+    expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked', attempts: 0 });
   });
-  // Six seconds pass at every look at the clock.
-  let clock = 0;
-  await rankingOf({ ...database, db: counting }, { now: () => (clock += 6_000) })(versionId);
-  // To pick it up, and before each match. By then it's too late to look for another run.
-  expect(updates).toBe(11);
-  expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked' });
+
+  it('is asked for once, however often an abandoned run is looked at', async ({ database }) => {
+    const { db } = database;
+    await addPlayer(db);
+    const me = await addPlayer(db);
+    const versionId = await enter(database, me.id);
+    await abandon(db);
+    let updates = 0;
+    const counting = new Proxy(db, {
+      get: (target, key) => {
+        if (key === 'update') updates += 1;
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+    const { resume } = createRanking({ ...database, db: counting });
+    await Promise.all(times(200, () => resume(versionId)));
+    // To pick it up, and to look for another one afterwards.
+    expect(updates).toBe(2);
+    expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked' });
+  });
 });

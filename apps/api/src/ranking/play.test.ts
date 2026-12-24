@@ -24,8 +24,7 @@ it('lets other work go on between any two matches, however many runs there are',
       await setImmediate();
     }
   })();
-  const go = () => Promise.resolve();
-  await Promise.all(Array.from({ length: 5 }, () => playSeries({ ...planned, matches }, go)));
+  await Promise.all(Array.from({ length: 5 }, () => playSeries({ ...planned, matches })));
   progress.done = true;
   await others;
   expect(vi.mocked(playMatch)).toHaveBeenCalledTimes(50);

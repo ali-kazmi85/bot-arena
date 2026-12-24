@@ -193,20 +193,22 @@ The code is in `apps/api/src/ranking`, and `index.ts` has the order of things. A
 
 **When a worker stops.** Nothing that it did has to be undone: what counts is stored, and a series that wasn't is played again, with the same result.
 
-- **A worker shows that it's alive** every five seconds. After 20 seconds without that, another can take the run. There is no scheduled job. What makes one look is the player reading the version, which the page does all the time while it's being ranked, or submitting again. A worker that is done also looks for runs of anyone that were left behind, for up to a minute. So a run ends even if its player never comes back, once someone else submits.
-- **Two workers.** The database lets only one take a run. If the old one was only asleep, it notices at its next write that the run isn't its own, and stops. A series that is finished is never counted again, whoever tries.
-- **After a lost answer**, such as of a `commit`, the same step runs again. It first locks the rows, so it waits for the other try to end, and then sees what that stored.
+- **A process shows that its runs are alive** every five seconds, with one query for all of them that waits for nothing else. So a worker that is only slow, or waits for a lock, keeps its run. After 20 seconds without that, the process is gone, stands still or can't reach the database, and another worker can take the run.
+- **Who takes it.** There is no scheduled job. The player reading the version, which the page does all the time while it's being ranked, or submitting again, starts a worker if the run looks abandoned. A worker that is done also looks for runs of anyone that were left behind, for up to a minute and one at a time in each process. So a run ends even if its player never comes back, once someone else submits.
+- **However often someone asks**, it doesn't slow down ranking. While a run is alive, reading its version, a refused submission and a refused retry do nothing for it. For an abandoned one, a process starts one worker at a time, and picking up runs waits behind the steps of those under way.
+- **Two workers.** The database lets only one take a run. If the old one was only asleep, it notices when it stores its next series that the run isn't its own, and stops. A series that is finished is never counted again, whoever tries.
+- **After a lost answer**, such as of a `commit`, the same step runs again. It first locks the rows, so it waits for the other try to end, and then sees what that stored. If the answer to picking up just any abandoned run is lost, that run may wait another 20 seconds.
 - **Locks** are always taken in this order: players by their ID, then the run. Anything new that locks both has to do the same.
 
 **When it fails.**
 
 - **A step that needs the database is tried six times**, over about eight seconds and however long each try waits. A try waits up to 3 seconds for a lock, and Postgres ends any of its queries after 8. If it still doesn't work, the run fails. If not even that can be stored, the run stays as it is and is picked up later.
 - **A match that can't be played**, because the engine refuses a script, fails the run at once, since it would only happen again.
-- **Picked up five times without finishing a series**, a run fails when someone wants to take it once more. Otherwise one that ends its process each time would never end.
+- **Picked up five times without finishing a series**, a run fails when someone wants to take it once more. Otherwise one that ends its process each time would never end. Being slow doesn't count, since such a run is never taken over. Losing the database for that long does, because nobody can tell it from a crash.
 - **`POST /api/versions/:id/retry`** sets a failed run of the active version back to `ranking`. It goes on with the opponents, seeds and finished series that it has. It shares the limit of 30 tries a minute with submitting. Of two at the same moment, one gets `not-retryable`.
 - **The log** has the version's ID and a code, never a script or a name.
 
-**Sharing the process.** Matches of all runs in a process take turns, and requests are answered between any two. Ranking uses at most two of the five connections, and none while a match is played.
+**Sharing the process.** Matches of all runs in a process take turns, and requests are answered between any two. Ranking uses at most two of the five connections for its steps and one, for a moment, to show that it's alive. It holds none while a match is played.
 
 **On Vercel**, `apps/vercel/src/function.ts` hands the worker to `waitUntil`, which keeps the function running after the response. The function can take 300 seconds with that, the most that every plan allows, and a run needs a few. At the limit Vercel ends it, wherever it is, which is the same as any other stop. On a Node server, the worker just goes on.
 

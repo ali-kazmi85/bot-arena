@@ -14,7 +14,8 @@ const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
 /**
  * Refuses a request from another site that could change something. It's for the whole API, so a new
- * endpoint is protected too, as long as a GET never changes a player's data.
+ * endpoint is protected too, as long as a GET never changes a player's data. (Reading
+ * a version can continue its ranking, which the player asked for when they submitted it.)
  *
  * Every browser says where such a request comes from, in `Sec-Fetch-Site` or, before 2023, in
  * `Origin`, and a page can't change either. A program that sends neither isn't a browser, so it
