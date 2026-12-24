@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { connect as connectSocket, createServer } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { Client } from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
@@ -198,26 +199,29 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     await withDatabase(async (url) => {
       const database = open(url);
       const admin = await connect(url);
-      let next: Promise<unknown> | undefined;
+      const crash = vi.fn();
+      process.once('uncaughtException', crash);
+      const emit = vi.spyOn(Client.prototype, 'emit');
+      const isLost = () => emit.mock.calls.some(([event]) => event === 'error');
+      let next: Promise<unknown> = Promise.resolve();
       const run = database.db.transaction(async (tx) => {
         const { rows } = await tx.execute<{ pid: number }>('select pg_backend_pid() as pid');
-        const lost = new Promise((resolve) => {
-          process.once('uncaughtException', resolve);
-          // Long enough for the news to arrive, which nothing announces.
-          setTimeout(resolve, 300);
-        });
         await admin.query('select pg_terminate_backend($1)', [rows[0]?.pid]);
-        expect(await lost).toBeUndefined();
+        await vi.waitUntil(isLost);
         next = tx.execute('select 1');
         await next;
       });
       try {
         await expect(run).rejects.toThrow();
+        // This is what would have ended the server.
+        expect(crash).not.toHaveBeenCalled();
         await expect(next).rejects.toThrow();
         // The broken connection isn't used again.
         await database.db.transaction((tx) => tx.execute('select 1'));
         expect(await database.isReachable()).toBe(true);
       } finally {
+        process.off('uncaughtException', crash);
+        emit.mockRestore();
         await admin.end();
       }
     });

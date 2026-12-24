@@ -77,6 +77,7 @@ export function createCookies(siteUrl: string, clientSecret: string): Cookies {
       if (!/^[\w-]{1,100}$/.test(state)) return undefined;
       const name = prefix + PENDING + state;
       if (getCookie(c, name) === undefined) return undefined;
+      // The signature covers the name too, so this can't be another sign-in's.
       const value = await getSignedCookie(c, key, name);
       deleteCookie(c, name, hidden);
       if (!value) return undefined;
@@ -84,7 +85,7 @@ export function createCookies(siteUrl: string, clientSecret: string): Cookies {
         JSON.parse(Buffer.from(value, 'base64url').toString()),
       );
       const age = now.getTime() - startedAt;
-      return pending.state === state && age < SIGN_IN_TIME * 1000 ? pending : undefined;
+      return age < SIGN_IN_TIME * 1000 ? pending : undefined;
     },
   };
 }
