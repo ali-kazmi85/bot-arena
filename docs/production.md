@@ -113,7 +113,7 @@ The log says why, without the database's address. If it's a migration's fault, i
 | `DATABASE_URL_UNPOOLED is set, but VERCEL_ENV is not` | System variables are off. Tick the box in step 3 and redeploy |
 | `The database address must be a postgres:// URL with a host` | Copy the string again, without quotes or a `psql` command around it |
 | `ENOTFOUND`, `ECONNREFUSED`, `28P01` or `3D000` | The host, port, password or database name is wrong. Copy the string again |
-| `the database stopped answering` or `timeout expired` | The connection was lost, or the database didn't wake up within 30 seconds. Wait a minute and redeploy. That's safe even if the update went through |
+| `the database stopped answering`, `timeout expired`, `ETIMEDOUT`, `ECONNRESET` or `Connection terminated` | The connection was lost, or the database didn't wake up within 30 seconds. Wait a minute and redeploy. That's safe even if the update went through |
 | `55P03` | Another build or a busy table was in the way. Redeploy |
 | `… migration(s) would be skipped, so none were applied` | If a new migration is dated before one that already ran, generate it again so that it gets a later date. If an old one was edited, restore it and put the change in a new migration. Either way, use a new pull request |
 | `… migration(s) already ran with another date, so none were applied` | The date of an old migration was changed in `apps/api/migrations/meta/_journal.json`. Restore it in a new pull request |
