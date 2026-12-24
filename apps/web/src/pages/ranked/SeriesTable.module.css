@@ -1,0 +1,198 @@
+.series {
+  margin-top: 32px;
+}
+
+.series h2 {
+  margin: 0;
+  font: 700 22px/1.3 var(--font-display);
+}
+
+.series > p {
+  max-width: 48em;
+  margin-top: 8px;
+  color: var(--color-text-muted);
+}
+
+.series table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.series thead th {
+  padding: 8px 15px;
+  border-bottom: 1px solid var(--color-line-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.series tbody tr {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.series tbody :is(th, td) {
+  padding: 14px 15px;
+}
+
+.series .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.opponent {
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.builtIn {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.matches ol {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.matches span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border: 1px solid var(--color-line-control);
+  font-weight: 600;
+}
+
+.matches .win {
+  border-color: var(--color-you);
+  background: var(--color-you);
+  color: var(--color-text-on-main);
+}
+
+.matches .draw {
+  border-color: var(--color-text-muted);
+}
+
+.matches .loss {
+  border-color: var(--color-opponent);
+  background: var(--color-error-line);
+  color: var(--color-opponent-line);
+}
+
+.gain {
+  color: var(--color-energy);
+}
+
+.drop {
+  color: var(--color-opponent-top);
+}
+
+.same {
+  color: var(--color-text-muted);
+}
+
+@media (width >= 1200px) {
+  /* As far apart as in the design. */
+  .series :is(th, td):nth-child(1) {
+    width: 200px;
+  }
+
+  .series :is(th, td):nth-child(2) {
+    width: 151px;
+  }
+
+  .series :is(th, td):nth-child(3) {
+    width: 468px;
+    padding-left: 17px;
+  }
+
+  .series :is(th, td):nth-child(4) {
+    width: 191px;
+  }
+}
+
+/* More room for the names. */
+@media (width < 1100px) {
+  .series :is(thead, tbody) :is(th, td) {
+    padding-inline: 8px;
+  }
+
+  .matches span {
+    width: 34px;
+  }
+}
+
+@media (width < 900px) {
+  .series :is(table, tbody) {
+    display: block;
+  }
+
+  /* The labels are on the numbers instead. */
+  .series thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .series tbody {
+    border-top: 1px solid var(--color-line-control);
+  }
+
+  .series tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px 12px;
+    padding: 16px 0;
+  }
+
+  .series tbody :is(th, td) {
+    padding: 0;
+  }
+
+  .opponent,
+  .matches {
+    grid-column: 1 / -1;
+  }
+
+  .opponent {
+    order: -2;
+  }
+
+  .matches {
+    order: -1;
+  }
+
+  .matches ol {
+    max-width: 436px;
+  }
+
+  .matches li {
+    flex: 1;
+  }
+
+  .matches span {
+    width: auto;
+  }
+
+  .series tbody .number {
+    text-align: left;
+  }
+
+  .series tbody .number::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-small);
+  }
+}

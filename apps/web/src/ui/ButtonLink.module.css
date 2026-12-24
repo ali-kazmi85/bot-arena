@@ -72,8 +72,14 @@
 }
 
 .text {
-  padding-block: 8px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
   color: var(--color-you);
   font-size: 18px;
   font-weight: 600;
+  font-family: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

@@ -54,3 +54,8 @@
   color: var(--color-opponent-top);
   overflow-wrap: anywhere;
 }
+
+/* The link to ranked play. */
+.run button + p + button {
+  justify-self: center;
+}

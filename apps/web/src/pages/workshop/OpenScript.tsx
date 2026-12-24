@@ -5,12 +5,14 @@ import { newMatch } from '../../practice/match.ts';
 import { readPracticeState, type PracticeSetup } from '../../practice/setup.ts';
 import { practiceStore } from '../../practice/store.ts';
 import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
+import { heldScript } from '../../ranked/heldScript.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
-import { fetchAhead, loadArena, loadReplays } from '../../screens.ts';
+import { fetchAhead, loadArena, loadRanked, loadReplays } from '../../screens.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
+import { submitLink } from '../ranked/rankedLink.ts';
 import { practiceReplayLink } from '../replays/replayLink.ts';
 import { CopyNotice } from './CopyNotice.tsx';
 import { LanguageReference } from './LanguageReference.tsx';
@@ -59,15 +61,21 @@ export function OpenScript({ id, script, saved }: Props) {
   };
 
   useEffect(() => {
-    fetchAhead(loadReplays, loadArena);
+    fetchAhead(loadReplays, loadArena, loadRanked);
   }, []);
 
-  const run = (setup: PracticeSetup) => {
+  /** The script with the very last change. `null` if another tab's has just come in instead. */
+  const scriptNow = () => {
     blockEditor.current?.passOn();
     const { scripts: all, removed } = scriptStore.getSnapshot();
     const now = all.find((other) => other.id === id) ?? removed.get(id);
-    // If another tab's version has just come in, the player has to see it first.
-    const match = now?.version === version ? newMatch(id, now, setup) : null;
+    // The player has to see it first.
+    return now?.version === version ? now : null;
+  };
+
+  const run = (setup: PracticeSetup) => {
+    const now = scriptNow();
+    const match = now && newMatch(id, now, setup);
     if (!match) return;
     const replay = practiceReplayLink(practiceStore.add(match));
     void navigate(
@@ -75,6 +83,14 @@ export function OpenScript({ id, script, saved }: Props) {
       { replace: true, state: stateAfterRun(location.state, setup) },
     );
     void navigate(replay);
+  };
+
+  const goToSubmit = () => {
+    const now = scriptNow();
+    if (!now || whyNotRun(now.content, 0) !== null) return;
+    // What the screen was left with on an earlier way to Google.
+    heldScript.drop();
+    void navigate(submitLink(id));
   };
 
   return (
@@ -163,6 +179,7 @@ export function OpenScript({ id, script, saved }: Props) {
             initial={readPracticeState(location.state)}
             problem={problem}
             onRun={run}
+            onSubmit={goToSubmit}
           />
           {content.type === 'text' && <LanguageReference />}
           <ScriptPanel openId={id} />

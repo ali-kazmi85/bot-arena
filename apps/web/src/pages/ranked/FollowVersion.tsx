@@ -1,0 +1,118 @@
+import type { Version } from '@bot-arena/contracts';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { accountStore } from '../../account/useAccount.ts';
+import { ask } from '../../ranked/api.ts';
+import { VersionWatch } from '../../ranked/versionWatch.ts';
+import { headline } from '../../ranked/words.ts';
+import { Notice } from '../../ui/Notice.tsx';
+import { usePageTitle } from '../../ui/usePageTitle.ts';
+import { Failed } from './Failed.tsx';
+import { Progress } from './Progress.tsx';
+import { Results } from './Results.tsx';
+import styles from './Results.module.css';
+import { CutOff, Loading, NotFound } from './VersionMessages.tsx';
+
+const page = {
+  ask,
+  isHidden: () => document.visibilityState === 'hidden',
+  wait: (milliseconds: number, done: () => void) => {
+    const timer = setTimeout(done, milliseconds);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
+  now: () => performance.now(),
+};
+
+/** One version of the signed-in player: its ranking, or how that ended. */
+export function FollowVersion({ id }: { id: string }) {
+  const [watch] = useState(() => new VersionWatch(page, id));
+  const { version, end, isCutOff, isSlow } = useSyncExternalStore(
+    watch.subscribe,
+    watch.getSnapshot,
+  );
+
+  useEffect(() => {
+    // Also when it has ended: someone else can be signed in by now, and then it isn't theirs.
+    const refresh = () => {
+      if (document.visibilityState === 'visible') watch.refresh();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [watch]);
+  useEffect(() => {
+    if (end === 'signed-out') void accountStore.lookAgain();
+  }, [end]);
+
+  if (end === 'not-found') return <NotFound />;
+  if (!version) {
+    return isCutOff ? <CutOff onRetry={watch.refresh} /> : <Loading />;
+  }
+  return (
+    <>
+      {isCutOff && (
+        <Notice message="The server can’t be reached right now. This page keeps trying, and shows how things are as soon as it can." />
+      )}
+      <Shown version={version} isSlow={isSlow} watch={watch} />
+    </>
+  );
+}
+
+interface ShownProps {
+  version: Version;
+  isSlow: boolean;
+  watch: VersionWatch;
+}
+
+/** What a screen reader hears when the ranking gets somewhere. Every single step would be too much. */
+function spoken({ botName, ranking }: Version): string {
+  switch (ranking.status) {
+    case 'ranking':
+      return ranking.matchesTotal === null ? '' : `Playing ${ranking.matchesTotal} matches.`;
+    case 'ranked':
+      return `The ranking is done. ${botName} ${headline(ranking)}.`;
+    case 'failed':
+      return 'The ranking stopped before it was done.';
+  }
+}
+
+function Shown({ version, isSlow, watch }: ShownProps) {
+  const { ranking } = version;
+  const { status } = ranking;
+  usePageTitle({ ranking: 'Ranking', ranked: 'Ranked results', failed: 'Ranking stopped' }[status]);
+  const area = useRef<HTMLDivElement>(null);
+  const [first] = useState(status);
+  /** What was there on arrival is read as part of the page. */
+  const isNews = first === 'ranking' || status !== first;
+
+  // The button that went on with the ranking is gone afterwards.
+  const shown = useRef(status);
+  useEffect(() => {
+    if (shown.current === status) return;
+    shown.current = status;
+    if (document.activeElement === document.body) area.current?.focus();
+  }, [status]);
+
+  let screen: ReactNode;
+  if (ranking.status === 'ranking') {
+    screen = <Progress version={version} ranking={ranking} isSlow={isSlow} />;
+  } else if (ranking.status === 'ranked') {
+    screen = <Results version={version} ranking={ranking} />;
+  } else {
+    screen = <Failed version={version} series={ranking.series} watch={watch} />;
+  }
+  return (
+    <div className={styles.page} ref={area} tabIndex={-1}>
+      <span className={styles.spoken} role="status">
+        {isNews && spoken(version)}
+      </span>
+      {screen}
+    </div>
+  );
+}

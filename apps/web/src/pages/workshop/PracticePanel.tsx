@@ -14,6 +14,8 @@ interface Props {
   problem: string | null;
   /** Does nothing if the script can't run. */
   onRun: (setup: PracticeSetup) => void;
+  /** Leads on to submitting the script. */
+  onSubmit: () => void;
 }
 
 /** What this script last ran with, or else the last opponent on a new seed. */
@@ -26,8 +28,8 @@ function firstSetup(scriptId: string): PracticeSetup {
   };
 }
 
-/** Chooses the opponent and the seed of a practice match, and runs it. */
-export function PracticePanel({ scriptId, initial, problem, onRun }: Props) {
+/** Chooses the opponent and the seed of a practice match, and runs it. Or goes on to ranked play. */
+export function PracticePanel({ scriptId, initial, problem, onRun, onSubmit }: Props) {
   const id = useId();
   const [{ opponent, seed: firstSeed }] = useState(() => initial ?? firstSetup(scriptId));
   const [chosen, setChosen] = useState(opponent);
@@ -135,6 +137,11 @@ export function PracticePanel({ scriptId, initial, problem, onRun }: Props) {
         <p className={styles.problem} id={`${id}-problem`}>
           {problem}
         </p>
+        {problem === null && (
+          <Button variant="text" onClick={onSubmit}>
+            Submit to ranked play
+          </Button>
+        )}
       </div>
     </form>
   );

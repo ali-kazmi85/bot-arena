@@ -1,0 +1,277 @@
+import type { Me, Program } from '@bot-arena/contracts';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { displayNameProblem, nameRefusals } from '../../account/displayName.ts';
+import { NameRules } from '../../account/NameRules.tsx';
+import { SignInLink } from '../../account/SignInLink.tsx';
+import { signInIsMissing } from '../../account/signInState.ts';
+import { accountStore, useAccount } from '../../account/useAccount.ts';
+import { ask } from '../../ranked/api.ts';
+import { submit } from '../../ranked/submission.ts';
+import { Button } from '../../ui/Button.tsx';
+import { ButtonLink } from '../../ui/ButtonLink.tsx';
+import fields from '../../ui/Field.module.css';
+import { scriptLink, type BotLinkState } from '../workshop/workshopLink.ts';
+import { versionLink } from './rankedLink.ts';
+import { submitMessage, type SubmitProblem } from './submitMessages.tsx';
+import styles from './SubmitPage.module.css';
+
+interface Props {
+  /** The script's ID in this browser. */
+  id: string;
+  botName: string;
+  /** What to submit, or `null` while there is something to fix. */
+  program: Program | null;
+  /** Makes sure that there is a script to edit, and returns its ID. */
+  toEdit: () => string;
+}
+
+/** The card of the design: signing in, then a display name if there is none, then the button. */
+export function SubmitCard({ id, botName, program, toEdit }: Props) {
+  const account = useAccount();
+  const card = useRef<HTMLDivElement>(null);
+  const who = account.kind === 'signed-in' ? account.me.id : account.kind;
+  /** It's only about whoever was signed in when it came up. */
+  const [said, setSaid] = useState<{ message: ReactNode; who: string } | null>(null);
+  const message = said?.who === who ? said.message : null;
+  const setMessage = (next: ReactNode) => {
+    const now = accountStore.getSnapshot();
+    setSaid({ message: next, who: now.kind === 'signed-in' ? now.me.id : now.kind });
+  };
+
+  // The control that was used can be gone with the player's session, and the focus with it.
+  useEffect(() => {
+    if (message !== null && document.activeElement === document.body) card.current?.focus();
+  }, [message, account]);
+
+  const signInTrouble = {
+    missing: signInIsMissing,
+    unreachable:
+      'The server can’t be reached, so you can’t sign in right now. Check your connection, then try again. Your script is still here.',
+  };
+
+  let body: ReactNode;
+  if (!program) {
+    body = (
+      <>
+        <h2>Not ready yet</h2>
+        <p>A bot can only be submitted when it can run.</p>
+        <Edit variant="main" id={id} toEdit={toEdit}>
+          Go back and fix it
+        </Edit>
+      </>
+    );
+  } else if (account.kind === 'signed-in') {
+    body = (
+      <SubmitForm
+        key={account.me.id}
+        me={account.me}
+        id={id}
+        botName={botName}
+        program={program}
+        onMessage={setMessage}
+      />
+    );
+  } else if (account.kind === 'signed-out') {
+    body = (
+      <>
+        <h2>Sign in to submit</h2>
+        <p>
+          Your bot stays exactly as it is. You’ll come straight back here, and if you’re new, you’ll
+          choose your display name for the leaderboard.
+        </p>
+        <div className={styles.signIn}>
+          <SignInLink
+            variant="main"
+            onTrouble={(trouble) => {
+              setMessage(trouble && signInTrouble[trouble]);
+            }}
+          >
+            Sign in with Google to submit
+          </SignInLink>
+        </div>
+      </>
+    );
+  } else {
+    const isLoading = account.kind === 'loading';
+    body = (
+      <>
+        <h2>{isLoading ? 'Loading your account…' : 'Your account can’t be reached'}</h2>
+        <p>
+          {isLoading
+            ? 'This takes a moment.'
+            : 'Check your connection, then try again. Your script is still here.'}
+        </p>
+        <Button variant="main" aria-disabled={isLoading} onClick={() => void accountStore.look()}>
+          Try again
+        </Button>
+      </>
+    );
+  }
+
+  return (
+    <div className={styles.card} ref={card} tabIndex={-1}>
+      {body}
+      <div className={styles.message} role="alert">
+        {message}
+      </div>
+      {program && (
+        <Edit variant="text" id={id} toEdit={toEdit}>
+          Keep editing
+        </Edit>
+      )}
+    </div>
+  );
+}
+
+interface EditProps extends Pick<Props, 'id' | 'toEdit'> {
+  variant: 'main' | 'text';
+  children: ReactNode;
+}
+
+function Edit({ variant, id, toEdit, children }: EditProps) {
+  const navigate = useNavigate();
+  return (
+    <ButtonLink
+      variant={variant}
+      to={scriptLink(id)}
+      onClick={(event) => {
+        const other = toEdit();
+        if (other === id) return;
+        event.preventDefault();
+        void navigate(scriptLink(other));
+      }}
+    >
+      {children}
+    </ButtonLink>
+  );
+}
+
+interface FormProps extends Pick<Props, 'id' | 'botName'> {
+  me: Me;
+  program: Program;
+  onMessage: (message: ReactNode) => void;
+}
+
+/** For a signed-in player. It submits only when they press the button, and one at a time. */
+function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
+  const fieldId = useId();
+  const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  /** For a second click before the page has drawn the first one. */
+  const busy = useRef(false);
+  const isHere = useRef(true);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+  /** What earlier tries say about the next one. */
+  const [past, setPast] = useState<string | null>(null);
+  const [isRetry, setIsRetry] = useState(false);
+
+  const refuseName = (problem: string) => {
+    setNameProblem(problem);
+    input.current?.focus();
+  };
+
+  /** Returns why it didn't work, or `null`. */
+  const send = async (): Promise<SubmitProblem | null> => {
+    const request = { botName, script: program };
+    const result = await submit(ask, { playerId: me.id, request, past, isRetry });
+    if (result.kind === 'submitted') {
+      // The header and this screen know the player's active version from it.
+      void accountStore.lookAgain();
+      if (!isHere.current) return null;
+      const state: BotLinkState = { script: id };
+      // In place of this screen, so that Back leads to the editor and not to submitting again.
+      void navigate(versionLink(result.id), { replace: true, state });
+      return null;
+    }
+    if (result.kind === 'same') setPast(result.id);
+    if (result.kind === 'unknown') setIsRetry(true);
+    if (result.kind === 'signed-out' || result.kind === 'other-player') {
+      await accountStore.lookAgain();
+    }
+    return result;
+  };
+
+  const press = async (typed: string) => {
+    onMessage(null);
+    setNameProblem(null);
+    if (me.name === null) {
+      const problem = displayNameProblem(typed);
+      if (problem !== null) {
+        refuseName(problem);
+        return;
+      }
+      // If someone else signed in meanwhile, it would be their name that changes.
+      await accountStore.look();
+      const now = accountStore.getSnapshot();
+      if (now.kind !== 'signed-in' || now.me.id !== me.id) {
+        const kind = now.kind === 'signed-out' ? 'signed-out' : 'other-player';
+        onMessage(submitMessage({ kind }, new Date()));
+        return;
+      }
+      const saved = await accountStore.setName(typed);
+      if (saved === 'signed-out') {
+        onMessage(submitMessage({ kind: 'signed-out' }, new Date()));
+        return;
+      }
+      if (saved !== 'saved') {
+        refuseName(nameRefusals[saved](typed));
+        return;
+      }
+    }
+    const problem = await send();
+    if (problem) onMessage(submitMessage(problem, new Date()));
+  };
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy.current) return;
+        busy.current = true;
+        setIsBusy(true);
+        const typed = input.current?.value.trim() ?? '';
+        void press(typed).finally(() => {
+          busy.current = false;
+          setIsBusy(false);
+        });
+      }}
+    >
+      <h2>{me.name === null ? 'Choose your name and submit' : `Submit as ${me.name}`}</h2>
+      <p>You’re signed in. Your bot is exactly as you left it.</p>
+      {me.name === null && (
+        <div className={fields.field}>
+          <label htmlFor={fieldId}>Display name on the leaderboard</label>
+          <input
+            ref={input}
+            id={fieldId}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            aria-invalid={nameProblem !== null}
+            aria-describedby={`${fieldId}-problem ${fieldId}-rules`}
+          />
+          <div className={fields.error} id={`${fieldId}-problem`} role="alert">
+            {nameProblem}
+          </div>
+          <NameRules id={`${fieldId}-rules`} />
+        </div>
+      )}
+      <Button variant="main" type="submit" aria-disabled={isBusy}>
+        {isBusy
+          ? 'Submitting…'
+          : me.name === null
+            ? 'Save name and submit'
+            : 'Submit to ranked play'}
+      </Button>
+    </form>
+  );
+}
