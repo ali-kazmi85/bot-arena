@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import type { PoolClient, QueryConfig } from 'pg';
 import { codeOf } from '../errorCode.ts';
 
 /** How long to wait for a connection, in milliseconds. A database that slept needs a moment. */
@@ -23,8 +24,12 @@ export interface Database {
   db: Db;
   /**
    * Runs queries that count together or not at all. Use only `tx` in there, and wait for each
-   * query. If a query fails, everything is undone, even if `run` catches the error. If the last
-   * step, the commit, gets no answer, the outcome is as unknown as for a single write.
+   * query. If a query fails or takes too long, everything is undone, even if `run` catches the
+   * error. Once `run` has ended, `tx` refuses to do more. If the last step, the commit, gets no
+   * answer, the outcome is as unknown as for a single write.
+   *
+   * If this copy of the API goes silent in the middle, Postgres undoes the transaction after as
+   * long as a query can take, so that its locks don't stay.
    */
   transaction: <T>(run: (tx: Db) => Promise<T>) => Promise<T>;
   /** Whether the database answers, within three seconds. It never throws, but logs the reason. */
@@ -63,15 +68,21 @@ export function openDatabase(url: string, { queryTimeout = QUERY_TIMEOUT } = {})
   // open transaction would swallow the next request's writes, or never gives it back at all.
   async function transaction<T>(run: (tx: Db) => Promise<T>): Promise<T> {
     const client = await pool.connect();
+    const guard = guardQueries(client);
     let broken = false;
     try {
-      await client.query('begin');
-      const result = await run(drizzle(client));
-      // Postgres answers `ROLLBACK`, and no error, if a query failed and `run` caught that.
+      await client.query(
+        `begin; set local idle_in_transaction_session_timeout = ${String(queryTimeout)}`,
+      );
+      const result = await run(drizzle(guard.client));
+      guard.end();
+      if (guard.failure) throw new Error(FAILED, { cause: guard.failure.error });
+      // Postgres answers `ROLLBACK`, and no error, if a query failed that `run` didn't wait for.
       const { command } = await client.query('commit');
-      if (command !== 'COMMIT') throw new Error('A query of the transaction failed');
+      if (command !== 'COMMIT') throw new Error(FAILED);
       return result;
     } catch (error) {
+      guard.end();
       // Only a connection that still answers can be used again. Closing it also undoes everything.
       const rollback = { text: 'rollback', query_timeout: ROLLBACK_TIMEOUT };
       broken = await client.query(rollback).then(
@@ -114,5 +125,37 @@ export function openDatabase(url: string, { queryTimeout = QUERY_TIMEOUT } = {})
         asking = undefined;
       })),
     close: () => pool.end(),
+  };
+}
+
+const FAILED = 'A query of the transaction failed';
+
+/**
+ * The connection for a transaction's own queries. It remembers the first one that failed, because
+ * Postgres doesn't know of one that we gave up on, and would commit. After `end` it refuses all,
+ * because they would run on their own, or in the next transaction of this connection.
+ */
+function guardQueries(client: PoolClient) {
+  let ended = false;
+  let failure: { error: unknown } | undefined;
+  const query = async (config: QueryConfig, values?: unknown[]) => {
+    if (ended) throw new Error('This transaction has already ended');
+    try {
+      return await client.query(config, values);
+    } catch (error) {
+      failure ??= { error };
+      throw error;
+    }
+  };
+  return {
+    client: new Proxy(client, {
+      get: (target, key) => (key === 'query' ? query : (Reflect.get(target, key) as unknown)),
+    }),
+    end: () => {
+      ended = true;
+    },
+    get failure() {
+      return failure;
+    },
   };
 }

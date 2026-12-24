@@ -46,7 +46,8 @@ class Network {
       from.on('error', () => undefined);
       from.on('close', () => {
         this.#sockets.delete(from);
-        to.destroy();
+        // A silent network doesn't tell the other side.
+        if (!this.silent) to.destroy();
       });
     }
   });
@@ -361,6 +362,97 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         expect(await notes()).toEqual([]);
         expect(await pidOf(database.db)).toBe(pid);
         expect(await database.transaction((tx) => pidOf(tx))).toBe(pid);
+      });
+    });
+
+    it('refuses a query that comes after its end, wherever it was going', async () => {
+      await withNotes(async ({ database, notes }) => {
+        const pid = await pidOf(database.db);
+        let end: () => void = () => undefined;
+        const ended = new Promise<void>((resolve) => (end = resolve));
+        let late: Promise<unknown> = Promise.resolve();
+        // As when one of several things at once fails, and another then goes on.
+        const failed = database.transaction((tx) => {
+          late = ended.then(() => tx.execute(add('late')));
+          return Promise.all([late, tx.execute('select 1 / 0')]);
+        });
+        await expect(failed).rejects.toMatchObject({ cause: { code: '22012' } });
+        end();
+        await expect(late).rejects.toMatchObject({
+          cause: { message: 'This transaction has already ended' },
+        });
+
+        // Nor can it get into the next one on that connection, or be added after a success.
+        let kept: Pick<Database['db'], 'execute'> | undefined;
+        await database.transaction(async (tx) => {
+          kept = tx;
+          await tx.execute(add('one'));
+        });
+        const next = database.transaction(async (tx) => {
+          expect(await pidOf(tx)).toBe(pid);
+          await expect(kept?.execute(add('late'))).rejects.toThrow();
+          await tx.execute(add('two'));
+        });
+        await next;
+        expect(await notes()).toEqual(['one', 'two']);
+      });
+    });
+
+    it('is undone if a query took too long, even if that was caught and it finished', async () => {
+      await withNotes(async ({ database, admin, notes }) => {
+        await admin.query('begin; lock table busy');
+        const failed = database.transaction(async (tx) => {
+          await tx.execute(add('before'));
+          const slow = sql`with waited as (select count(*) from busy)
+            insert into notes select 'slow' from waited`;
+          await tx.execute(slow).catch(() => undefined);
+          // The query that we gave up on finishes now, so Postgres sees nothing wrong.
+          await admin.query('commit');
+          await tx.execute(add('after'));
+        });
+        await expect(failed).rejects.toThrow('A query of the transaction failed');
+        await expect(failed).rejects.toMatchObject({
+          cause: { message: 'Query read timeout' },
+        });
+        await database.db.execute(add('next'));
+        expect(await notes()).toEqual(['next']);
+      });
+    });
+
+    it('is undone if a query fails that nobody waited for', async () => {
+      await withNotes(async ({ database, notes }) => {
+        const failed = database.transaction((tx) => {
+          tx.execute(add('one')).catch(() => undefined);
+          tx.execute('select 1 / 0').catch(() => undefined);
+          return Promise.resolve();
+        });
+        await expect(failed).rejects.toThrow('A query of the transaction failed');
+        expect(await notes()).toEqual([]);
+      });
+    });
+
+    it('loses its locks soon after the API goes silent, and stores nothing', async () => {
+      await withNotes(async ({ database, network, admin, notes }) => {
+        await admin.query(`insert into notes values ('locked')`);
+        const failed = database.transaction(async (tx) => {
+          await tx.execute(add('lost'));
+          await tx.execute(sql`select from notes where text = 'locked' for update`);
+          network.silent = true;
+          await tx.execute('select 1');
+        });
+        await expect(failed).rejects.toThrow();
+        // Would wait for as long as the lock is there.
+        await admin.query(`set statement_timeout = 5000`);
+        await admin.query(`select from notes where text = 'locked' for update`);
+        expect(await notes()).toEqual(['locked']);
+
+        network.silent = false;
+        await expect.poll(() => database.isReachable(), { timeout: 10_000 }).toBe(true);
+        await database.transaction((tx) => tx.execute(add('next')));
+        // The limit was only for that transaction.
+        const { rows } = await database.db.execute('show idle_in_transaction_session_timeout');
+        expect(rows).toEqual([{ idle_in_transaction_session_timeout: '0' }]);
+        expect(await notes()).toEqual(['locked', 'next']);
       });
     });
 

@@ -56,21 +56,27 @@ export const limitBody = bodyLimit({
   onError: (c) => sendError(c, { error: 'body-too-large' }),
 });
 
-type Read<Value> = { value: Value } | { refusal: Response };
+export type Read<Value> = { value: Value } | { refusal: Response };
 
 export async function readBody<Schema extends z.ZodType>(
   c: Context,
   schema: Schema,
 ): Promise<Read<z.infer<Schema>>> {
-  const type = c.req.header('content-type') ?? '';
-  let json: unknown;
+  const json = await readJson(c);
+  return 'refusal' in json ? json : check(c, 'body', schema, json.value);
+}
+
+/** The body, which nothing has checked yet apart from its size. */
+export async function readJson(c: Context): Promise<Read<unknown>> {
   try {
+    const type = c.req.header('content-type') ?? '';
     if (!/^application\/json\s*(;|$)/i.test(type)) throw new Error();
-    json = await c.req.json();
+    // Without `fatal`, bytes that aren't UTF-8 would be replaced, so we'd store what nobody sent.
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await c.req.arrayBuffer());
+    return { value: JSON.parse(text) as unknown };
   } catch {
     return { refusal: sendError(c, { error: 'invalid-json' }) };
   }
-  return check(c, 'body', schema, json);
 }
 
 /** The value if it fits the schema, and otherwise the error to answer with. */

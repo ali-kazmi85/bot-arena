@@ -155,7 +155,7 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 - **`Cache-Control: no-store`** on every answer that doesn't set its own.
 - **For signed-in players:** put the `signedIn` that `addSignIn` returns before the handler. `c.get('playerId')` is then the player. Read a body with `limitBody` and `readBody`, and a query with `queryOf` and `check`.
 - **Errors:** an exception becomes `internal`, and the log gets the route and a code. Never log an error itself, because a failed query's message has the values in it.
-- **Transactions:** use `transaction` from `openDatabase`. Drizzle's own is left out of the type of `db`, because after a query that took too long it gives a busy connection back to the pool.
+- **Transactions:** use `transaction` from `openDatabase`. Drizzle's own is left out of the type of `db`, because after a query that took too long it gives a busy connection back to the pool. If any query in it fails or takes too long, nothing is stored, even if the code catches the error. If the API goes silent in the middle, Postgres undoes it after 10 seconds, so its locks don't stay.
 - **A write can fail and still happen.** We give up on a query after 10 seconds, but the database may still finish it. So after a write or a `commit` that timed out, or whose connection broke, nobody knows whether it was stored. Whatever tries again has to check first, or be safe to do twice, such as the rating updates of #29.
 
 **How signing in works.** `openid-client` does the protocol: the authorization code flow with PKCE, `state` and `nonce`, and the checks of the token's issuer, audience, expiry and signature. We ask only for the scope `openid`, so Google sends an ID and neither an email address nor a name. Google's access token is dropped at once.
@@ -165,7 +165,17 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 - **A session** lasts 30 days from signing in, however much it's used. Players come back now and then, and signing in again is two clicks. A fixed end needs no write for every request, and a stolen cookie stops working by itself. Every sign-in gets a new token and ends the session that the browser had. Expired rows are deleted whenever someone signs in.
 - **Cookies** are `HttpOnly`, `SameSite=Lax` and for the whole site. `Strict` would leave them out when the browser comes back from Google. With HTTPS they're also `Secure` and called `__Host-…`, so a neighbouring domain can't plant one. `SITE_URL` must be HTTPS unless it's localhost.
 - **`bot-arena-signed-in`** is the one cookie that the page can read. It only says that there is a session, so visitors make no request to the API at all, and practice works without one.
-- **Limits.** None yet for sign-in or changing the name. Starting a sign-in uses no database, and Google limits its own side. A name change is one small update, by a signed-in player. #28 has the first endpoints that are expensive.
+- **Limits.** None yet for sign-in or changing the name. Starting a sign-in uses no database, and Google limits its own side. A name change is one small update, by a signed-in player. Submitting has one, below.
+
+**Submitting a version.** `apps/api/src/versions` has `POST /api/versions` and `GET /api/versions/:id`.
+
+- **The first problem is the answer**, in this order: `cross-site`, `signed-out`, `rate-limited`, `body-too-large`, `invalid-json`, `script-over-limit`, `invalid-request`, `name-required`, `ranking-in-progress`, `daily-limit`. Only a version that was stored counts towards the day.
+- **What is stored:** the version, which becomes the active one, and its row in `ranking_runs` with the status `ranking` and no series, in one transaction. There is no version without a run. #29 picks up from there: a run with that status and an old `heartbeat_at` is one that nobody is working on.
+- **One at a time.** The transaction locks the player's row, so a player's submissions wait for each other on all copies of the API. While a version is being ranked, another gets `ranking-in-progress` with its ID. So a second click, or a new try after an answer that got lost, leads to the version that is there. Once it was ranked, the same script again is a new version.
+- **A day** is a UTC day on the database's clock, because the clocks of several copies can disagree at midnight. What counts is the moment after the lock, which is also the version's `created_at`, so the numbers and the times have the same order.
+- **Signed in at the start is enough.** A session that ends while a submission is under way doesn't stop it.
+- **30 tries a minute** for each player, refused ones included, and then `rate-limited`. The largest bodies take a few milliseconds each to refuse, so this keeps one player from using up a processor. Each copy of the API counts in memory for itself, so it's a brake and not an exact limit. It doesn't stop someone with many accounts.
+- **Reading:** another player's version and one that doesn't exist are the same query and the same answer. An ID that isn't a UUID as the server makes them gets `invalid-request`, whoever asks.
 
 ## Decisions
 

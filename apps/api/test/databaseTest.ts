@@ -4,7 +4,7 @@ import type { Database } from '../src/database/client.ts';
 import { applyMigrations } from '../src/database/migrations.ts';
 import { postgres, withDatabase } from './database.ts';
 
-interface TestDatabase extends Pick<Database, 'db' | 'transaction'> {
+export interface TestDatabase extends Pick<Database, 'db' | 'transaction'> {
   /** For a second connection, with `connect`. */
   url: string;
 }

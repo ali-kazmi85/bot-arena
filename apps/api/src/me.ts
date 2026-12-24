@@ -41,7 +41,7 @@ async function readMe(db: Db, playerId: string): Promise<Me | undefined> {
     .where(eq(players.id, playerId));
   if (!row) return undefined;
   const { id, name, version, status } = row;
-  // A version is locked before its run is there.
+  // A version is stored together with its run, so this is for the type.
   const activeVersion = version && { ...version, status: status ?? 'ranking' };
   return meSchema.parse({ id, name, activeVersion });
 }

@@ -78,7 +78,7 @@ export class Browser {
   }
 }
 
-interface World {
+export interface World {
   google: ReturnType<typeof createFakeGoogle>;
   /** The fake Google's server, to stop. */
   server: Server;
