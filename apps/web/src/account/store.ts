@@ -2,7 +2,8 @@ import type { ApiErrorCode, Me } from '@bot-arena/contracts';
 import { retryAfterOf } from '../retryAfter.ts';
 
 export type Account =
-  | { kind: 'signed-out' }
+  /** `hasExpired` is for someone who was signed in, until the server said otherwise. */
+  | { kind: 'signed-out'; hasExpired?: true }
   /** The server hasn't said yet who is signed in. */
   | { kind: 'loading' }
   | { kind: 'signed-in'; me: Me }
@@ -182,7 +183,8 @@ export class AccountStore {
 
   private async whoIsSignedIn(): Promise<Account> {
     const response = await this.send('/api/me');
-    if (response?.status === 401) return { kind: 'signed-out' };
+    // It's only asked about a browser that has a sign-in.
+    if (response?.status === 401) return { kind: 'signed-out', hasExpired: true };
     try {
       if (response?.ok) return { kind: 'signed-in', me: await readMe(response) };
     } catch {

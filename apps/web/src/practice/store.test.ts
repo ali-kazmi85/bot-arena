@@ -235,3 +235,25 @@ it('knows whether a stored match has a copy of a script, readable or not', () =>
   practice.add(match(2, 'a'));
   expect(practice.hasCopyOf('a')).toBe(false);
 });
+
+it('lists every match with the newest first, and those that can’t be read last', () => {
+  const browser = new FakeBrowser();
+  const { practice } = browser.openTab();
+  expect(practice.all()).toEqual([]);
+  const ids = addAll(practice, 3);
+  browser.data.set(`${MATCH_PREFIX}bad`, '{');
+  const all = practice.all();
+  expect(all.map(({ id }) => id)).toEqual([...ids.toReversed(), 'bad']);
+  expect(all.map(({ found }) => found.match?.seed)).toEqual([
+    ...['000002', '000001', '000000'],
+    undefined,
+  ]);
+  expect(practice.isAvailable()).toBe(true);
+  // Blocked from now on: what is only in memory is still there.
+  browser.blocked = true;
+  const last = practice.add(match(9));
+  expect(practice.isAvailable()).toBe(false);
+  expect(practice.all().map(({ id, found }) => [id, found])).toEqual([
+    [last, { match: match(9), problem: 'unavailable' }],
+  ]);
+});

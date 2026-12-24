@@ -25,6 +25,9 @@ describe('where to come back to', () => {
       '/workshop?bot=hunter&editor=blocks',
       '/workshop?script=0123456789abcdef',
       '/replays/practice/0123456789abcdef',
+      '/replays/ranked/00000000-0000-4000-8000-000000000064',
+      '/replays?before=00000000-0000-4000-8000-000000000064',
+      '/leaderboard?page=2',
     ]) {
       expect(at(address)).toBe(address);
     }
@@ -214,7 +217,7 @@ describe('the account', () => {
     await next().answer(200, me);
     void store.lookAgain();
     await next().answer(401, { error: 'signed-out' });
-    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
   });
 
   it('stays when the server is down later, and ends when the server says so', async () => {
@@ -230,7 +233,7 @@ describe('the account', () => {
     // It asks again the next time, without waiting a minute.
     void store.look();
     await next().answer(401, { error: 'signed-out' });
-    expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
   });
 
   it('can’t be reached at first, or gets an answer that makes no sense', async () => {

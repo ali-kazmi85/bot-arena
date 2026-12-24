@@ -1,6 +1,9 @@
 import { MATCHES_PER_SERIES, type Series } from '@bot-arena/contracts';
 import { useId, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { changeText, outcomes, ratingText } from '../../ranked/words.ts';
+import { BuiltIn } from '../../ui/Table.tsx';
+import { rankedReplayLink } from '../replays/replayLink.ts';
 import styles from './SeriesTable.module.css';
 
 interface Props {
@@ -27,8 +30,7 @@ export function SeriesTable({ title, series, children }: Props) {
   return (
     <section className={styles.series} aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      {/* #35 makes each match a link, and says so here first: “Select any match to watch it.” */}
-      <p>W is a win, D a draw and L a loss.</p>
+      <p>Select any match to watch it. W is a win, D a draw and L a loss.</p>
       {children}
       <table role="table" aria-labelledby={id}>
         <thead role="rowgroup">
@@ -50,22 +52,22 @@ export function SeriesTable({ title, series, children }: Props) {
             <tr key={opponent.id} role="row">
               <th role="rowheader" scope="row" className={styles.opponent}>
                 {opponent.name}
-                {opponent.builtIn && <span className={styles.builtIn}> built-in bot</span>}
+                {opponent.builtIn && <BuiltIn />}
               </th>
               <td role="cell" className={styles.number} data-label="Their rating">
                 {ratingText(opponentRating)}
               </td>
               <td role="cell" className={styles.matches}>
                 <ol aria-label={`Matches against ${opponent.name}`}>
-                  {matches.map((match) => (
+                  {matches.map((match, index) => (
                     <li key={match.id}>
-                      <span
-                        role="img"
-                        aria-label={outcomes[match.outcome].word}
+                      <Link
+                        to={rankedReplayLink(match.id)}
+                        aria-label={`Match ${index + 1} against ${opponent.name}: ${outcomes[match.outcome].word}`}
                         className={styles[match.outcome]}
                       >
                         {outcomes[match.outcome].letter}
-                      </span>
+                      </Link>
                     </li>
                   ))}
                 </ol>

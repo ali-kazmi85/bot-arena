@@ -1,19 +1,27 @@
 import { botIdSchema, type MatchEvent, type TraceStep } from '@bot-arena/contracts';
-import { useId, useMemo, useState } from 'react';
-import { setupOf } from '../practice/setup.ts';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { setupOf, type PracticeSetup } from '../practice/setup.ts';
 import { Button } from '../ui/Button.tsx';
 import type { Cast } from './cast.ts';
 import { EditLink } from './EditLink.tsx';
 import type { ShownScript } from './matchScript.ts';
 import type { Replay } from './openReplay.ts';
-import { ranLines } from './ranLines.ts';
+import { ranLines, type RanLines } from './ranLines.ts';
 import { ScriptRun } from './ScriptRun.tsx';
 import styles from './TurnScript.module.css';
+
+/** Where the player's own script stopped in a turn, for going there in an editor. */
+export interface EditPlace {
+  last: RanLines['last'];
+  /** How to play this match again in the workshop, if that's possible. */
+  practice: PracticeSetup | null;
+}
 
 interface Props {
   replay: Replay;
   turn: number;
   cast: Cast;
+  editLink?: ((place: EditPlace) => ReactNode) | undefined;
 }
 
 const NOTHING_RAN: readonly TraceStep[] = [];
@@ -28,7 +36,8 @@ const useRanLines = (
 ) => useMemo(() => script && ranLines(script, steps, isTaken), [script, steps, isTaken]);
 
 /** The script of a bot, with what it did in a turn. Shows nothing if there is none to show. */
-export function TurnScript({ replay: { log, scripts, traces }, turn, cast }: Props) {
+export function TurnScript({ replay, turn, cast, editLink }: Props) {
+  const { log, scripts, traces } = replay;
   const id = useId();
   const [chosen, setChosen] = useState(cast.you ?? 'A');
   const available = botIdSchema.options.filter((bot) => scripts[bot]);
@@ -63,14 +72,17 @@ export function TurnScript({ replay: { log, scripts, traces }, turn, cast }: Pro
       <p className={styles.legend}>
         Yellow is the action taken. Blue shows what each sensor returned.
       </p>
-      {script.own && (
-        <EditLink
-          own={script.own}
-          lines={script.lines}
-          last={ran.last}
-          practice={setupOf(log, cast)}
-        />
-      )}
+      {script.own &&
+        (editLink ? (
+          editLink({ last: ran.last, practice: setupOf(log, cast) })
+        ) : (
+          <EditLink
+            own={script.own}
+            lines={script.lines}
+            last={ran.last}
+            practice={setupOf(log, cast)}
+          />
+        ))}
     </section>
   );
 }

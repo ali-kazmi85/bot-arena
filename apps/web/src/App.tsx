@@ -4,7 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
 import { HomePage } from './pages/home/HomePage.tsx';
 import { SUBMIT_PATH } from './pages/ranked/rankedLink.ts';
-import { loadArena, loadRanked, loadReplays, loadWorkshop } from './screens.ts';
+import { loadArena, loadLeaderboard, loadRanked, loadReplays, loadWorkshop } from './screens.ts';
 import { ButtonLink } from './ui/ButtonLink.tsx';
 import { LoadBoundary } from './ui/LoadBoundary.tsx';
 import { MessagePage } from './ui/MessagePage.tsx';
@@ -14,11 +14,14 @@ const WorkshopPage = lazy(async () => ({ default: (await loadWorkshop()).Worksho
 const ReplaysPage = lazy(async () => ({ default: (await loadReplays()).ReplaysPage }));
 const SubmitPage = lazy(async () => ({ default: (await loadRanked()).SubmitPage }));
 const VersionPage = lazy(async () => ({ default: (await loadRanked()).VersionPage }));
-const PracticeReplayPage = lazy(async () => {
-  // At the same time, so that the arena is there with the page. If it fails, the replay tries again.
+const LeaderboardPage = lazy(async () => ({ default: (await loadLeaderboard()).LeaderboardPage }));
+/** The arena comes at the same time as the page. If that fails, the replay tries again. */
+const loadReplay = () => {
   loadArena().catch(() => undefined);
-  return { default: (await loadReplays()).PracticeReplayPage };
-});
+  return loadReplays();
+};
+const PracticeReplayPage = lazy(async () => ({ default: (await loadReplay()).PracticeReplayPage }));
+const RankedReplayPage = lazy(async () => ({ default: (await loadReplay()).RankedReplayPage }));
 
 /** Each `LoadBoundary` has a key, so that one that failed isn't taken over by the next screen. */
 export function App({ signInError = null }: { signInError?: SignInError | null }) {
@@ -68,18 +71,20 @@ export function App({ signInError = null }: { signInError?: SignInError | null }
               </LoadBoundary>
             }
           />
-          {/* #35 builds this screen. */}
+          <Route
+            path="replays/ranked/:id"
+            element={
+              <LoadBoundary key="The ranked replay" name="The replay">
+                <RankedReplayPage />
+              </LoadBoundary>
+            }
+          />
           <Route
             path="leaderboard"
             element={
-              <MessagePage
-                title="Leaderboard"
-                message="The leaderboard isn’t ready yet. Until then, a bot’s ranked results say which place it’s in."
-              >
-                <ButtonLink variant="main" to="/">
-                  Choose a bot
-                </ButtonLink>
-              </MessagePage>
+              <LoadBoundary key="The leaderboard" name="The leaderboard">
+                <LeaderboardPage />
+              </LoadBoundary>
             }
           />
           <Route

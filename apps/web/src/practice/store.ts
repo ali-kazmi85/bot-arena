@@ -32,6 +32,13 @@ export type FoundMatch =
   | { match: PracticeMatch; problem: Exclude<SaveProblem, 'too-big'> | null }
   | { match: null; reason: 'missing' | 'newer' | 'no-opponent' | 'damaged' };
 
+export interface KeptMatch {
+  id: string;
+  /** In milliseconds, but it can be any whole number. */
+  playedAt: number;
+  found: FoundMatch;
+}
+
 /** Parses what storage holds, which can be anything. `null` if it's not JSON. */
 function parse(raw: string): unknown {
   if (raw.length > MAX_LENGTH) return null;
@@ -81,6 +88,20 @@ export class PracticeStore {
     if (newerSchema.safeParse(value).success) return { match: null, reason: 'newer' };
     const isWhole = withoutOpponentSchema.safeParse(value).success;
     return { match: null, reason: isWhole ? 'no-opponent' : 'damaged' };
+  }
+
+  /** Every match that is kept, the newest first, with those that can't be read at the end. */
+  all(): KeptMatch[] {
+    return this.list().map((kept) => ({ ...kept, found: this.find(kept.id) }));
+  }
+
+  /** Whether the browser lets the game look at what is stored. */
+  isAvailable(): boolean {
+    try {
+      return this.getStorage().length >= 0;
+    } catch {
+      return false;
+    }
   }
 
   /** The newest match that can be read, of any script or of one. */

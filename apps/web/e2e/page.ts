@@ -15,6 +15,8 @@ export const screens = [
   '/replays/practice/nothing-here',
   '/leaderboard',
   '/workshop/submit',
+  '/leaderboard?page=2',
+  '/replays/ranked/nothing-here',
   '/ranked/nothing-here',
   '/no-such-page',
 ];
@@ -112,15 +114,19 @@ export function layoutProblems(page: Page): Promise<string[]> {
     // Only what these show: the rest of a long script, list, palette or name is cut off. So is a
     // text for screen readers only.
     const scrolled =
-      'bdi, pre, thead, [role=status], .injectionDiv, .cm-scroller, section[aria-labelledby] ul';
+      'bdi, pre, thead, [role=status], [class*=spoken], .injectionDiv, .cm-scroller, section[aria-labelledby] ul';
     const cut = (rect: DOMRect, { left, top, right, bottom }: DOMRect) => {
       const [x, y] = [Math.max(rect.left, left), Math.max(rect.top, top)];
       const width = Math.min(rect.right, right) - x;
       return new DOMRect(x, y, Math.max(0, width), Math.max(0, Math.min(rect.bottom, bottom) - y));
     };
     const shownOf = (rect: DOMRect, element: Element) => {
-      const area = element.closest(scrolled)?.getBoundingClientRect();
-      return area ? cut(rect, area) : rect;
+      let shown = rect;
+      let area = element.closest(scrolled);
+      for (; area; area = area.parentElement?.closest(scrolled) ?? null) {
+        shown = cut(shown, area.getBoundingClientRect());
+      }
+      return shown;
     };
     for (const element of document.querySelectorAll('a, button, label, input, svg')) {
       // Blockly draws its workspace, palette and scrollbars as pictures on top of each other, and a

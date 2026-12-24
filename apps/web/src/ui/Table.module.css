@@ -1,0 +1,126 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead th {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-line-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table tbody tr {
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* It takes focus when the player asks for their place, but it isn't a control. */
+.table tbody tr:focus-visible {
+  outline: none;
+}
+
+.table tbody :is(th, td) {
+  height: 56px;
+  padding: 6px 16px;
+  text-align: left;
+}
+
+.table :is(thead, tbody) .number,
+.table :is(thead, tbody) .link {
+  text-align: right;
+}
+
+.table tbody .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.table tbody .link {
+  white-space: nowrap;
+}
+
+/* As tall as a finger needs. */
+.table .link a {
+  display: inline-block;
+  padding: 9px 0;
+  color: var(--color-you);
+  font-weight: 600;
+}
+
+.table .own {
+  background: var(--color-surface-you);
+}
+
+.builtIn {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (width < 800px) {
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  /* The labels are on the values instead. */
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody {
+    border-top: 1px solid var(--color-line-control);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 8px;
+  }
+
+  .table tbody :is(th, td) {
+    height: auto;
+    padding: 0;
+  }
+
+  .table tbody .name {
+    order: -1;
+    grid-column: 1 / -1;
+  }
+
+  .table tbody .number {
+    text-align: left;
+  }
+
+  .table tbody .link {
+    align-self: end;
+    grid-column: -2;
+    white-space: normal;
+  }
+
+  .table tbody :is(.number, .text)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+    font-family: var(--font-body);
+  }
+}

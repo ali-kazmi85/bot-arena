@@ -15,6 +15,7 @@
   --color-background: #0b0e15;
   --color-surface: #11151e;
   --color-surface-selected: #1d2029;
+  --color-surface-you: #2a2917; /* The player's own row, from docs/design/07-leaderboard.png */
   --color-control: #1f2633;
   --color-line: #2a3341;
   --color-line-control: #5d6981;

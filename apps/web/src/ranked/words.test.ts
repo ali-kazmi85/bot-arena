@@ -13,11 +13,13 @@ import { randomFrom } from '../../../../packages/script/test/helpers.ts';
 import {
   changedElsewhere,
   changeText,
+  dateText,
   fewOpponents,
   headline,
   ordinal,
   progressText,
   ratingText,
+  resultText,
   summary,
   waitText,
   whenText,
@@ -189,4 +191,18 @@ it('says how long to wait', () => {
     'about a minute',
     'about a minute',
   ]);
+});
+
+it('says how a match ended', () => {
+  const at = (reason: 'destroyed' | 'turn-limit', turns: number) => ({ reason, turns });
+  expect(resultText('win', at('destroyed', 25))).toBe('Win on turn 25');
+  expect(resultText('draw', at('destroyed', 9))).toBe('Draw on turn 9');
+  expect(resultText('loss', at('destroyed', 200))).toBe('Loss on turn 200');
+  expect(resultText('win', at('turn-limit', 200))).toBe('Win at the turn limit');
+});
+
+it('writes any moment that storage can hold, or nothing', () => {
+  expect(dateText(Date.UTC(2026, 11, 24, 12))).toMatch(/^Dec 2[45], 2026, \d+:\d\d [AP]M$/);
+  expect(dateText(0)).toMatch(/19(69|70)/);
+  for (const time of [8.64e15 + 1, Number.MAX_SAFE_INTEGER, NaN]) expect(dateText(time)).toBeNull();
 });

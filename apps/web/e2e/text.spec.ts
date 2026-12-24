@@ -491,16 +491,18 @@ test('many problems and a long line fit, also on a phone', async ({ page }) => {
 test('the editor is loaded only where it’s used, and a failure is explained', async ({ page }) => {
   const files: string[] = [];
   page.on('request', (request) => files.push(request.url()));
+  // The editor itself, and not what loads it, which the build can put in a file with a name like it.
+  const editor = /\/TextEditor-[^/]*\.js$/;
   for (const path of ['/', '/workshop', '/workshop?bot=hunter&editor=blocks']) {
     await open(page, path);
     await page.waitForLoadState('networkidle');
   }
-  expect(files.filter((url) => url.includes('TextEditor'))).toEqual([]);
+  expect(files.filter((url) => editor.test(url))).toEqual([]);
 
-  await page.route(/TextEditor.*\.js$/, (route) => route.abort());
+  await page.route(editor, (route) => route.abort());
   await page.goto('/workshop?bot=hunter&editor=text');
   await expect(page.getByRole('alert')).toContainText('The text editor couldn’t be shown.');
-  await page.unroute(/TextEditor.*\.js$/);
+  await page.unroute(editor);
   files.length = 0;
   await page.getByRole('button', { name: 'Refresh the page' }).click();
   await expect(counter(page)).toHaveText('14 of 500 nodes, 0.2 of 10 KB');
