@@ -7,6 +7,7 @@ import { noStore, refuseCrossSite, sendError } from './http.ts';
 import { addMe } from './me.ts';
 import { addSignIn } from './signIn/index.ts';
 import type { SignInOptions } from './signIn/index.ts';
+import { addVersions } from './versions/index.ts';
 
 export interface AppOptions {
   /** The Git commit this copy was built from. Anything that isn't a commit hash is ignored. */
@@ -39,6 +40,7 @@ export function createApp({ commit, database, signIn, clock = () => new Date() }
   });
   const signedIn = addSignIn(app, options, database, clock);
   addMe(app, signedIn, database?.db);
+  addVersions(app, signedIn, database, clock);
 
   app.notFound((c) => c.json({ error: 'not-found' } satisfies ApiError, 404));
   app.onError((error, c) => {
