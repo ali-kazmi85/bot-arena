@@ -559,35 +559,55 @@ describe('when something goes wrong', () => {
 });
 
 describe('a worker', () => {
-  it('shows that it is alive while a step waits, so nobody takes its run', async ({ database }) => {
+  /** The same database, and how many updates were made with it outside transactions. */
+  function counting(database: Tables) {
+    const count = { updates: 0 };
+    const db = new Proxy(database.db, {
+      get: (target, key) => {
+        if (key === 'update') count.updates += 1;
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+    return { count, counted: { ...database, db } };
+  }
+
+  it('shows that it is alive while all steps wait, so nobody takes its run', async ({
+    database,
+  }) => {
     const { db, url } = database;
     await addPlayer(db);
-    const me = await addPlayer(db);
-    const versionId = await enter(database, me.id);
+    const versionIds: string[] = [];
+    while (versionIds.length < 3) {
+      versionIds.push(await enter(database, (await addPlayer(db)).id));
+    }
+    const { count, counted } = counting(database);
     const admin = await connect(url);
     try {
       await admin.query('begin; select from players for update');
-      const running = rankingOf(database, { beatEvery: 20 })(versionId);
-      const seen = async () => (await readRun(db, versionId)).heartbeatAt.getTime();
-      // It has played its first series, and waits to store it.
+      const running = Promise.all(versionIds.map(rankingOf(counted, { beatEvery: 20 })));
+      // Each has played a series. Two use the connections that steps can have, and the third waits.
       await expect
         .poll(async () => (await db.execute(sql`select from pg_locks where not granted`)).rows)
-        .not.toEqual([]);
-      for (let count = 0; count < 3; count += 1) {
+        .toHaveLength(2);
+      for (const versionId of versionIds) {
+        const seen = async () => (await readRun(db, versionId)).heartbeatAt.getTime();
         const last = await seen();
-        await expect.poll(seen).toBeGreaterThan(last);
+        // Less than the time after which a step gives up on a lock and makes room.
+        await expect.poll(seen, { timeout: 2_000 }).toBeGreaterThan(last);
+        expect(await claimRun(db, crypto.randomUUID(), versionId)).toBeUndefined();
       }
-      expect(await claimRun(db, crypto.randomUUID(), versionId)).toBeUndefined();
       await admin.query('commit');
       await running;
       // It's quiet afterwards.
-      const last = await seen();
-      await db.execute(sql`select pg_sleep(0.1)`);
-      expect(await seen()).toBe(last);
+      const { updates } = count;
+      await db.execute(sql`select pg_sleep(0.2)`);
+      expect(count.updates).toBe(updates);
     } finally {
       await admin.end();
     }
-    expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked', attempts: 0 });
+    for (const versionId of versionIds) {
+      expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked', attempts: 0 });
+    }
   });
 
   it('is asked for once, however often an abandoned run is looked at', async ({ database }) => {
@@ -596,17 +616,11 @@ describe('a worker', () => {
     const me = await addPlayer(db);
     const versionId = await enter(database, me.id);
     await abandon(db);
-    let updates = 0;
-    const counting = new Proxy(db, {
-      get: (target, key) => {
-        if (key === 'update') updates += 1;
-        return Reflect.get(target, key) as unknown;
-      },
-    });
-    const { resume } = createRanking({ ...database, db: counting });
+    const { count, counted } = counting(database);
+    const { resume } = createRanking(counted);
     await Promise.all(times(200, () => resume(versionId)));
     // To pick it up, and to look for another one afterwards.
-    expect(updates).toBe(2);
+    expect(count.updates).toBe(2);
     expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked' });
   });
 });
