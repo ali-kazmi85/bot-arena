@@ -66,7 +66,7 @@ it.each([
   ['builder', 'deleting', deleting],
   ['builder', 'refused commands', refused],
   ['qa', 'deleting', [...deleting, ownCommand]],
-  ['qa', 'refused commands', refused],
+  ['qa', 'refused commands', [...refused, /FAIL/, /BUGS/]],
   ['reviewer', 'deleting', [...deleting, ownCommand]],
   ['reviewer', 'refused commands', refused],
 ])('the %s definition has the rule about %s', (agent, _rule, parts) => {
