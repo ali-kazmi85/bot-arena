@@ -4,11 +4,15 @@
   "type": "module",
   "exports": {
     "./app": "./src/app.ts",
+    "./database": "./src/database/client.ts",
+    "./local-address": "./src/database/localAddress.ts",
     "./migrations": "./src/database/migrations.ts"
   },
   "scripts": {
     "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node src/database/migrateLocal.ts",
     "typecheck": "tsc"
   },
   "dependencies": {
@@ -19,6 +23,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11"
   }
 }

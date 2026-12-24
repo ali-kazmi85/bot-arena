@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
+    "db:generate": "pnpm --filter @bot-arena/api db:generate",
+    "db:migrate": "pnpm --filter @bot-arena/api db:migrate",
     "match": "node packages/match-cli/src/index.ts",
     "build:production": "node apps/vercel/src/build.ts",
     "serve:production": "node apps/vercel/src/serve.ts",

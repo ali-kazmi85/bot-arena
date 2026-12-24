@@ -1,4 +1,6 @@
 pnpm-lock.yaml
+# Written by drizzle-kit.
+apps/api/migrations/meta/
 # Hand-formatted prose and factory files, which app PRs shouldn't touch.
 .claude/
 .github/

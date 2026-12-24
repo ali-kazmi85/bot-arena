@@ -9,7 +9,11 @@ describe('GET /api/health', () => {
     const response = await createApp({ commit }).request('/api/health');
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: 'ok', commit });
+    expect(await response.json()).toEqual({
+      status: 'ok',
+      commit,
+      database: 'not-configured',
+    });
   });
 
   it.each([
@@ -29,7 +33,24 @@ describe('GET /api/health', () => {
     const response = await createApp({ commit: value }).request('/api/health');
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: 'ok', commit: null });
+    expect(await response.json()).toEqual({
+      status: 'ok',
+      commit: null,
+      database: 'not-configured',
+    });
+  });
+});
+
+describe('GET /api/health with a database', () => {
+  it.each([
+    [true, 200, { status: 'ok', commit, database: 'ok' }],
+    [false, 503, { status: 'unavailable', commit, database: 'unreachable' }],
+  ])('when it answers: %s, has the status %i', async (reachable, status, body) => {
+    const database = { isReachable: () => Promise.resolve(reachable) };
+    const response = await createApp({ commit, database }).request('/api/health');
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual(body);
   });
 });
 
