@@ -705,6 +705,18 @@ test('the results say what a table says, to everyone', async ({ page }) => {
   await page.reload();
   await expect(heading(page)).toHaveText('Hunter dropped to 1204');
   await expect(board).toHaveAttribute('href', '/leaderboard');
+
+  // The game's own bots are told from players in words.
+  const [first, ...others] = matches;
+  if (ranked.ranking.status !== 'ranked' || !first) throw new Error('The example has changed');
+  const opponent = { ...first.opponent, name: 'Sentry', builtIn: true };
+  version = {
+    ...ranked,
+    ranking: { ...ranked.ranking, series: [{ ...first, opponent }, ...others] },
+  };
+  await page.reload();
+  await expect(page.getByRole('rowheader', { name: 'Sentry' })).toHaveText('Sentry built-in bot');
+  await expect(page.getByText('built-in bot')).toHaveCount(1);
 });
 
 test('every state fits, at every width', async ({ page }) => {

@@ -350,6 +350,7 @@ test('without its trace, a match can still be watched, and says how to get the r
     bot === 'A' ? route.abort() : route.fulfill({ json: server.traces[bot] });
   await again(page).click();
   await expect(notice(page)).toContainText('but without your script');
+  await expect(notice(page)).toContainText('Tried again 1 time, without success.');
   await expect(page.getByRole('region', { name: 'Sentry’s script this turn' })).toBeVisible();
   server.onTrace = null;
   server.asked = [];
@@ -423,6 +424,10 @@ test('while an account can’t be reached, the match plays and says what may be 
   await expect(timeline(page)).toBeVisible();
   await expect(notice(page)).toContainText('Your account can’t be reached.');
   expect(server.asked).toEqual([]);
+  await again(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(notice(page)).toContainText('Tried again 1 time, without success.');
+  await expect(again(page)).toBeFocused();
   await page.unroute('**/api/me');
   await page.route('**/api/me', (route) => route.fulfill({ json: accountOf(me) }));
   await again(page).click();
@@ -455,6 +460,12 @@ test('a match that isn’t there, or can’t be shown, says so', async ({ page }
   server.onMatch = (route) => route.abort();
   await open(page, ADDRESS);
   await expect(heading(page)).toHaveText('The server can’t be reached');
+  for (const tries of ['1 time', '2 times']) {
+    await again(page).click();
+    await expect(main(page).getByRole('status')).toHaveText(
+      `Tried again ${tries}, without success.`,
+    );
+  }
   // Logs that fail their check: of another version, and one that contradicts itself.
   for (const [log, words] of [
     [{ ...server.match.log, logVersion: 99 }, /version/],
@@ -541,6 +552,13 @@ test('a player pages through their own ranked matches, the newest first', async 
   const [newest, older] = ['Newest', 'Older'].map((name) => page.getByRole('link', { name }));
   if (!newest || !older) throw new Error('unreachable');
   await expect(newest).toHaveAttribute('aria-disabled', 'true');
+  // The link to the page that is open looks for new ones.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Replays' })
+    .click();
+  await expect.poll(() => list.asked.length).toBe(2);
+  await expect(rows(page)).toHaveCount(20);
   await older.click();
   await expect(page).toHaveURL(`/replays?before=${idOf(1019)}`);
   await expect(rows(page).first()).toContainText('rival_20');
@@ -613,6 +631,14 @@ test('the list of ranked matches says why it is empty or missing', async ({ page
   await page.route('**/api/me', (route) => route.abort());
   await open(page, '/replays');
   await expect(main(page)).toContainText('Your account can’t be reached');
+  await again(page).click();
+  await expect(main(page)).toContainText('Tried again 1 time, without success.');
+  await expect(main(page)).toContainText('Your account can’t be reached');
+  await expect(again(page)).toBeFocused();
+  await page.unroute('**/api/me');
+  await page.route('**/api/me', (route) => route.fulfill({ json: accountOf(me) }));
+  await again(page).click();
+  await expect(rows(page)).toHaveCount(3);
 });
 
 test('a list that comes after someone else signed in never shows', async ({ page }) => {

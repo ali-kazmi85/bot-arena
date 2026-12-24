@@ -11,7 +11,7 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const rows = (page: Page) => page.getByRole('row').filter({ has: page.getByRole('cell') });
 const previous = (page: Page) => page.getByRole('link', { name: 'Previous' });
 const next = (page: Page) => page.getByRole('link', { name: 'Next' });
-const places = (page: Page) => page.getByRole('main').getByRole('status');
+const places = (page: Page) => page.getByRole('main').locator('p[role=status]');
 const find = (page: Page) => page.getByRole('button', { name: 'Find your place' });
 const improve = (page: Page) => page.getByRole('link', { name: 'Improve your bot' });
 
@@ -291,6 +291,9 @@ test('looking for one’s place says so if it can’t be found, and stops with t
   await expect(message).toContainText('Wait 9 seconds, then try again.');
   await expect(rows(page)).toHaveCount(10);
   ladder.answer = null;
+  // As if the wait were over: the next test is about it.
+  await page.reload();
+  await expect(rows(page)).toHaveCount(10);
   const held = Promise.withResolvers<undefined>();
   await page.route('**/api/versions/*', async (route) => {
     await held.promise;
@@ -307,6 +310,135 @@ test('looking for one’s place says so if it can’t be found, and stops with t
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveURL('/workshop');
   expect(ladder.asked).toHaveLength(length);
+});
+
+test('a player whose place is on the page that is open by now gets to it there', async ({
+  page,
+}) => {
+  const ladder = await serve(page);
+  await be(page, example, 4);
+  await open(page, '/leaderboard?page=2');
+  await expect(rows(page)).toHaveCount(10);
+  const row = rows(page).filter({ hasText: 'nightshift (you)' });
+  // Ranked from another tab, after this list was loaded.
+  ladder.at[14] = mine(14);
+  const steps = await page.evaluate(() => history.length);
+  await find(page).click();
+  await expect(row).toBeFocused();
+  await expect(page).toHaveURL('/leaderboard?page=2');
+  await expect(find(page)).toHaveCount(0);
+  expect(ladder.asked).toEqual(['2', '1/50', '2']);
+  expect(await page.evaluate(() => history.length)).toBe(steps);
+  // Nothing is left of the search.
+  await next(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(places(page)).toHaveText('Places 21 to 30');
+  await expect(next(page)).toBeFocused();
+});
+
+test('a player who moves or goes while they are looked for is told so', async ({ page }) => {
+  const ladder = await serve(page, { at: { 14: mine(14) } });
+  await be(page, example, 14);
+  // Found on the second page, and gone from it before it comes.
+  ladder.answer = async (route, number) => {
+    const size = new URL(route.request().url()).searchParams.get('pageSize');
+    if (size === null && number === 2) ladder.at = {};
+    await fulfill(route, ladder, number, Number(size ?? 10));
+  };
+  await open(page, '/leaderboard');
+  await expect(rows(page)).toHaveCount(10);
+  await find(page).click();
+  const message = page.getByRole('main').getByRole('alert').filter({ hasText: /./ });
+  await expect(message).toHaveText(/^Your place changed just now/);
+  await expect(page).toHaveURL('/leaderboard?page=2');
+  await expect(find(page)).toBeFocused();
+  // Nowhere on the whole ladder.
+  await page.keyboard.press('Enter');
+  await expect(message).toHaveText(/^You weren’t found on the leaderboard/);
+  await expect(find(page)).toBeFocused();
+  ladder.answer = null;
+  ladder.at = { 14: mine(14) };
+  await page.keyboard.press('Enter');
+  await expect(rows(page).filter({ hasText: 'nightshift (you)' })).toBeFocused();
+  await expect(message).toHaveCount(0);
+
+  // The page itself doesn't come, and nothing takes the focus later.
+  ladder.at = {};
+  await open(page, '/leaderboard');
+  await expect(rows(page)).toHaveCount(10);
+  ladder.at = { 14: mine(14) };
+  ladder.answer = async (route, number) => {
+    const size = new URL(route.request().url()).searchParams.get('pageSize');
+    if (size === null) await route.abort();
+    else await fulfill(route, ladder, number, Number(size));
+  };
+  await find(page).click();
+  await expect(message).toContainText('The server can’t be reached.');
+  ladder.answer = null;
+  await next(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(places(page)).toHaveText('Places 21 to 30');
+  await expect(next(page)).toBeFocused();
+});
+
+test('looking for one’s place waits as long as the server asks, and says so', async ({ page }) => {
+  await page.clock.install();
+  const ladder = await serve(page, { at: { 14: mine(14) } });
+  await be(page, example, 14);
+  await open(page, '/leaderboard');
+  await expect(rows(page)).toHaveCount(10);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  ladder.answer = (route) =>
+    route.fulfill({
+      status: 429,
+      headers: { 'retry-after': '20' },
+      json: { error: 'rate-limited' },
+    });
+  await find(page).click();
+  const message = page.getByRole('main').getByRole('alert').filter({ hasText: /./ });
+  await expect(message).toContainText('Wait 20 seconds, then try again.');
+  ladder.answer = null;
+  await page.clock.runFor(5_000);
+  // Also from another page of the list.
+  await next(page).click();
+  ladder.at = { 34: mine(34) };
+  await next(page).click();
+  await expect(places(page)).toHaveText('Places 21 to 30');
+  const { length } = ladder.asked;
+  await find(page).click();
+  await expect(message).toContainText('Your place is looked up in 15 seconds.');
+  const busy = page.getByRole('button', { name: 'Looking for your place…' });
+  await busy.click({ force: true });
+  await page.clock.runFor(14_000);
+  await expect(busy).toBeVisible();
+  expect(ladder.asked).toHaveLength(length);
+  await page.clock.runFor(1_500);
+  await expect(rows(page).filter({ hasText: 'nightshift (you)' })).toBeFocused();
+  expect(ladder.asked.slice(length)).toEqual(['1/50', '4']);
+});
+
+test('a link to the page that is open loads it again', async ({ page }) => {
+  const ladder = await serve(page);
+  await open(page, '/leaderboard');
+  await expect(rows(page).first()).toContainText('player_1');
+  ladder.at = { 1: { player: { id: idOf(500), name: 'newcomer', builtIn: false } } };
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Leaderboard' })
+    .click();
+  await expect(rows(page).first()).toContainText('newcomer');
+  expect(ladder.asked).toEqual(['1', '1']);
+});
+
+test('the 3D arena isn’t downloaded for the leaderboard', async ({ page }) => {
+  const files: string[] = [];
+  page.on('request', (request) => files.push(request.url()));
+  await serve(page);
+  await open(page, '/leaderboard');
+  await expect(rows(page)).toHaveCount(10);
+  await page.waitForLoadState('networkidle');
+  expect(files.filter((url) => /\/LeaderboardPage-[^/]*\.js$/.test(url))).toHaveLength(1);
+  expect(files.filter((url) => /\/ArenaViewer-[^/]*\.js$/.test(url))).toEqual([]);
 });
 
 test('“Improve your bot” leads to the bot, or to where there is one', async ({ page }) => {
@@ -351,6 +483,8 @@ test('every failure says what is wrong, and goes on when it can', async ({ page 
     const { length } = ladder.asked;
     await again.click();
     await expect.poll(() => ladder.asked.length).toBe(length + 1);
+    // The answer is the same as before, so the page says that it asked.
+    await expect(alert.locator('xpath=..')).toContainText('Tried again 1 time, without success.');
     await expect(alert).toContainText(words);
     ladder.answer = null;
     await again.click();

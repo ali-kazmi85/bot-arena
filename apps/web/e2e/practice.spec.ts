@@ -215,7 +215,7 @@ test('the 3D arena is downloaded only where there are matches', async ({ page })
   page.on('request', (request) => {
     if (ARENA_FILE.test(request.url())) files.push(request.url());
   });
-  // The leaderboard asks the server, so it's in `leaderboard.spec.ts`.
+  // The leaderboard asks the server, so `leaderboard.spec.ts` has the same check for it.
   for (const path of ['/', '/workshop', '/replays']) {
     await open(page, path);
     await page.waitForLoadState('networkidle');
