@@ -1,4 +1,4 @@
-// Ranked play through the site's own address, until #34 builds its screens.
+// Ranked play through the site's own address, without its screens. Those are in `ranked.spec.ts`.
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { hasDatabase } from './database.ts';

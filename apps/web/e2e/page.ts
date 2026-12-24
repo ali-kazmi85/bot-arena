@@ -14,6 +14,8 @@ export const screens = [
   '/replays',
   '/replays/practice/nothing-here',
   '/leaderboard',
+  '/workshop/submit',
+  '/ranked/nothing-here',
   '/no-such-page',
 ];
 
@@ -110,7 +112,7 @@ export function layoutProblems(page: Page): Promise<string[]> {
     // Only what these show: the rest of a long script, list, palette or name is cut off. So is a
     // text for screen readers only.
     const scrolled =
-      'bdi, pre, [role=status], .injectionDiv, .cm-scroller, section[aria-labelledby] ul';
+      'bdi, pre, thead, [role=status], .injectionDiv, .cm-scroller, section[aria-labelledby] ul';
     const cut = (rect: DOMRect, { left, top, right, bottom }: DOMRect) => {
       const [x, y] = [Math.max(rect.left, left), Math.max(rect.top, top)];
       const width = Math.min(rect.right, right) - x;
@@ -146,12 +148,12 @@ export function layoutProblems(page: Page): Promise<string[]> {
       .filter(({ rect }) => rect.left < 0 || rect.right > width || rect.top < 0)
       .map(({ name }) => `${name} is outside the window`);
     if (document.documentElement.scrollWidth > width) problems.push('The page scrolls sideways');
+    const headingOf = ({ node }: { node: Node }) => node.parentElement?.closest('h1');
     drawn.forEach((a, index) => {
       for (const b of drawn.slice(index + 1)) {
         // Lines of one heading are set tight, and a control contains its own label.
         if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
-        if (a.node.parentNode === b.node.parentNode && a.node.parentElement?.matches('h1'))
-          continue;
+        if (headingOf(a) && headingOf(a) === headingOf(b)) continue;
         const across = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const down = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (across > 1 && down > 1) problems.push(`${a.name} overlaps ${b.name}`);

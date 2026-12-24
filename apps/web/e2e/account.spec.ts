@@ -1,39 +1,17 @@
 // Signing in, with the fake Google of `apps/api/dev`. The security cases are in `apps/api/test`.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import type { Answer } from '../../api/dev/fakeGoogle.ts';
+import {
+  answer,
+  chooseName,
+  header,
+  newName,
+  showAgain,
+  signIn,
+  signInButton,
+} from './accounts.ts';
 import { hasDatabase, query } from './database.ts';
 import { boxOf, layoutProblems, open, stored, textSmallerThan } from './page.ts';
-
-const header = (page: Page) => page.getByRole('banner');
-const signInButton = (page: Page) => header(page).getByRole('link', { name: 'Sign in' });
-/** A display name that no other test has. */
-const newName = () => `p${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-
-/** Answers at the fake Google, where the page has to be already. */
-async function answer(page: Page, account: string, how: Answer = 'normal') {
-  await expect(page.getByRole('heading', { name: 'Fake Google' })).toBeVisible();
-  await page.getByLabel('Account').fill(account);
-  await page.getByLabel('Answer').selectOption(how);
-  await page.getByRole('button', { name: 'Continue' }).click();
-}
-
-/** Signs in as someone new, from the screen that is open. */
-async function signIn(page: Page, account: string = randomUUID()) {
-  await signInButton(page).click();
-  await answer(page, account);
-  await expect(header(page).getByRole('button').first()).toBeVisible();
-}
-
-async function chooseName(page: Page, name: string) {
-  await header(page).getByRole('button', { name: 'Choose a name' }).click();
-  await page.getByRole('textbox', { name: 'Display name' }).fill(name);
-  await page.getByRole('button', { name: 'Save name' }).click();
-}
-
-/** What a browser does when the player comes back to a tab. */
-const showAgain = (page: Page) =>
-  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 test.describe('with a database', () => {
   test.skip(!hasDatabase, 'DATABASE_URL is not set');
@@ -223,6 +201,11 @@ test.describe('with a database', () => {
     context,
   }) => {
     const other = await context.newPage();
+    // As in a browser that can't tell a page about a change of its cookies. One that can is in
+    // `ranked.spec.ts`.
+    await other.addInitScript(() => {
+      Object.defineProperty(window, 'cookieStore', { value: undefined });
+    });
     const account = randomUUID();
     await open(page, '/replays');
     await open(other, '/leaderboard');
