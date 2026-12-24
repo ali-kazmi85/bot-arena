@@ -5,8 +5,8 @@ import type { Replay } from './openReplay.ts';
 import { botIn, type TurnView } from './turnView.ts';
 
 /**
- * What every viewer gets. It draws `turnView(replay, playback.turn)` at `playback.progress`, and
- * must show exactly the `after` state when that is 1.
+ * What every viewer gets. It draws `pictureOf(turnView(replay, playback.turn), phaseIn(playback, …))`,
+ * and must show exactly the `after` state when `playback.progress` is 1.
  */
 export interface ViewerProps {
   replay: Replay;
