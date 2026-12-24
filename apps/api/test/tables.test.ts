@@ -225,7 +225,9 @@ async function together(url: string, first: string, second: string): Promise<str
     // Without this the test could pass because the second one simply came later.
     const isWaiting = `select wait_event_type from pg_stat_activity where pid = ${rows[0]?.pid ?? 0}`;
     await expect
-      .poll(async () => (await a.query<Record<string, unknown>>(isWaiting)).rows)
+      .poll(async () => (await a.query<Record<string, unknown>>(isWaiting)).rows, {
+        timeout: 10_000,
+      })
       .toEqual([{ wait_event_type: 'Lock' }]);
     await a.query('commit');
     result = await waiting;

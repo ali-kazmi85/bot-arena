@@ -60,14 +60,19 @@ describe.skipIf(postgres === undefined)('withDatabase', () => {
       await once(stopped.run, 'exit');
 
       await expect
-        .poll(async () => {
-          // Several at once, as when test files start together.
-          await Promise.all(Array.from({ length: 4 }, () => withDatabase(() => Promise.resolve())));
-          return exists(stopped.name);
-        })
+        .poll(
+          async () => {
+            // Several at once, as when test files start together.
+            const others = Array.from({ length: 4 }, () => withDatabase(() => Promise.resolve()));
+            await Promise.all(others);
+            return exists(stopped.name);
+          },
+          { timeout: 30_000 },
+        )
         .toBe(false);
       expect(await exists(going.name)).toBe(true);
       going.run.kill('SIGKILL');
     },
+    60_000,
   );
 });

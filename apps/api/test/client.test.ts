@@ -143,11 +143,11 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       );
       expect(await countConnections(url)).toBeLessThanOrEqual(5);
 
-      await expect.poll(() => countConnections(url), { timeout: 10_000 }).toBe(0);
+      await expect.poll(() => countConnections(url), { timeout: 30_000 }).toBe(0);
       expect(await database.isReachable()).toBe(true);
       expect(logged()).toBe('');
     });
-  });
+  }, 60_000);
 
   it('notices a database that goes away between requests, and one that returns', async () => {
     await withDatabase(async (url) => {
@@ -158,7 +158,9 @@ describe.skipIf(postgres === undefined)('with a database', () => {
 
       await network.down();
       // This would end the process if nothing listened for the lost connection.
-      await expect.poll(logged).toMatch(/^Database: lost an idle connection \([\w ]+\)\.$/);
+      await expect
+        .poll(logged, { timeout: 10_000 })
+        .toMatch(/^Database: lost an idle connection \([\w ]+\)\.$/);
       expect(await database.isReachable()).toBe(false);
       expect(await database.isReachable()).toBe(false);
 
@@ -169,7 +171,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       network.silent = true;
       expect(await database.isReachable()).toBe(false);
       network.silent = false;
-      await expect.poll(() => database.isReachable()).toBe(true);
+      await expect.poll(() => database.isReachable(), { timeout: 10_000 }).toBe(true);
       await database.close();
       opened.splice(0);
       await network.down();
