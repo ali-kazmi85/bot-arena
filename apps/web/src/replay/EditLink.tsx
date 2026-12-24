@@ -22,7 +22,8 @@ const ignoreSecondClick = (event: MouseEvent) => {
   if (event.detail > 1) event.preventDefault();
 };
 
-const shorten = (text: string) => {
+/** A line of a script, as a message can quote it. */
+export const shorten = (text: string) => {
   const characters = Array.from(text.trim());
   return characters.length <= LONGEST_QUOTE
     ? characters.join('')

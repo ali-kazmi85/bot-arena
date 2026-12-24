@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '../ui/Button.tsx';
 import { resultHeading } from './account.ts';
 import { CameraModel, type CameraName } from './cameraModel.ts';
@@ -9,7 +9,7 @@ import styles from './ReplayPlayer.module.css';
 import { useShortcuts } from './shortcuts.ts';
 import { Timeline } from './Timeline.tsx';
 import { TurnAccount } from './TurnAccount.tsx';
-import { TurnScript } from './TurnScript.tsx';
+import { TurnScript, type EditPlace } from './TurnScript.tsx';
 import type { ViewerProps } from './viewer.ts';
 import { Viewers } from './Viewers.tsx';
 import { ViewerSwitch } from './ViewerSwitch.tsx';
@@ -20,6 +20,8 @@ export const MATCH_KINDS = { practice: 'Practice match', ranked: 'Ranked match' 
 
 interface Props extends Omit<ViewerProps, 'showSensors'> {
   kind: keyof typeof MATCH_KINDS;
+  /** What is below the player's own script, in place of the link to one in this browser. */
+  editLink?: ((place: EditPlace) => ReactNode) | undefined;
 }
 
 /** What the keyboard does. Each fits in one line at 1280 pixels, so that the arena keeps its size. */
@@ -48,7 +50,7 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 /** The result, the arena and the controls, with an account of each turn beside them. */
-export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
+export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) {
   const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
   const isPlaying = useSyncExternalStore(playback.subscribe, () => playback.isPlaying);
   const speed = useSyncExternalStore(playback.subscribe, () => playback.speed);
@@ -170,7 +172,7 @@ export function ReplayPlayer({ replay, playback, cast, kind }: Props) {
         </div>
         <div className={styles.turnPanel}>
           <TurnAccount {...{ log: replay.log, turn, isPlaying, cast }} />
-          <TurnScript {...{ replay, turn, cast }} />
+          <TurnScript {...{ replay, turn, cast, editLink }} />
         </div>
       </div>
     </section>

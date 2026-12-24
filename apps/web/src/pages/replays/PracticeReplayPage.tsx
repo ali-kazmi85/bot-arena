@@ -13,7 +13,8 @@ import { loadBlockEditor } from '../workshop/LazyBlockEditor.tsx';
 import { loadTextEditor } from '../workshop/LazyTextEditor.tsx';
 import { SaveNotice } from '../workshop/SaveNotice.tsx';
 import { scriptLink } from '../workshop/workshopLink.ts';
-import styles from './PracticeReplayPage.module.css';
+import { lastTurns } from './lastTurns.ts';
+import styles from './ReplayPage.module.css';
 
 const whyNotStored = {
   full: 'This browser has no room left for the game',
@@ -49,9 +50,6 @@ export function PracticeReplayPage() {
   const visit = `${key} ${id}`;
   return <Visit key={visit} visit={visit} id={id} />;
 }
-
-/** The turn that each visit was left at, for going back to it. A reload starts again. */
-const lastTurns = new Map<string, number>();
 
 function Visit({ visit, id }: { visit: string; id: string }) {
   const [found] = useState(() => practiceStore.find(id));
@@ -111,7 +109,7 @@ function Found({ match, problem, visit }: FoundProps) {
         {...{ ...played, cast, script }}
         kind="practice"
         start={lastTurns.get(visit)}
-        onClose={(turn) => lastTurns.set(visit, turn)}
+        onTurn={(turn) => lastTurns.set(visit, turn)}
       />
     </div>
   );
