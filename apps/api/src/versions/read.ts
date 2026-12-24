@@ -1,12 +1,12 @@
 import { MATCHES_PER_SERIES, versionSchema } from '@bot-arena/contracts';
-import type { Outcome, Version } from '@bot-arena/contracts';
+import type { Version } from '@bot-arena/contracts';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Database } from '../database/client.ts';
 import { matches, players, rankingRuns, series, versions } from '../database/schema.ts';
+import { outcomeOf } from '../outcome.ts';
 import { isAbandoned } from '../ranking/run.ts';
 
 type Db = Database['db'];
-type Match = Pick<typeof matches.$inferSelect, 'id' | 'playerBot' | 'playedAt' | 'winner'>;
 
 /**
  * The version, if it's this player's. For anyone else's, the database does the same as for one that
@@ -52,7 +52,8 @@ export async function readVersion(
     ranked: {
       status: 'ranked',
       matchesPlayed,
-      matchesWon: played.filter((match) => outcomeOf(match) === 'win').length,
+      matchesWon: played.filter((match) => outcomeOf(match.winner, match.playerBot) === 'win')
+        .length,
       ratingBefore: ratingBefore === null ? null : Math.round(ratingBefore),
       ratingAfter: ratingAfter === null ? null : Math.round(ratingAfter),
       rank,
@@ -93,7 +94,7 @@ async function readSeries(db: Db, versionId: string) {
     // Both are set when the series finishes.
     if (opponentRating == null || ratingChange == null) return [];
     const results = group.flatMap(({ match }) =>
-      match ? [{ id: match.id, outcome: outcomeOf(match) }] : [],
+      match ? [{ id: match.id, outcome: outcomeOf(match.winner, match.playerBot) }] : [],
     );
     return [
       {
@@ -107,10 +108,4 @@ async function readSeries(db: Db, versionId: string) {
   });
   const played = rows.flatMap(({ match }) => (match?.playedAt ? [match] : []));
   return { finished, played, chosen: all.length };
-}
-
-/** From the side of the version that was ranked. */
-function outcomeOf({ winner, playerBot }: Match): Outcome {
-  if (winner === null) return 'draw';
-  return winner === playerBot ? 'win' : 'loss';
 }

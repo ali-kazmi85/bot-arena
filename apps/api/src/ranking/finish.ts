@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../database/client.ts';
 import { matches, players, rankingRuns, series } from '../database/schema.ts';
 import { ratingChange } from './elo.ts';
+import { rankOf } from './order.ts';
 import { pointsOf } from './play.ts';
 import type { PlannedSeries, PlayedMatch } from './play.ts';
 import { limitWaits, lockRun } from './run.ts';
@@ -74,28 +75,17 @@ export function finishSeries(
   });
 }
 
-/** In one query, because both players' rows are locked meanwhile. */
+/**
+ * In one query, because both players' rows are locked meanwhile. All ten get the time of that query,
+ * so in the order of `matches/order.ts` no match is newer than one before it.
+ */
 async function storeMatches(tx: Db, seriesId: string, played: PlayedMatch[]): Promise<void> {
   const { rowCount } = await tx.execute(sql`
-    update ${matches} set played_at = clock_timestamp(), map_id = r."mapId",
+    update ${matches} set played_at = statement_timestamp(), map_id = r."mapId",
       engine_version = r."engineVersion", winner = r.winner, reason = r.reason, turns = r.turns,
       log_hash = r."logHash"
     from jsonb_to_recordset(${JSON.stringify(played)}::jsonb) as r(id uuid, "mapId" text,
       "engineVersion" text, winner text, reason text, turns int, "logHash" text)
     where matches.id = r.id and series_id = ${seriesId}`);
   if (rowCount !== MATCHES_PER_SERIES) throw new Error('A series has ten matches');
-}
-
-/**
- * The player's place among everyone who has submitted a version, and the built-in bots. The exact
- * ratings count, and between equals whoever joined first is ahead. The leaderboard has to use the
- * same order.
- */
-async function rankOf(tx: Db, playerId: string): Promise<number> {
-  const { rows } = await tx.execute<{ rank: number }>(sql`
-    select count(*)::int as rank from players p, players me
-    where me.id = ${playerId} and exists (select from versions v where v.player_id = p.id)
-      and (p.rating > me.rating
-        or p.rating = me.rating and (p.created_at, p.id) <= (me.created_at, me.id))`);
-  return rows[0]?.rank ?? NaN;
 }

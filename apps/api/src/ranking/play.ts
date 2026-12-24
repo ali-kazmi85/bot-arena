@@ -1,8 +1,5 @@
-import { createHash } from 'node:crypto';
-import { setImmediate } from 'node:timers/promises';
-import { arena1 } from '@bot-arena/contracts';
 import type { BotId, EndReason, Program } from '@bot-arena/contracts';
-import { playMatch, serializeLog } from '@bot-arena/engine';
+import { current, nextTurn, play } from '../play.ts';
 
 /** A series that has to be played, with everything the matches need. */
 export interface PlannedSeries {
@@ -25,17 +22,6 @@ export interface PlayedMatch {
   logHash: string;
 }
 
-let last: Promise<unknown> = Promise.resolve();
-
-/**
- * Waits for a turn to play one match. A match can't be interrupted, so between any two, whichever
- * runs they belong to, this process answers the requests that came in. Runs take turns.
- */
-function nextTurn(): Promise<unknown> {
-  last = last.then(() => setImmediate());
-  return last;
-}
-
 /** Plays a series' matches, in their order. */
 export async function playSeries({
   script,
@@ -47,12 +33,9 @@ export async function playSeries({
     await nextTurn();
     const scripts =
       playerBot === 'A' ? { A: script, B: opponentScript } : { A: opponentScript, B: script };
-    const { log } = playMatch({ map: arena1, seed, scripts });
-    played.push({
-      ...{ id, playerBot, ...log.result },
-      ...{ mapId: log.mapId, engineVersion: log.engineVersion },
-      logHash: createHash('sha256').update(serializeLog(log)).digest('hex'),
-    });
+    const match = play({ ...current, seed, scripts });
+    if (!match) throw new Error('This engine or map is not here');
+    played.push({ id, playerBot, ...match.log.result, ...current, logHash: match.hash });
   }
   return played;
 }

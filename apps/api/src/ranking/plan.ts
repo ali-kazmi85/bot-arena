@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
-import { arena1, MATCHES_PER_SERIES, MAX_OPPONENTS } from '@bot-arena/contracts';
-import { ENGINE_VERSION } from '@bot-arena/engine';
+import { MATCHES_PER_SERIES, MAX_OPPONENTS } from '@bot-arena/contracts';
 import { aliasedTable, and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../database/client.ts';
 import { matches, players, rankingRuns, series, versions } from '../database/schema.ts';
+import { current } from '../play.ts';
 import type { PlannedSeries } from './play.ts';
 import { limitWaits, lockRun } from './run.ts';
 import type { Run } from './run.ts';
@@ -74,7 +74,7 @@ function matchesOf(seriesId: string, createSeed: () => string) {
   while (seeds.size < MATCHES_PER_SERIES) seeds.add(createSeed());
   return [...seeds].map((seed, index) => ({
     ...{ seriesId, position: index + 1, seed },
-    ...{ mapId: arena1.id, engineVersion: ENGINE_VERSION },
+    ...current,
     playerBot: index % 2 === 0 ? ('A' as const) : ('B' as const),
   }));
 }
