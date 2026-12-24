@@ -178,6 +178,35 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     });
   });
 
+  it('survives losing a connection that a transaction holds, between two queries', async () => {
+    await withDatabase(async (url) => {
+      const database = open(url);
+      const admin = await connect(url);
+      let next: Promise<unknown> | undefined;
+      const run = database.db.transaction(async (tx) => {
+        const { rows } = await tx.execute<{ pid: number }>('select pg_backend_pid() as pid');
+        const lost = new Promise((resolve) => {
+          process.once('uncaughtException', resolve);
+          // Long enough for the news to arrive, which nothing announces.
+          setTimeout(resolve, 300);
+        });
+        await admin.query('select pg_terminate_backend($1)', [rows[0]?.pid]);
+        expect(await lost).toBeUndefined();
+        next = tx.execute('select 1');
+        await next;
+      });
+      try {
+        await expect(run).rejects.toThrow();
+        await expect(next).rejects.toThrow();
+        // The broken connection isn't used again.
+        await database.db.transaction((tx) => tx.execute('select 1'));
+        expect(await database.isReachable()).toBe(true);
+      } finally {
+        await admin.end();
+      }
+    });
+  });
+
   it('hides what Postgres says about a wrong password or name', async () => {
     const wrong = new URL(postgres ?? '');
     wrong.username = 'intruder';
