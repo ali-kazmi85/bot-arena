@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
+import type { Client } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { applyMigrations } from '../src/database/migrations.ts';
 import { connect, postgres, withDatabase } from './database.ts';
@@ -40,10 +41,13 @@ async function failure(url: string, options?: Parameters<typeof applyMigrations>
   return { message: error.message, printed: inspect(error, { depth: null, showHidden: true }) };
 }
 
+const ask = async (client: Client, query: string) =>
+  (await client.query<unknown[]>({ text: query, rowMode: 'array' })).rows.flat();
+
 async function rows(url: string, query: string): Promise<unknown[]> {
   const client = await connect(url);
   try {
-    return (await client.query<unknown[]>({ text: query, rowMode: 'array' })).rows.flat();
+    return await ask(client, query);
   } finally {
     await client.end();
   }
@@ -139,40 +143,56 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     const named = (dates: number[]) => dates.map((date) => `t${date}`);
 
     await withDatabase(async (url) => {
-      for (const before of subsets) {
-        for (const dates of subsets) {
-          await rows(url, 'drop schema if exists drizzle cascade');
-          await rows(url, 'drop schema public cascade');
-          await rows(url, 'create schema public');
-          await applyMigrations(url, { folder: folderOf(before) });
+      // One connection for all of it. Hundreds, one after another, can use up the computer's ports.
+      const client = await connect(url);
+      try {
+        for (const before of subsets) {
+          for (const dates of subsets) {
+            await client.query('drop schema if exists drizzle cascade');
+            await client.query('drop schema public cascade');
+            await client.query('create schema public');
+            await applyMigrations(url, { folder: folderOf(before) });
 
-          const newest = Math.max(0, ...before);
-          const skipped = dates.some((date) => date < newest && !before.includes(date));
-          const run = applyMigrations(url, { folder: folderOf(dates) });
-          if (skipped) await expect(run).rejects.toThrow('would be skipped');
-          else await run;
+            const newest = Math.max(0, ...before);
+            const skipped = dates.some((date) => date < newest && !before.includes(date));
+            const run = applyMigrations(url, { folder: folderOf(dates) });
+            if (skipped) await expect(run).rejects.toThrow('would be skipped');
+            else await run;
 
-          const expected = skipped ? before : [...new Set([...before, ...dates])].sort();
-          const label = `[${before.join()}] then [${dates.join()}]`;
-          expect(await rows(url, tables), label).toEqual(named(expected));
+            const expected = skipped ? before : [...new Set([...before, ...dates])].sort();
+            const label = `[${before.join()}] then [${dates.join()}]`;
+            expect(await ask(client, tables), label).toEqual(named(expected));
+          }
         }
+      } finally {
+        await client.end();
       }
     });
   }, 60_000);
 
   it('gives up if another run holds the database for too long', async () => {
     await withDatabase(async (url) => {
-      const slow = applyMigrations(url, { folder: migrations([1, 'select pg_sleep(1.5)']) });
-      // Until the other run has the lock.
-      const locks = `select count(*)::int from pg_locks join pg_database d on d.oid = database
-        where locktype = 'advisory' and granted and d.datname = current_database()`;
-      await expect.poll(() => rows(url, locks)).toEqual([1]);
+      const holder = await connect(url);
+      try {
+        // The other run goes on for as long as the test has this table.
+        await holder.query('create table gate ()');
+        await holder.query('begin; lock table gate');
+        const folder = migrations([1, 'lock table gate']);
+        const slow = applyMigrations(url, { folder, waitForTables: 60_000 });
+        // Until the other run has the lock.
+        const locks = `select count(*)::int from pg_locks join pg_database d on d.oid = database
+          where locktype = 'advisory' and granted and d.datname = current_database()`;
+        await expect.poll(() => ask(holder, locks)).toEqual([1]);
 
-      const { message } = await failure(url, { folder: migrations(first), waitForOthers: 50 });
+        const { message } = await failure(url, { folder: migrations(first), waitForOthers: 50 });
 
-      expect(message).toContain('(55P03)');
-      await slow;
-      expect(await rows(url, "select to_regclass('bots')")).toEqual([null]);
+        expect(message).toContain('(55P03)');
+        await holder.query('commit');
+        await slow;
+        expect(await ask(holder, "select to_regclass('bots')")).toEqual([null]);
+      } finally {
+        await holder.end();
+      }
     });
   });
 
@@ -204,7 +224,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       // Either can arrive first: Postgres's reason or the closed connection.
       expect(message).toMatch(/57P01|Connection terminated/);
 
-      await applyMigrations(url, { folder: migrations(first), waitForOthers: 1_000 });
+      await applyMigrations(url, { folder: migrations(first), waitForOthers: 10_000 });
     });
   });
 

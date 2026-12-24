@@ -114,10 +114,12 @@ const cases: [string, ApiErrorCode, string | Uint8Array<ArrayBuffer>][] = [
 
 it.for(cases)('refuses %s', async ([, code, body], { world, database: { db } }) => {
   const browser = await join(world, '1');
-  const start = performance.now();
+  const before = process.cpuUsage();
   const response = await send(browser, body);
-  // Milliseconds, really. This only notices one that takes far too long.
-  expect(performance.now() - start).toBeLessThan(2_000);
+  // Milliseconds, really. This only notices one that takes far too long. It's the processor's time,
+  // because on a busy machine a request also waits for its turn.
+  const { user, system } = process.cpuUsage(before);
+  expect((user + system) / 1_000).toBeLessThan(1_000);
   await expectError(response, code, String(body));
   await expectNoTrace(db, browser, world.logged());
 });

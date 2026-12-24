@@ -445,19 +445,23 @@ describe('when something goes wrong', () => {
     const { versionId } = await start(database);
     const first = await ratingsOf(db);
     await db.execute(sql`create function wait() returns trigger language plpgsql
-      as 'begin perform pg_sleep(2.5); return null; end'`);
-    // Runs in the commit of the first series.
+      as 'begin perform pg_advisory_xact_lock(1); return null; end'`);
+    // Runs in the commit of the first series, which waits for as long as the test has this lock.
     await db.execute(sql`create constraint trigger wait after update on series
       deferrable initially deferred for each row when (new.position = 1) execute function wait()`);
     const impatient = openDatabase(url, { queryTimeout: 500 });
+    const admin = await connect(url);
     try {
+      await admin.query('select pg_advisory_lock(1)');
       // It gives up on the commit after 0.5 s and on that connection a second later.
       const running = rankingOf(impatient)(versionId);
       // The next try starts while the first one is still going on, and waits for its locks.
-      await blocked(db, 1);
+      await blocked(db, 2);
       expect((await seriesOf(db, versionId))[0]?.finishedAt).toBeNull();
+      await admin.query('select pg_advisory_unlock(1)');
       await running;
     } finally {
+      await admin.end();
       await impatient.close();
     }
     expect(logged()).toMatch(/^Ranking: trying again/);

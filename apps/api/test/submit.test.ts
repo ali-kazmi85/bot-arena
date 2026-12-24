@@ -340,11 +340,11 @@ describe('when something goes wrong meanwhile', () => {
   }) => {
     const browser = await join(world, '1');
     await db.execute(sql`create function wait() returns trigger language plpgsql
-      as 'begin perform pg_sleep(1.5); return null; end'`);
+      as 'begin perform pg_sleep(3); return null; end'`);
     // Runs in the commit.
     await db.execute(sql`create constraint trigger wait after insert on ranking_runs
       deferrable initially deferred for each row execute function wait()`);
-    const impatient = openDatabase(url, { queryTimeout: 500 });
+    const impatient = openDatabase(url, { queryTimeout: 1_000 });
     try {
       const response = await submit(elsewhere(browser, world, { database: impatient }));
       expect(response.status).toBe(500);
@@ -352,7 +352,7 @@ describe('when something goes wrong meanwhile', () => {
     } finally {
       await impatient.close();
     }
-    // This one waits for it.
+    // This one waits for it. The other gave up after a second, and on its connection after two.
     const again = await submit(browser);
     expect(again.status).toBe(409);
     const { versionId } = apiErrors['ranking-in-progress'].body.parse(await again.json());
