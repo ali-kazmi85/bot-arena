@@ -37,35 +37,50 @@ export function addressOf(name: string): string {
 
 /**
  * Removes the databases of runs that were stopped before they could. A run keeps a connection
- * with its database's name for as long as it needs the database, and loses it however it ends.
+ * with its database's name for as long as it needs the database or a copy of it, and loses it
+ * however it ends.
  */
 async function removeAbandoned(admin: Client): Promise<void> {
   const { rows } = await admin.query<{ name: string }>(
     `select d.datname as name from pg_database d
-     where d.datname ~ '^bot_arena_test_[0-9a-f]{32}$'
-       and not exists (select from pg_stat_activity a where a.application_name = d.datname)`,
+     where d.datname ~ '^bot_arena_test_[0-9a-f]{32}(_[0-9]+)?$' and not exists
+       (select from pg_stat_activity a where a.application_name = substring(d.datname, 1, 47))`,
   );
   for (const { name } of rows) await admin.query(`drop database if exists ${name} with (force)`);
 }
 
+type UseDatabase = (url: string) => Promise<void>;
+
+/** Runs `use` with the address of a new copy of a database, and removes the copy. */
+export type WithCopy = (use: UseDatabase) => Promise<void>;
+
 /**
- * Creates a database, runs `use` with its address, and removes it. It's empty, or a copy of the
- * database `template`, which nobody may be connected to.
+ * Creates an empty database, runs `use` with its address, and removes it. `withCopy` makes copies
+ * of it, while nobody is connected to it. All of that takes one connection.
  */
 export async function withDatabase(
-  use: (url: string) => Promise<void>,
-  { name = newDatabaseName(), template = 'template1' } = {},
+  use: (url: string, withCopy: WithCopy) => Promise<void>,
+  name = newDatabaseName(),
 ): Promise<void> {
   if (postgres === undefined) throw new Error('Set DATABASE_URL to a local Postgres.');
   const admin = await connect(postgres, name);
+  const temporary = async (database: string, template: string, run: UseDatabase) => {
+    await admin.query(`create database ${database} template ${template}`);
+    try {
+      await run(addressOf(database));
+    } finally {
+      await admin.query(`drop database ${database} with (force)`);
+    }
+  };
+  let copies = 0;
   try {
     await removeAbandoned(admin);
-    await admin.query(`create database ${name} template ${template}`);
-    try {
-      await use(addressOf(name));
-    } finally {
-      await admin.query(`drop database ${name} with (force)`);
-    }
+    await temporary(name, 'template1', (url) =>
+      use(url, (useCopy) => {
+        copies += 1;
+        return temporary(`${name}_${copies}`, name, useCopy);
+      }),
+    );
   } finally {
     await admin.end();
   }

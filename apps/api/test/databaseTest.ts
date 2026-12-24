@@ -3,6 +3,7 @@ import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
 import { applyMigrations } from '../src/database/migrations.ts';
 import { postgres, withDatabase } from './database.ts';
+import type { WithCopy } from './database.ts';
 
 export interface TestDatabase extends Pick<Database, 'db' | 'transaction'> {
   /** For a second connection, with `connect`. */
@@ -11,34 +12,31 @@ export interface TestDatabase extends Pick<Database, 'db' | 'transaction'> {
 
 /** To add fixtures to. It has to end with the same `skipIf`. */
 export const baseDatabaseTest = test.extend<{
-  $file: { template: string };
+  $file: { withCopy: WithCopy };
   $test: { database: TestDatabase };
 }>({
   // The migrations run once for each file, and its tests get copies. Running them for each test was
-  // most of the work of a test run, and a third of its connections.
-  template: [
+  // a large part of the work, and took most of the connections.
+  withCopy: [
     // Vitest requires the first argument to be a destructuring pattern.
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      await withDatabase(async (url) => {
+      await withDatabase(async (url, withCopy) => {
         await applyMigrations(url);
-        await use(new URL(url).pathname.slice(1));
+        await use(withCopy);
       });
     },
     { scope: 'file' },
   ],
-  database: async ({ template }, use) => {
-    await withDatabase(
-      async (url) => {
-        const { db, transaction, close } = openDatabase(url);
-        try {
-          await use({ db, transaction, url });
-        } finally {
-          await close();
-        }
-      },
-      { template },
-    );
+  database: async ({ withCopy }, use) => {
+    await withCopy(async (url) => {
+      const { db, transaction, close } = openDatabase(url);
+      try {
+        await use({ db, transaction, url });
+      } finally {
+        await close();
+      }
+    });
   },
 });
 
