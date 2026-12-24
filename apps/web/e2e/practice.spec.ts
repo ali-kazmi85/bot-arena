@@ -215,7 +215,8 @@ test('the 3D arena is downloaded only where there are matches', async ({ page })
   page.on('request', (request) => {
     if (ARENA_FILE.test(request.url())) files.push(request.url());
   });
-  for (const path of ['/', '/workshop', '/replays', '/leaderboard']) {
+  // The leaderboard asks the server, so it's in `leaderboard.spec.ts`.
+  for (const path of ['/', '/workshop', '/replays']) {
     await open(page, path);
     await page.waitForLoadState('networkidle');
     expect(files).toEqual([]);
@@ -665,20 +666,120 @@ test('a replay that isn’t there, or can’t be read, says so and leads on', as
   await expect(heading(page)).toHaveText('Replay not found');
 });
 
-test('the Replays page leads to the last match', async ({ page }) => {
-  await store(page, { a: textScript('W'.repeat(40), 'move') });
+test('the Replays page lists every match that is kept, the newest first', async ({ page }) => {
+  const names = ['W'.repeat(40), 'مرحبا بوت', 'Mine', 'Mine'];
+  await store(page, {
+    a: textScript(names[0] ?? '', 'move'),
+    b: textScript(names[1] ?? '', 'loop { shoot }'),
+    c: textScript('Mine', 'loop { if scan is enemy { shoot } else { turn right } }'),
+  });
   await open(page, '/replays');
-  await expect(page.getByText('There are no replays to watch yet.')).toBeVisible();
-  await open(page, '/workshop?script=a');
-  await seed(page).fill('0000aa');
-  await run(page).click();
-  await expectReplay(page, '0000aa');
+  await expect(page.getByText('There are no practice matches to watch yet.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Choose a bot' })).toHaveAttribute('href', '/');
+  for (const [index, id] of ['a', 'b', 'c', 'c'].entries()) {
+    await open(page, `/workshop?script=${id}`);
+    await seed(page).fill(`0000a${index}`);
+    await run(page).click();
+    await expectReplay(page, `0000a${index}`);
+  }
+  const result = await heading(page).innerText();
   await page.getByRole('navigation').getByRole('link', { name: 'Replays' }).click();
-  await expect(page.getByText(/against Sentry, seed 0000aa\.$/)).toBeVisible();
-  await page.setViewportSize({ width: 800, height: 700 });
-  expect(await layoutProblems(page)).toEqual([]);
-  await page.getByRole('link', { name: 'Watch it' }).click();
-  await expectReplay(page, '0000aa');
+  const table = page.getByRole('table', { name: 'Practice matches' });
+  const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
+  await expect(rows).toHaveCount(4);
+  for (const [index, name] of names.toReversed().entries()) {
+    const row = rows.nth(index);
+    await expect(row.getByRole('rowheader')).toHaveText(`${name} against Sentry`);
+    await expect(row).toContainText(`0000a${3 - index}`);
+    await expect(row).toContainText(/(Win|Draw|Loss) (on turn \d+|at the turn limit)/);
+    // For someone who can't see the row beside it.
+    await expect(row.getByRole('link')).toHaveAccessibleName(
+      new RegExp(`^Watch ${name} against Sentry, seed 0000a${3 - index}, `),
+    );
+  }
+  // The same as the replay says itself.
+  const [, turn = ''] = /on turn (\d+)$/.exec(result) ?? [];
+  await expect(rows.first()).toContainText(
+    turn === '200' ? 'at the turn limit' : `on turn ${turn}`,
+  );
+  for (const width of [1280, 800, 390]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(await layoutProblems(page), String(width)).toEqual([]);
+  }
+  expect(await textSmallerThan(page, 15)).toEqual([]);
+
+  // Two tries side by side: one, back, and the other.
+  for (const index of [2, 0]) {
+    await rows.nth(index).getByRole('link').click();
+    await expectReplay(page, `0000a${3 - index}`);
+    await page.goBack();
+    await expect(rows).toHaveCount(4);
+  }
+  // Another tab runs one, or loses one.
+  const [key = ''] = await matchesIn(page);
+  await elsewhere(
+    page,
+    (name) => {
+      localStorage.removeItem(name);
+    },
+    key,
+  );
+  await expect(rows).toHaveCount(3);
+});
+
+test('the Replays page copes with whatever storage holds, or without it', async ({ page }) => {
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await seed(page).fill('000004');
+  await run(page).click();
+  await expectReplay(page, '000004');
+  const [key = ''] = await matchesIn(page);
+  const good = (await stored(page))[key] ?? '';
+  const others = [
+    good.slice(1),
+    '',
+    'null',
+    good.replace('"format":1', '"format":2'),
+    good.replace('"opponent":"sentry"', '"opponent":"retired"'),
+  ];
+  const changed = good
+    .replace(/"checksum":"\w+"/, '"checksum":"00000000"')
+    .replace(/"playedAt":\d+/, `"playedAt":${Number.MAX_SAFE_INTEGER}`);
+  await page.evaluate(
+    ([prefix, bad, odd]) => {
+      for (const [index, value] of bad.entries())
+        localStorage.setItem(`${prefix}bad${index}`, value);
+      localStorage.setItem(`${prefix}odd`, odd);
+    },
+    [MATCH_KEY, others, changed] as const,
+  );
+  await open(page, '/replays');
+  const rows = page.getByRole('table').getByRole('row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('The game has changed');
+  await expect(rows.nth(1)).toContainText('Unknown');
+  await expect(rows.nth(2)).toContainText('Loss on turn 27');
+  await expect(page.getByText('5 more matches in this browser can’t be shown')).toBeVisible();
+  // Looking changes nothing.
+  expect(await matchesIn(page)).toHaveLength(7);
+  await rows.nth(1).getByRole('link').click();
+  await expect(page.getByRole('main')).toContainText('The game has changed since this match');
+
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    });
+  });
+  await open(page, '/replays');
+  await expect(page.getByText('This browser doesn’t let the game store anything')).toBeVisible();
+  await expect(page.getByText('There are no practice matches to watch yet.')).toBeVisible();
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await run(page).click();
+  await expect(timeline(page)).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Replays' }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('not saved');
 });
 
 test('full storage keeps the scripts, and says that the match isn’t saved', async ({ page }) => {

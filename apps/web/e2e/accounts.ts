@@ -32,3 +32,22 @@ export async function chooseName(page: Page, name: string) {
 /** What a browser does when the player comes back to a tab. */
 export const showAgain = (page: Page) =>
   page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+/** Signs someone out, and someone else in, in another tab of the same browser. */
+export async function changeAccount(page: Page, account: string) {
+  const other = await page.context().newPage();
+  await other.goto('/leaderboard');
+  await header(other).getByRole('button').first().click();
+  await other.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(other, account);
+  await other.close();
+}
+
+/**
+ * The cookie that says that someone is signed in, for a test that answers for the server. Give those
+ * answers first, because an open page asks who it is as soon as the cookie is there.
+ */
+export const pretendSession = (page: Page, value = 'x') =>
+  page
+    .context()
+    .addCookies([{ name: 'bot-arena-signed-in', value, domain: '127.0.0.1', path: '/' }]);

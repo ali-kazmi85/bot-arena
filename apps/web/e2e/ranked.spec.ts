@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Me, Program, Version } from '../../../packages/contracts/src/index.ts';
 import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
 import { builtInPrograms, parseScript } from '../../../packages/script/src/index.ts';
-import { answer, header, newName, signIn, signInButton } from './accounts.ts';
+import { answer, header, newName, pretendSession, signIn, signInButton } from './accounts.ts';
 import { hasDatabase, query } from './database.ts';
 import { boxOf, KEY, layoutProblems, open, store, stored, textSmallerThan } from './page.ts';
 
@@ -530,10 +530,7 @@ async function pretend(page: Page, answers: { version?: () => Version | null; me
     const version = answers.version?.();
     await (version ? route.fulfill({ json: version }) : route.abort());
   });
-  // The last step, because an open page asks who it is as soon as the cookie is there.
-  await page
-    .context()
-    .addCookies([{ name: 'bot-arena-signed-in', value: 'x', domain: '127.0.0.1', path: '/' }]);
+  await pretendSession(page);
 }
 const [waiting, halfway, ranked, failed] = apiExamples.getVersion.success as [
   Version,
@@ -679,16 +676,35 @@ test('the results say what a table says, to everyone', async ({ page }) => {
   await expect(row('rustbelt').getByRole('cell').nth(2)).toHaveText('4 of 10');
   await expect(row('rustbelt').getByRole('cell').nth(3)).toHaveText('−2.3');
   await expect(row('loopback').getByRole('cell').nth(3)).toHaveText('+8.0');
-  const marks = row('kilovolt').getByRole('img');
+  await expect(page.getByText('Select any match to watch it. W is a win')).toBeVisible();
+  const marks = row('kilovolt').getByRole('link');
   await expect(marks).toHaveText('WWDLWWLWLW'.split(''));
-  await expect(marks.nth(2)).toHaveAccessibleName('Draw');
-  // Not before #35, which has what they would lead to.
-  await expect(page.getByRole('main')).not.toContainText(/leaderboard|watch/i);
+  await expect(marks.nth(2)).toHaveAccessibleName('Match 3 against kilovolt: Draw');
+  // Every match of the version has a name and an address of its own.
+  const all = await page
+    .getByRole('table')
+    .getByRole('link')
+    .evaluateAll((links) =>
+      links.map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')]),
+    );
+  const matches = ranked.ranking.status === 'ranked' ? ranked.ranking.series : [];
+  expect(all.map(([, href]) => href)).toEqual(
+    matches.flatMap((one) => one.matches.map(({ id }) => `/replays/ranked/${id}`)),
+  );
+  expect(new Set(all.map(([name]) => name)).size).toBe(50);
+  const board = page.getByRole('link', { name: 'See the leaderboard' });
+  await expect(board).toHaveAttribute('href', '/leaderboard');
 
   version = loss;
   await page.reload();
   await expect(heading(page)).toHaveText('Hunter dropped to 1204');
   await expect(page.getByText('There were only 2 other bots to play')).toBeVisible();
+  // 12th place is on the second page. An older version's place says nothing about today.
+  await expect(board).toHaveAttribute('href', '/leaderboard?page=2');
+  version = { ...loss, active: false };
+  await page.reload();
+  await expect(heading(page)).toHaveText('Hunter dropped to 1204');
+  await expect(board).toHaveAttribute('href', '/leaderboard');
 });
 
 test('every state fits, at every width', async ({ page }) => {
@@ -718,6 +734,11 @@ test('every state fits, at every width', async ({ page }) => {
       expect(await layoutProblems(page), `${state} at ${width}`).toEqual([]);
     }
     expect(await textSmallerThan(page, 15), state).toEqual([]);
+    // Now at 390, each match is still big enough for a finger.
+    for (const mark of await page.getByRole('table').getByRole('link').all()) {
+      const { width, height } = await boxOf(mark);
+      expect(Math.min(width, height), state).toBeGreaterThanOrEqual(44);
+    }
   };
   await open(page, submitAddress);
   await check('signed out');
@@ -752,8 +773,9 @@ test('the results are where the design has them', async ({ page }) => {
     expect(Math.abs(box.y - (y * 1440) / 935), `y of ${x}, ${y}`).toBeLessThan(12);
   };
   await place(heading(page), 86, 73);
-  await place(improve(page), 86, 147);
-  await place(page.getByRole('img', { name: 'Win' }).first(), 325, 294);
+  await place(page.getByRole('link', { name: 'See the leaderboard' }), 86, 147);
+  await place(improve(page), 260, 157);
+  await place(page.getByRole('link', { name: 'Match 1 against kilovolt: Win' }), 325, 294);
   await place(page.getByRole('row').nth(5), 86, 474);
 });
 
@@ -863,6 +885,38 @@ test('no button makes way for one that submits, under the same click', async ({ 
   ).toBeFocused();
   const now = await boxOf(toSubmit(page));
   expect(now.y > old.bottom || now.bottom < old.y).toBe(true);
+});
+
+test('the first ordinary click on the submit screen submits, also where the editor’s button was', async ({
+  page,
+}) => {
+  let submitted = 0;
+  await pretend(page);
+  await page.route('**/api/versions', async (route) => {
+    submitted += 1;
+    await route.fulfill({ status: 403, json: { error: 'cross-site' } });
+  });
+  await store(page, { a: textScript('Mine', 'shoot') });
+  await page.setViewportSize({ width: 820, height: 720 });
+  await open(page, submitAddress);
+  const target = await boxOf(toSubmit(page));
+  await open(page, '/workshop?script=a');
+  await toSubmit(page).scrollIntoViewIfNeeded();
+  await page.evaluate(
+    (top) => {
+      scrollBy(0, top);
+    },
+    (await boxOf(toSubmit(page))).y - target.y,
+  );
+  const link = await boxOf(toSubmit(page));
+  const [x, y] = [link.x + link.width / 2, link.y + link.height / 2];
+  expect(x > target.x && x < target.right && y > target.y && y < target.bottom).toBe(true);
+  await page.mouse.click(x, y);
+  await expect(page.getByRole('heading', { name: 'Submit as nightshift' })).toBeVisible();
+  expect(submitted).toBe(0);
+  await page.mouse.click(x, y);
+  await expect(message(page)).toContainText('The server didn’t accept this script');
+  expect(submitted).toBe(1);
 });
 
 test('without a server, signing in explains itself and the script stays', async ({ page }) => {
