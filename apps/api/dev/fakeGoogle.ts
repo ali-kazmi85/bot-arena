@@ -40,7 +40,12 @@ interface Grant {
 }
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-const newKeys = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
+/** One for the real answers and one for forged ones. Making them takes a while, so only once. */
+let pairs: ReturnType<typeof makePairs> | undefined;
+const makePairs = () => {
+  const make = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
+  return { keys: make(), otherKeys: make() };
+};
 const parameters = [
   'client_id',
   'redirect_uri',
@@ -57,8 +62,7 @@ const parameters = [
 export function createFakeGoogle(url: string, sites: string[]) {
   const client = { clientId: 'fake-client', clientSecret: 'fake-secret' };
   const redirectUris = sites.map((site) => `${site}/api/auth/callback/google`);
-  const keys = newKeys();
-  const otherKeys = newKeys();
+  const { keys, otherKeys } = (pairs ??= makePairs());
   const grants = new Map<string, Grant>();
 
   function tokenFor({ subject, answer, nonce }: Grant): string | undefined {

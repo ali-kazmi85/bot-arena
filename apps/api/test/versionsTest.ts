@@ -18,7 +18,9 @@ export async function join(world: World, account: string): Promise<Browser> {
   const browser = world.browser();
   await browser.signIn(account);
   const response = await browser.setName(`player_${account}`);
-  if (response.status !== 200) throw new Error('The player has no name.');
+  if (response.status !== 200) {
+    throw new Error(`The player has no name (${response.status}). ${world.logged()}`);
+  }
   return browser;
 }
 
