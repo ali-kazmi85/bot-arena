@@ -4,6 +4,8 @@ import { routePath } from 'hono/route';
 import type { Database } from './database/client.ts';
 import { codeOf } from './errorCode.ts';
 import { noStore, refuseCrossSite, sendError } from './http.ts';
+import { addLeaderboard } from './leaderboard.ts';
+import { addMatches } from './matches/index.ts';
 import { addMe } from './me.ts';
 import { createRanking } from './ranking/index.ts';
 import { addSignIn } from './signIn/index.ts';
@@ -61,6 +63,9 @@ export function createApp({
       if (ranking) background(() => ranking.resume(versionId));
     },
   });
+
+  addMatches(app, signedIn, database?.db);
+  addLeaderboard(app, database?.db);
 
   app.notFound((c) => c.json({ error: 'not-found' } satisfies ApiError, 404));
   app.onError((error, c) => {

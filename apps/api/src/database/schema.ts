@@ -207,6 +207,13 @@ export const series = pgTable(
     }),
     unique('series_opponent_unique').on(table.versionId, table.opponentId),
     unique('series_position_unique').on(table.versionId, table.position),
+    // For a player's finished series in either role, newest first: their matches and the leaderboard.
+    index('series_finished_by_player')
+      .on(table.playerId, table.finishedAt, table.id)
+      .where(sql`${table.finishedAt} is not null`),
+    index('series_finished_by_opponent')
+      .on(table.opponentId, table.finishedAt, table.id)
+      .where(sql`${table.finishedAt} is not null`),
     check('series_not_against_self', sql`${table.playerId} <> ${table.opponentId}`),
     check('series_position_valid', sql`${table.position} >= 1`),
     check(
