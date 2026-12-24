@@ -499,8 +499,9 @@ test('sensors are drawn only from a trace, and the switch hides them', async ({ 
   await expect(page.locator('main')).not.toContainText(/sensor|script/i);
   await expect(page.getByRole('alert')).toHaveCount(0);
 
-  // The match can be watched without a trace that isn't its own.
-  await show(page, { ...everyEffect, traces: { A: fight.traces.A } });
+  // The match can be watched without a trace that isn't its own, which has sensors on this turn too.
+  const { A: own } = everyEffect.traces;
+  await show(page, { ...everyEffect, traces: { A: { ...own, turns: own.turns.slice(0, -1) } } });
   await expect(page.getByRole('alert')).toHaveText(/sensor readings don’t fit this match/);
   await goTo(page, 1);
   await expect(part(page, 'shot')).toHaveCount(1);
