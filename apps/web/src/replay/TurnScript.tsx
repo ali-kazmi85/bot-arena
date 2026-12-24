@@ -13,6 +13,7 @@ import styles from './TurnScript.module.css';
 /** Where the player's own script stopped in a turn, for going there in an editor. */
 export interface EditPlace {
   last: RanLines['last'];
+  seed: string;
   /** How to play this match again in the workshop, if that's possible. */
   practice: PracticeSetup | null;
 }
@@ -74,7 +75,7 @@ export function TurnScript({ replay, turn, cast, editLink }: Props) {
       </p>
       {script.own &&
         (editLink ? (
-          editLink({ last: ran.last, practice: setupOf(log, cast) })
+          editLink({ last: ran.last, seed: log.seed, practice: setupOf(log, cast) })
         ) : (
           <EditLink
             own={script.own}

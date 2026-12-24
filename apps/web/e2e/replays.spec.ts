@@ -26,6 +26,8 @@ const timeline = (page: Page) => page.getByRole('slider', { name: 'Turn' });
 const notice = (page: Page) => main(page).getByRole('alert');
 const again = (page: Page) => main(page).getByRole('button', { name: 'Try again' });
 const yours = (page: Page) => page.getByRole('region', { name: 'Your script this turn' });
+const practiceStart = (page: Page) =>
+  main(page).getByRole('button', { name: 'Practice this start' });
 const sensors = (page: Page) => page.getByRole('checkbox', { name: 'Show sensors' });
 const inGrid = (page: Page) => page.getByRole('button', { name: '2D grid' });
 const effects = (page: Page) => page.locator('[data-part=scan], [data-part=radar]');
@@ -306,21 +308,96 @@ test('nothing private stays when the account changes while a replay is playing',
   expect(server.asked).toEqual(['A', 'B']);
 });
 
-test('an edit button that is older than the sign-in stores no script', async ({ page }) => {
-  const server = await serve(page, { A: me, B: other }, me);
-  await open(page, ADDRESS);
-  const button = yours(page).getByRole('button', { name: /^Edit/ });
-  await expect(button).toBeVisible();
-  server.viewer = other;
-  // In one step, before the page hears about it.
-  await button.evaluate((element: HTMLElement) => {
-    document.cookie = 'bot-arena-signed-in=y; path=/';
-    element.click();
+for (const [side, opponent] of [
+  ['A', 'Sentry'],
+  ['A', 'another player'],
+  ['B', 'another player'],
+] as const) {
+  test(`a player practices the start of a match against ${opponent}, as bot ${side}`, async ({
+    page,
+  }) => {
+    const them = opponent === 'Sentry' ? sentry : other;
+    const today = { format: 1, name: SECRET, content: { type: 'text', text: 'loop { shoot }' } };
+    await store(page, { today: JSON.stringify(today) });
+    await serve(page, side === 'A' ? { A: me, B: them } : { A: them, B: me }, me);
+    await open(page, ADDRESS);
+    await expect(yours(page)).toContainText(
+      opponent === 'Sentry'
+        ? 'Practice is against Sentry, as in this match.'
+        : 'Practice is against a built-in bot, because other players’ scripts are private.',
+    );
+    await expect(yours(page).getByText('You start on the other side there')).toHaveCount(
+      side === 'B' ? 1 : 0,
+    );
+    await practiceStart(page).dblclick();
+
+    // The version that played, on its start. The script of today stays as it is.
+    const panel = page.getByRole('form', { name: 'Practice match' });
+    await expect(page).toHaveURL(/\/workshop\?script=/);
+    await expect(page.locator('pre')).toContainText(SCRIPT_TEXT);
+    await expect(panel.getByRole('textbox', { name: 'Seed' })).toHaveValue('000004');
+    await expect(panel.getByRole('combobox', { name: 'Opponent' })).toHaveValue('sentry');
+    expect((await stored(page))[`${KEY}today`]).toBe(JSON.stringify(today));
+    await panel.getByRole('button', { name: 'Same start' }).click();
+    await expect(page.getByText('Practice match, seed 000004')).toBeVisible();
+
+    await page.goBack();
+    await expect(panel).toBeVisible();
+    await page.goBack();
+    await practiceStart(page).click();
+    await expect(panel).toBeVisible();
+    expect(Object.keys(await stored(page)).filter((key) => key.startsWith(KEY))).toHaveLength(2);
   });
-  await expect(header(page).getByRole('button', { name: 'kilovolt' })).toBeVisible();
-  await expect(page).toHaveURL(ADDRESS);
-  expect(Object.keys(await stored(page)).filter((key) => key.startsWith(KEY))).toEqual([]);
+}
+
+test('the start of a match can’t be practiced by someone who didn’t play it', async ({ page }) => {
+  const third: Player = { id: idOf(4), name: 'onlooker', builtIn: false };
+  for (const [players, viewer] of [
+    [{ A: other, B: third }, me],
+    [{ A: other, B: sentry }, me],
+    [{ A: me, B: other }, null],
+  ] as const) {
+    await page.unrouteAll();
+    await serve(page, players, viewer);
+    await open(page, ADDRESS);
+    await expect(timeline(page)).toBeVisible();
+    await expect(practiceStart(page)).toHaveCount(0);
+    await expect(main(page)).not.toContainText('Practice is against');
+  }
 });
+
+for (const [width, height] of [
+  [1280, 720],
+  [390, 844],
+] as const) {
+  test(`both ways to go on from a ranked match fit at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await serve(page, { A: other, B: me }, me);
+    await open(page, ADDRESS);
+    await expect(practiceStart(page)).toBeVisible();
+    expect(await layoutProblems(page)).toEqual([]);
+    expect(await textSmallerThan(page, 15)).toEqual([]);
+  });
+}
+
+for (const name of [/^Edit/, 'Practice this start'])
+  test(`a button “${String(name)}” that is older than the sign-in stores no script`, async ({
+    page,
+  }) => {
+    const server = await serve(page, { A: me, B: other }, me);
+    await open(page, ADDRESS);
+    const button = yours(page).getByRole('button', { name });
+    await expect(button).toBeVisible();
+    server.viewer = other;
+    // In one step, before the page hears about it.
+    await button.evaluate((element: HTMLElement) => {
+      document.cookie = 'bot-arena-signed-in=y; path=/';
+      element.click();
+    });
+    await expect(header(page).getByRole('button', { name: 'kilovolt' })).toBeVisible();
+    await expect(page).toHaveURL(ADDRESS);
+    expect(Object.keys(await stored(page)).filter((key) => key.startsWith(KEY))).toEqual([]);
+  });
 
 test('without its trace, a match can still be watched, and says how to get the rest', async ({
   page,
