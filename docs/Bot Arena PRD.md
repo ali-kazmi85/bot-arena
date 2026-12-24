@@ -22,7 +22,7 @@ The project is also a test of an automated software factory. It has clear compon
 - Converting text back into blocks
 - Custom maps, or more than one map
 - Matches with more than two bots
-- Mobile layouts and sound
+- Mobile layouts
 
 ## Players and core journey
 
@@ -174,6 +174,7 @@ loop {
 - The 3D arena opens on a fixed, angled overhead camera. Orbit and follow cameras are optional.
 - Shots, hits, scans and radar have distinct visual effects. Scan and radar effects appear only for the player’s own bot and built-in bots.
 - If WebGL is unavailable, the game falls back to the 2D viewer.
+- **Sound effects:** in both viewers, a shot, a hit, a pickup, a failed move, a win, and a draw or loss each have a short sound. Sound is off until the player turns it on, and everything that is heard can also be seen. There is no music.
 
 ### Ranked play and leaderboard
 

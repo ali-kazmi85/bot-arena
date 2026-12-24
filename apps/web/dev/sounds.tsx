@@ -21,13 +21,17 @@ const TITLES: Record<SoundName, string> = {
 };
 const names = Object.keys(TITLES) as SoundName[];
 
-let mixer: Mixer | null = null;
+let audio: { context: AudioContext; mixer: Mixer } | null = null;
 
 /** The browser allows sound only after a click, so nothing is made before the first one. */
 function hear(recipe: Recipe, volume: number) {
-  mixer ??= new Mixer(new AudioContext(), volume);
-  mixer.stop();
-  mixer.playSamples(render(recipe), true);
+  if (!audio) {
+    const context = new AudioContext();
+    audio = { context, mixer: new Mixer(context, volume) };
+  }
+  void audio.context.resume();
+  audio.mixer.stop();
+  audio.mixer.playSamples(render(recipe), true);
 }
 
 function Sounds() {
@@ -50,7 +54,7 @@ function Sounds() {
           value={volume}
           onChange={({ currentTarget }) => {
             setVolume(currentTarget.valueAsNumber);
-            mixer?.setVolume(currentTarget.valueAsNumber);
+            audio?.mixer.setVolume(currentTarget.valueAsNumber);
           }}
         />
       </label>

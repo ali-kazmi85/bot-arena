@@ -146,6 +146,18 @@ describe('a build served on this machine', () => {
     expect(response.headers.get('content-type')).toBe(type);
   });
 
+  it('has the sounds of the game, but not the page where a developer compares them', async () => {
+    const web = join(temporary, 'served/static');
+    const all = globSync('**/*', { cwd: web });
+    expect(all.filter((name) => /(^|\/)dev(\/|$)|sounds/.test(name))).toEqual([]);
+    expect(all.some((name) => /^assets\/mixer-[^/]*\.js$/.test(name))).toBe(true);
+    // Words of the page and of a version that only it has.
+    expect(files(web).join('\n')).not.toMatch(/Compare the sounds|A gliding rise/);
+    const [page, home] = await Promise.all([fetch(`${address}/dev/sounds.html`), fetch(address)]);
+    // The game's own "Page not found", as for any address that isn't there.
+    expect(await page.text()).toBe(await home.text());
+  });
+
   it("doesn't answer a missing script with a page", async () => {
     const response = await fetch(`${address}/assets/index-old.js`);
 

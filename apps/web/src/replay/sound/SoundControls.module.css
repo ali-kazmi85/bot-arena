@@ -51,8 +51,17 @@
   cursor: pointer;
 }
 
-.note {
+.line {
+  display: grid;
+}
+
+.line > * {
+  grid-area: 1 / 1;
   font-size: var(--text-small);
+}
+
+.line > * + * {
+  visibility: hidden;
 }
 
 /* Big enough for a finger. */

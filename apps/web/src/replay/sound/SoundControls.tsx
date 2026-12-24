@@ -58,18 +58,19 @@ const PROBLEMS: Record<SoundProblem, string> = {
   'not-loaded': 'The sounds couldn’t be loaded. Check your connection and try again.',
 };
 
-/** Why nothing can be heard. It takes the place of the line below the controls, so nothing moves. */
+/**
+ * Why nothing can be heard. It takes the place of the line below the controls, which keeps its room,
+ * so that nothing moves.
+ */
 export function SoundNote({ sound, children }: { sound: SoundModel; children: ReactNode }) {
   const problem = useSyncExternalStore(sound.subscribe, () => sound.problem);
   const isSilent = useVolume(sound) === 0;
   const isOn = useIsOn(sound);
-  if (problem) {
-    return (
-      <p className={styles.note} role="alert">
-        {PROBLEMS[problem]}
-      </p>
-    );
-  }
-  if (isOn && isSilent) return <p className={styles.note}>Sound is on, but its volume is 0.</p>;
-  return children;
+  return (
+    <div className={styles.line}>
+      {problem && <p role="alert">{PROBLEMS[problem]}</p>}
+      {isOn && isSilent && <p>Sound is on, but its volume is 0.</p>}
+      {children}
+    </div>
+  );
 }
