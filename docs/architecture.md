@@ -4,15 +4,15 @@ Decisions already made, and clarifications of rules the PRD leaves open. Builder
 
 ## Layout
 
-| Path | Package | What it holds |
-|---|---|---|
-| `packages/contracts` | `@bot-arena/contracts` | Schemas and types for the AST, event log, trace, map and API, plus fixtures. Human approval needed for any change |
-| `packages/engine` | `@bot-arena/engine` | Pure simulation: AST in, event log and traces out |
-| `packages/script` | `@bot-arena/script` | Text parser, formatter, warnings and the built-in bots |
-| `packages/match-cli` | `@bot-arena/match-cli` | Command-line match runner, determinism check, benchmark and tournament |
-| `apps/web` | `@bot-arena/web` | React app: workshop, viewers, ranked screens. The blocks are in `src/blocks`, loaded only where they're shown, and the 3D arena is in `src/replay/arena3d`. Playwright tests live in `apps/web/e2e` |
-| `apps/api` | `@bot-arena/api` | Hono API: sign-in, submissions, ranking, leaderboard. A plain Node app on standard Postgres. Its tables are in `src/database/schema.ts`, and their migrations in `migrations` |
-| `apps/vercel` | `@bot-arena/vercel` | The only code that knows about Vercel: the production build, the API's function and the migration step |
+| Path                 | Package                | What it holds                                                                                                                                                                                       |
+| -------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts` | `@bot-arena/contracts` | Schemas and types for the AST, event log, trace, map and API, plus fixtures. Human approval needed for any change                                                                                   |
+| `packages/engine`    | `@bot-arena/engine`    | Pure simulation: AST in, event log and traces out                                                                                                                                                   |
+| `packages/script`    | `@bot-arena/script`    | Text parser, formatter, warnings and the built-in bots                                                                                                                                              |
+| `packages/match-cli` | `@bot-arena/match-cli` | Command-line match runner, determinism check, benchmark and tournament                                                                                                                              |
+| `apps/web`           | `@bot-arena/web`       | React app: workshop, viewers, ranked screens. The blocks are in `src/blocks`, loaded only where they're shown, and the 3D arena is in `src/replay/arena3d`. Playwright tests live in `apps/web/e2e` |
+| `apps/api`           | `@bot-arena/api`       | Hono API: sign-in, submissions, ranking, leaderboard. A plain Node app on standard Postgres. Its tables are in `src/database/schema.ts`, and their migrations in `migrations`                       |
+| `apps/vercel`        | `@bot-arena/vercel`    | The only code that knows about Vercel: the production build, the API's function and the migration step                                                                                              |
 
 Dependencies point one way: `contracts` ← `engine` and `script` ← `match-cli`, `web` and `api` ← `vercel`. The engine never imports `script`.
 
@@ -34,12 +34,12 @@ pnpm test:e2e apps/web/e2e/home.spec.ts     # one file
 
 None of these needs a database, but without one the tests that use it are skipped, and there is no ranked play. "With a database" below says how to add one.
 
-| Variable | Used for | `pnpm dev` | `pnpm test:e2e` |
-|---|---|---|---|
-| `WEB_PORT` | Web app. It passes `/api` on to the API | 5173 | 4173 |
-| `API_PORT` | API | 8787 | 4174 |
-| `API_HOST` | The address `apps/api/src/server.ts` listens on. By default, only this machine can reach it | always 127.0.0.1 | always 127.0.0.1 |
-| `DATABASE_URL` | A Postgres on localhost | none | none |
+| Variable       | Used for                                                                                    | `pnpm dev`       | `pnpm test:e2e`  |
+| -------------- | ------------------------------------------------------------------------------------------- | ---------------- | ---------------- |
+| `WEB_PORT`     | Web app. It passes `/api` on to the API                                                     | 5173             | 4173             |
+| `API_PORT`     | API                                                                                         | 8787             | 4174             |
+| `API_HOST`     | The address `apps/api/src/server.ts` listens on. By default, only this machine can reach it | always 127.0.0.1 | always 127.0.0.1 |
+| `DATABASE_URL` | A Postgres on localhost                                                                     | none             | none             |
 
 To run two at once, give each its own ports: `WEB_PORT=4273 API_PORT=4274 pnpm test:e2e`. A run stops with an error if a port is taken. An end-to-end run builds the web app and starts both servers itself. Its report is in `apps/web/playwright-report/<WEB_PORT>`.
 
@@ -140,14 +140,14 @@ To run the API on another host, start `apps/api/src/server.ts`. In a container, 
 
 `apps/api/src/database/schema.ts` describes every table and column. In short:
 
-| Table | A row is |
-|---|---|
-| `players` | A person or a built-in bot, with their current rating |
-| `sessions` | A signed-in browser. It has a hash of the cookie's token, never the token |
-| `versions` | A submitted script. At most one per player is active |
+| Table          | A row is                                                                     |
+| -------------- | ---------------------------------------------------------------------------- |
+| `players`      | A person or a built-in bot, with their current rating                        |
+| `sessions`     | A signed-in browser. It has a hash of the cookie's token, never the token    |
+| `versions`     | A submitted script. At most one per player is active                         |
 | `ranking_runs` | The ranking of one version: who is working on it and, at the end, its result |
-| `series` | Ten matches of a run against one opponent, with what they did to the rating |
-| `matches` | What is needed to play a match again (ADR-006) and, once played, its result |
+| `series`       | Ten matches of a run against one opponent, with what they did to the rating  |
+| `matches`      | What is needed to play a match again (ADR-006) and, once played, its result  |
 
 - **What Postgres itself enforces.** One active version per player, unique names whatever their case, unique version numbers, one series per opponent in a run, never against oneself, and different seeds in a series. A version can't be changed, except for whether it's active, or removed. A played match and a finished series can't be changed or removed either. Nor can a run that ended as `ranked`, or a match's seed and sides, even before it's played. That needs triggers, which are in `0001_final_rows.sql` and `0003_ranked_runs.sql` in `apps/api/migrations`. That a series is finished only with its ten played matches, and gets no more, is up to the code, which stores all of that in one transaction.
 - **Names.** Only A to Z, digits, `_` and `-` can be stored, so upper and lower case is a question about 26 letters, and the answer doesn't depend on the database's language. An accented letter, or one from another alphabet, is refused.
@@ -237,37 +237,48 @@ The code is in `apps/api/src/matches` and `apps/api/src/leaderboard.ts`.
 
 ## Decisions
 
-### ADR-001: TypeScript monorepo. *Accepted*
+### ADR-001: TypeScript monorepo. _Accepted_
+
 pnpm workspaces, Node 24, TypeScript in strict mode. React with Vite for the web app, plain CSS modules with CSS variables for the design tokens. Vitest for unit and integration tests, Playwright for end-to-end tests. Blockly for blocks, CodeMirror 6 for the text editor and three.js, used directly, for the arena. Fonts are self-hosted.
 
-### ADR-002: Contracts are Zod schemas that a person approves. *Accepted*
+### ADR-002: Contracts are Zod schemas that a person approves. _Accepted_
+
 Zod schemas in `packages/contracts` are the source for both types and runtime validation. A PR that touches that folder always waits for the owner to merge it. That merge is the human approval the PRD requires. A breaking change also needs a new `astVersion` or `logVersion`.
 
-### ADR-003: The engine is pure and uses integers only. *Accepted*
+### ADR-003: The engine is pure and uses integers only. _Accepted_
+
 No clock, network, storage, `Math.random`, floating-point math or reliance on object key order. The random generator is a named, documented integer algorithm with published test vectors. One canonical JSON serializer produces the log, so "byte-identical" has a precise meaning. A lint rule blocks forbidden globals and imports.
 
-### ADR-004: Released engine versions are frozen. *Accepted*
+### ADR-004: Released engine versions are frozen. _Accepted_
+
 From the first production ranked match, any change to engine output needs a new `engineVersion`. The old version's source stays in the repo and is found through a registry keyed by version, so old matches can always be rerun.
 
-### ADR-005: Vercel and Neon. *Accepted by the owner*
+### ADR-005: Vercel and Neon. _Accepted by the owner_
+
 One Vercel project serves the web app and the API as Node functions, with Neon Postgres through Drizzle. Merging to `main` deploys to production. Migrations must be backward compatible with the version already running.
 
-### ADR-006: Matches are stored as inputs plus a hash. *Accepted*
-A match stores its engine version, map, seed, both script versions, result and the SHA-256 of its canonical event log. Logs and traces are recomputed when requested and checked against the hash. A mismatch is an error, never a silently different replay. *Why:* a full log can reach roughly 100 KB, so a 50-match submission could add about 5 MB. *Trade-off:* each view costs one simulation, which has a 50 ms budget.
+### ADR-006: Matches are stored as inputs plus a hash. _Accepted_
 
-### ADR-007: Ranking runs in the request's function. *Accepted*
+A match stores its engine version, map, seed, both script versions, result and the SHA-256 of its canonical event log. Logs and traces are recomputed when requested and checked against the hash. A mismatch is an error, never a silently different replay. _Why:_ a full log can reach roughly 100 KB, so a 50-match submission could add about 5 MB. _Trade-off:_ each view costs one simulation, which has a 50 ms budget.
+
+### ADR-007: Ranking runs in the request's function. _Accepted_
+
 A submission commits the locked version first. Only then are seeds generated and stored, and the run continues after the response. There is no separate queue. A run is resumable: its opponents, seeds and state are rows in the database, a stale run can be picked up again, and each series updates ratings exactly once in a transaction.
 
-### ADR-008: Public ranked play with Google sign-in. *Accepted by the owner*
+### ADR-008: Public ranked play with Google sign-in. _Accepted by the owner_
+
 Anyone can sign in with Google and submit. Use a maintained authentication library, not a hand-written OAuth flow. Store Google's subject ID, the display name and the session, and don't store email addresses. Sessions use secure, HTTP-only cookies. Tests use a local fake identity provider that can't be enabled in production.
 
-### ADR-009: Built-in bots are house players. *Accepted by the owner*
+### ADR-009: Built-in bots are house players. _Accepted by the owner_
+
 Charger, Sentry and Hunter start on the ladder at 1200, marked as built-in. They're chosen as opponents and their ratings change like any player's. Their scripts are public. Nobody can sign in as them or take their names.
 
-### ADR-010: Two sensors only. *Accepted by the owner*
+### ADR-010: Two sensors only. _Accepted by the owner_
+
 Scripts can't read the bot's own health. Revisit after the balance tournament (T12). Adding it would need `astVersion` 2.
 
-### ADR-011: Visual sign-off before launch. *Accepted by the owner*
+### ADR-011: Visual sign-off before launch. _Accepted by the owner_
+
 Block designer and 3D arena work merges after QA and review. The owner signs off each through its own issue before the final acceptance task.
 
 ## Rule clarifications
@@ -313,12 +324,12 @@ No step checks the line of fire. The grid has an even number of rows and columns
 
 **Example.** Seed `00002a` gives these numbers, with nothing discarded:
 
-| Number | Picks | Result |
-|---|---|---|
-| `a15c02b7` | index 53 of 130 | A at (10, 4), B at (1, 7) |
-| `7b47f409` | index 1 of 4 | A faces east, B faces west |
-| `ba1d3330` | index 48 of 128 | Pickups at (5, 4) and (6, 7) |
-| `83d2f293` | index 7 of 126 | Pickups at (7, 0) and (4, 11) |
+| Number     | Picks           | Result                        |
+| ---------- | --------------- | ----------------------------- |
+| `a15c02b7` | index 53 of 130 | A at (10, 4), B at (1, 7)     |
+| `7b47f409` | index 1 of 4    | A faces east, B faces west    |
+| `ba1d3330` | index 48 of 128 | Pickups at (5, 4) and (6, 7)  |
+| `83d2f293` | index 7 of 126  | Pickups at (7, 0) and (4, 11) |
 
 ## Canonical event log
 
@@ -365,11 +376,11 @@ Each is reversible. Change one by editing this list.
 - **Without a connection.** Once an editor or a replay has loaded, it fetches the code, fonts and pictures for the other in the background, so a player can go on editing, running and watching, in 3D too. Only the type of editor in use is fetched. There is no service worker, so a reload needs a connection.
 - **Replays page.** Has every practice match that this browser keeps, then the signed-in player's ranked matches, each with the newest first. How a practice match ended isn't stored, so the page plays them again, one after the other, once the list is there. A stored match that can't be read is only counted, and never removed. Ranked matches come 20 at a time: “Older” leads to `/replays?before=<match id>`, which has only those.
 - **Leaderboard pages.** Ten places each, at `/leaderboard?page=2`, so a reload, Back and a shared link work. Past the end, a sentence leads to the last page, and an address that can't be a page says so without asking the server. While another page loads, the last one stays, marked as busy. Built-in bots have “built-in bot” after their name.
-- **Finding one's place.** A signed-in player with an active version who isn't on the page has “Find your place”. The API has no address for that. So the page starts where the player was when their version was ranked, and looks outward from there, 50 places at a time and at most ten times (`findPlace.ts`). If others have passed them by more than that, it says that they weren't found.
+- **Finding one's place.** A signed-in player with an active version who isn't on the page has “Find your place”. The API has no address for that. So the page starts where the player was when their version was ranked, and looks outward from there, 50 places at a time and at most ten times (`findPlace.ts`). If others have passed them by more than that, it says that they weren't found. If the place is on the page that is open, because the ladder has changed since, that page is loaded again. If it changes once more in the meantime, the player is told. After `rate-limited`, the button waits as long as the server asked for, and says so.
 - **“Improve your bot”** on the leaderboard opens the script that is named like the active version, or the only one there is. With several, it leads to the list, and without any in this browser, to the active version's results, which can bring the script back. For someone without a script or a version it says “Choose a bot”.
 - **Watching a ranked match.** `/replays/ranked/<match id>` is public. Everything about the players there, titles included, is made from their display names. The page asks for a trace only if `mayReveal` allows showing it, so for a match between others it asks for none (`rankedReplay.ts`). The player's own script is the one that the server sends with their trace, which is the version that played, whatever has changed since. “Edit line N” opens the script in this browser that is still the same, or makes a block script of the version, and never changes another one. If the sign-in changes while a replay is open, the match stays, and the script, the sensors and any answer still on its way are dropped.
 - **A ranked match without its trace** can still be watched. A message says what is missing and offers to try again, which asks only for that. After signing out, the message is the same for everyone, so it doesn't tell the next person at the computer whose match it was.
-- **Loading lists and matches.** `Loader` in `apps/web/src/ranked/loader.ts` has one request open at a time. If the player pages on in the meantime, it asks only for the last page they wanted once the answer is there, so paging quickly can't become a storm, and an old answer never replaces a newer page. After `rate-limited` it waits as long as the server asked for and goes on by itself. After anything else, it waits for “Try again”.
+- **Loading lists and matches.** `Loader` in `apps/web/src/ranked/loader.ts` has one request open at a time. If the player pages on in the meantime, it asks only for the last page they wanted once the answer is there, so paging quickly can't become a storm, and an old answer never replaces a newer page. After `rate-limited` it waits as long as the server asked for and goes on by itself. After anything else, it waits for “Try again”, which says how often it has tried, since the answer can be the same. A link to the list that is already open loads it again.
 - **Ranked opponents.** The five closest ratings, excluding the player. Ties go to the player who joined first. The closest one is played first, and ratings update one series at a time. The figures in `06-ranked-result.png` follow from doing that in the order of its rows.
 - **The way to ranked play.** “Submit to ranked play” is below “Run match” in both editors, and only while the script can run. It leads to `/workshop/submit?script=<id>`, where the script stays as it was at that moment, also through a reload, signing in and changes in another tab, from a copy in the tab's `sessionStorage`. If the saved one is different by then, the screen says so and offers it. Opened directly, the address says what has to be fixed first.
 - **Signing in on the way to submitting.** Google leads back to the same screen, and the player presses the button there. Nothing is submitted by coming back, by a reload or by any link, because nothing remembers that it was meant. So the button says “Sign in with Google to submit” instead of the design's “and submit”. The design has the display name on the same card before signing in. It's there after signing in, and only for a player without one, because the server can only then say whether a name is free. Work that couldn't be saved is only in its tab, so signing in opens another one, which says to go back.
