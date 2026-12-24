@@ -1,4 +1,5 @@
 import { apiErrors } from '@bot-arena/contracts';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 
@@ -13,6 +14,7 @@ describe('GET /api/health', () => {
       status: 'ok',
       commit,
       database: 'not-configured',
+      signIn: 'not-configured',
     });
   });
 
@@ -37,16 +39,21 @@ describe('GET /api/health', () => {
       status: 'ok',
       commit: null,
       database: 'not-configured',
+      signIn: 'not-configured',
     });
   });
 });
 
 describe('GET /api/health with a database', () => {
   it.each([
-    [true, 200, { status: 'ok', commit, database: 'ok' }],
-    [false, 503, { status: 'unavailable', commit, database: 'unreachable' }],
+    [true, 200, { status: 'ok', commit, database: 'ok', signIn: 'not-configured' }],
+    [
+      false,
+      503,
+      { status: 'unavailable', commit, database: 'unreachable', signIn: 'not-configured' },
+    ],
   ])('when it answers: %s, has the status %i', async (reachable, status, body) => {
-    const database = { isReachable: () => Promise.resolve(reachable) };
+    const database = { db: drizzle.mock(), isReachable: () => Promise.resolve(reachable) };
     const response = await createApp({ commit, database }).request('/api/health');
 
     expect(response.status).toBe(status);

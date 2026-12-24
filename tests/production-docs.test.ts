@@ -12,7 +12,7 @@ const names = example.map((line) => line.replace(/=.*/, ''));
 const production = read('docs/production.md');
 
 it('env.example lists every variable the code reads, and no values', () => {
-  const code = globSync('{apps,packages}/*/{src,e2e}/**/*.{ts,tsx}', {
+  const code = globSync('{apps,packages}/*/{src,dev,e2e}/**/*.{ts,tsx}', {
     cwd: root,
     exclude: ['**/node_modules/**'],
   }).map(read);
@@ -28,9 +28,9 @@ it('env.example lists every variable the code reads, and no values', () => {
 });
 
 it("production.md says where each of the owner's variables goes", () => {
-  const needed = names.filter((name) => name.startsWith('DATABASE_URL'));
+  const needed = names.filter((name) => /^(DATABASE_URL|GOOGLE_|SITE_URL)/.test(name));
 
-  expect(needed).toHaveLength(2);
+  expect(needed).toHaveLength(5);
   for (const name of needed) {
     expect(production).toMatch(
       new RegExp(`^\\| \`${name}\` \\|.*\\*\\*Production only\\*\\*`, 'm'),
