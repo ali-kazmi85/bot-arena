@@ -52,6 +52,13 @@ E2E_BROWSERS=all pnpm test:e2e                                        # add --pr
 
 If `E2E_BROWSERS` is unset or empty, only Chromium runs. Any value other than `all` is an error. CI's Docker image has all three browsers, but `.github/workflows/ci.yml` doesn't pass this variable into it. To run all three in CI, make them the default in `apps/web/playwright.config.ts`, which needs no workflow change. For a choice made in the workflow, set `E2E_BROWSERS` on the `pnpm test:e2e` step and add its name to that step's `--env-file` filter.
 
+**Time in tests.** Other runs keep the machine busy, so a test must not fail because something was slow. The rule: **wait for the thing itself, never for a time in which it should have happened.**
+
+- **To hold something up,** let the test hold it: a lock in Postgres, a promise. Release it once the test has seen what it needs. Don't use a sleep that should be long enough. Before a test does something to a page, the page has to show what it's meant for: `show` in `apps/web/e2e/replayPage.ts` returns only then.
+- **A time limit is for a hang.** The defaults are in `vitest.config.ts`, also for `expect.poll`, and in `apps/web/playwright.config.ts`. `vi.waitUntil` gives up after a second unless it's told otherwise.
+- **To test speed,** measure the work and not the time that passed: the processor's time (`process.cpuUsage()`, `workMeter` in `apps/web/e2e/practice.spec.ts`), or the order of two timers in one process.
+- **Postgres's own lists,** such as `pg_stat_activity`, are of the whole server. Ask only about `current_database()`. Reuse a connection in a loop: each one keeps a port of the computer busy for 30 seconds after it closes, and when none is left, every program's connections fail.
+
 ### With a database
 
 Any local Postgres from version 17 up will do. For one in Docker, choose a free port. In the factory, the name is `bot-arena-<role>-<issue>`.
@@ -70,7 +77,7 @@ docker rm -f -v bot-arena-dev               # remove it, with everything in it
 - **Tests never use the tables in `DATABASE_URL` itself.** They make databases of their own beside it, called `bot_arena_test_…`, and remove them, so several runs can share a server. A run that was stopped can leave some behind. The next test that uses a database removes them.
 - **In CI**, a missing `DATABASE_URL` is an error, so these tests can't be skipped there unnoticed.
 
-**Writing a test that needs a database.** In Vitest, use `databaseTest` from `apps/api/test/databaseTest.ts` instead of `it`. Each test gets an empty database with all tables, which takes about a tenth of a second. For one without tables, use `withDatabase` from `database.ts` beside it.
+**Writing a test that needs a database.** In Vitest, use `databaseTest` from `apps/api/test/databaseTest.ts` instead of `it`. Each test gets an empty database with all tables: a copy of one that its file makes with the migrations. That takes about a tenth of a second. For one without tables, use `withDatabase` from `database.ts` beside it.
 
 ```ts
 databaseTest('stores a player', async ({ database }) => {
