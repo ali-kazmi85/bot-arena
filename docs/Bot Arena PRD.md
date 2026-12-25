@@ -170,6 +170,8 @@ loop {
 ### Replay viewers
 
 - Both viewers support play, pause, speed, step forward, step back and jump to any turn.
+- After “Run match”, the match plays by itself and its result stays hidden until the end, or until the player asks for it. A match whose result is already known shows it, and starts shortly before the first hit.
+- Parts without a hit or a pickup play faster, unless the player chooses a steady speed.
 - During a replay, the player’s active block or line is highlighted. Opponent code is never shown, except for built-in bots.
 - **2D viewer:** a plain top-down grid used for debugging and as the reference for the 3D version.
 - **3D arena:** built with three.js in a neon, low-poly style using simple shapes, with no imported models.
