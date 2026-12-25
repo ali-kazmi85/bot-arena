@@ -167,7 +167,23 @@ The player gets a message and can try again. The function's log has `Sign-in: fa
 | `at Google: invalid_client` | `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is wrong, or the secret was deleted. Copy them again and redeploy |
 | `at Google: redirect_uri_mismatch` | The return address at Google isn't exactly the one in step 6 |
 | `at Google: invalid_grant` | An answer from Google was used twice or too late. Nothing to do, unless it's every time |
-| `at Google:` and another code | If it's `ECONNREFUSED`, `ENOTFOUND` or has `TIMEOUT` in it, Google couldn't be reached. Any other means that an answer didn't pass a check, so nobody was signed in |
-| `here:` and a code | The database couldn't be reached. See above |
+| `at Google:` and other words in small letters, such as `invalid_request` | Google's own reason for refusing. If it's every time, search for it in [Google's list](https://developers.google.com/identity/protocols/oauth2/web-server#authorization-errors), and check the client in step 6 |
+| `at Google:` and `ECONNREFUSED`, `ECONNRESET`, `ENOTFOUND`, `EAI_AGAIN`, `ENETUNREACH`, `EHOSTUNREACH`, `EPIPE`, `ETIMEDOUT`, `OAUTH_TIMEOUT`, `OAUTH_ABORT`, or a code that starts with `UND_ERR_`, such as `UND_ERR_SOCKET` | Google couldn't be reached, didn't answer within five seconds, or the connection broke. It says nothing about the player or the settings. Wait a few minutes. If it stays, look at [Google's status page](https://status.cloud.google.com) |
+| `at Google:` and `OAUTH_RESPONSE_IS_NOT_JSON`, `OAUTH_RESPONSE_IS_NOT_CONFORM`, `OAUTH_PARSE_ERROR` or `OAUTH_WWW_AUTHENTICATE_CHALLENGE` | Something answered, but not as Google's sign-in does, such as with an error page. It's a problem at Google or on the way there, so do the same as for the codes above |
+| `at Google:` and a code with `CERT` or `SSL` in it | The server that answered couldn't prove that it's Google, so it got nothing. If it stays, open an issue |
+| `at Google: OAUTH_AUTHORIZATION_RESPONSE_ERROR` | Google sent the player back with an error instead of an account. Nothing to do, unless it's every time: then check the client and the audience in step 6 |
+| `at Google:` and `OAUTH_INVALID_RESPONSE`, `OAUTH_JWT_CLAIM_COMPARISON_FAILED`, `OAUTH_JWT_TIMESTAMP_CHECK_FAILED`, `OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED` or `OAUTH_KEY_SELECTION_FAILED` | An answer didn't pass a check, so nobody was signed in: it was changed, forged, too old, or for another sign-in. Nothing to do for a single one. If it's every time, open an issue |
+| `at Google:` and `OAUTH_UNSUPPORTED_OPERATION`, `OAUTH_MISSING_SERVER_METADATA`, `OAUTH_INVALID_SERVER_METADATA`, `OAUTH_HTTP_REQUEST_FORBIDDEN`, `OAUTH_REQUEST_PROTOCOL_FORBIDDEN`, `OAUTH_INVALID_REQUEST`, `OAUTH_RESPONSE_BODY_ERROR`, `OAUTH_JWT_USERINFO_EXPECTED`, `OAUTH_DECRYPTION_FAILED`, `ERR_INVALID_ARG_TYPE` or `ERR_INVALID_ARG_VALUE` | Google works in a way that this version of the game doesn't know, or the game has a mistake. Trying again doesn't help. Open an issue |
+| `at Google: unknown`, or any other code | Something failed that has no code of its own. If it's every time, open an issue |
+| `here: unknown` | Nearly always the database: it accepted the connection and then didn't answer within ten seconds, or gave no connection within five. Open `/api/health`. If `database` is `unreachable`, see above. If it's `ok`, it has recovered |
+| `here:` and another code | The database refused or couldn't be reached. The codes are in the tables above. Any other one with five characters is [Postgres's own](https://www.postgresql.org/docs/17/errcodes-appendix.html) |
+| `unexpected answer` | Someone opened the address that Google leads back to with something that Google never sends. Nothing to do, unless it's every time |
 | `not under way here` | The player took more than 15 minutes, came back in another browser, opened Google's answer twice, or started at another address than `SITE_URL`. Nothing to do, unless it's every time |
 | `started elsewhere` | Another site linked to the sign-in address. It was refused, as it should be |
+
+Two more lines start with `Sign-in:`.
+
+| Message | What to do |
+|---|---|
+| `could not remove old sessions (…)` | The player is signed in all the same. Sessions that are over were left in the database, and the next sign-in removes them. The codes are the same as after `here:` |
+| `GOOGLE_CLIENT_ID is not set`, or another variable that `is not set` or `doesn't look right` | Nobody can sign in. Do step 6 for the variable that it names |
