@@ -70,10 +70,10 @@ it('every endpoint is in the contract and in the test below', () => {
   const served = app.routes
     .map(({ method, path }) => `${method} ${path}`)
     .filter((route) => route !== 'GET /api/health');
-  // What goes before every request: `noStore` and `refuseCrossSite`. An endpoint for any method is
-  // an `ALL` too, so there can't be a third.
+  // What goes before every request: `noStore`, `refuseCrossSite` and the limits for each visitor. An
+  // endpoint for any method is an `ALL` too, so there can't be a fourth.
   const everywhere = served.filter((route) => route === 'ALL /*');
-  expect(everywhere).toHaveLength(2);
+  expect(everywhere).toHaveLength(3);
   const names = Object.keys(endpoints) as EndpointName[];
   const agreed = names.map((name) => `${endpoints[name].method} ${endpoints[name].path}`);
   expect([...new Set(served)].sort()).toEqual([...agreed, 'ALL /*'].sort());
