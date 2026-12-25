@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { endpoints } from '@bot-arena/contracts';
 import { sql } from 'drizzle-orm';
 import { expect } from 'vitest';
+import { createApp } from '../src/app.ts';
 import type { AppOptions } from '../src/app.ts';
 import { openDatabase } from '../src/database/client.ts';
 import type { TestDatabase } from './databaseTest.ts';
@@ -86,6 +87,30 @@ it('without a session, or with one that is over, it says so', async ({ world, da
   expect(await all(withToken(old))).toEqual(signedOut);
 });
 
+it('on this machine, a cookie left over from a build with HTTPS is in nobody’s way', async ({
+  world,
+  database,
+}) => {
+  const { owner } = await prepare(world, database);
+  const token = owner.token ?? '';
+  const signIn = world.google.settingsFor('http://localhost:4173');
+  const app = createApp({ ...world.options, signIn });
+  for (const site of ['http://localhost:4173', 'http://127.0.0.1:4173']) {
+    const ask = async (path: string, method: string, cookie: string) =>
+      (
+        await app.request(site + path, {
+          method,
+          headers: { cookie, 'sec-fetch-site': 'same-origin' },
+        })
+      ).status;
+    const leftOver = `${SECURE}=${randomUUID()}`;
+    const both = `${leftOver}; bot-arena-session=${token}`;
+    expect(await ask('/api/me', 'GET', leftOver)).toBe(401);
+    expect(await ask('/api/auth/sign-out', 'POST', leftOver)).toBe(204);
+    expect(await ask('/api/me', 'GET', both)).toBe(200);
+  }
+});
+
 it('while it can’t check, it doesn’t say so, and the session is still there to be ended', async ({
   world,
   database,
@@ -107,7 +132,8 @@ it('while it can’t check, it doesn’t say so, and the session is still there 
       unknown: withToken(randomUUID()),
       // The address that decides the cookie's name can be what is missing. With the right settings,
       // a cookie without the prefix isn't this site's.
-      ...(options.database === undefined && { plain: withToken(token, 'bot-arena-session') }),
+      ...(!options.database &&
+        typeof options.signIn !== 'object' && { plain: withToken(token, 'bot-arena-session') }),
     };
     // Together, because a silent database takes seconds each time.
     const [visitor, ...others] = await Promise.all(
@@ -126,6 +152,9 @@ it('while it can’t check, it doesn’t say so, and the session is still there 
   const checked = { visitor: '401 signed-out', player: '500 internal' };
   await expectOutage('no settings', { signIn: undefined }, checked);
   await expectOutage('wrong settings', { signIn: 'invalid' }, checked);
+  // The settings pass, but aren't this site's.
+  const local = world.google.settingsFor('http://localhost:4173');
+  await expectOutage('the address of this machine', { signIn: local }, checked);
   const nothing = { visitor: '404 not-found', player: '404 not-found' };
   await expectOutage('no database', { database: undefined }, nothing);
 

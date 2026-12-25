@@ -39,11 +39,13 @@ function problemWith(name: string, value: string, valid: RegExp): string[] {
   return valid.test(value) ? [] : [`${name} doesn't look right.`];
 }
 
+export const isThisMachine = (host: string) => ['localhost', '127.0.0.1'].includes(host);
+
 /** Only the start of an address, and with encryption unless it's this machine. */
 function originOf(value: string): string | undefined {
   const url = URL.parse(value);
   if (!url || ![url.origin, `${url.origin}/`].includes(value)) return undefined;
-  const isLocal = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  const isLocal = url.protocol === 'http:' && isThisMachine(url.hostname);
   return url.protocol === 'https:' || isLocal ? url.origin : undefined;
 }
 

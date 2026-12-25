@@ -113,12 +113,14 @@ export function addSignIn(
   });
 
   app.post(endpoints.signOut.path, async (c) => {
+    if (cookies.hasUnknownSession(c)) return sendError(c, { error: 'internal' });
     const token = cookies.session(c);
     if (token) await endSession(db, token);
     return c.body(null, 204);
   });
 
   return async (c, next) => {
+    if (cookies.hasUnknownSession(c)) return sendError(c, { error: 'internal' });
     const token = cookies.session(c);
     const playerId = token && (await findPlayerId(db, token, clock()));
     if (!playerId) return refused(c);

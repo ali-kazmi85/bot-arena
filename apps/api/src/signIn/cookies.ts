@@ -5,6 +5,7 @@ import type { CookieOptions } from 'hono/utils/cookie';
 import { z } from 'zod';
 import type { Checks } from './provider.ts';
 import { pageSchema } from './returnTo.ts';
+import { isThisMachine } from './settings.ts';
 
 const SESSION = 'bot-arena-session';
 /**
@@ -40,6 +41,12 @@ export type Pending = Checks & { returnTo: string };
 export interface Cookies {
   session: (c: Context) => string | undefined;
   /**
+   * Whether the browser has a session that can't be checked, because `siteUrl` is this machine's
+   * and the site is a public one with HTTPS. Its cookies have another name then. On this machine,
+   * such a cookie is only left over from trying out a build.
+   */
+  hasUnknownSession: (c: Context) => boolean;
+  /**
    * There is no way to take it back. An answer about a session that ended can arrive after a newer
    * sign-in, and the browser would remove the new cookies, because it only goes by their names. The
    * token of a session that ended is worth nothing, and the next sign-in replaces it.
@@ -71,6 +78,8 @@ export function createCookies(siteUrl: string, clientSecret: string): Cookies {
 
   return {
     session: (c) => getCookie(c, prefix + SESSION),
+    hasUnknownSession: (c) =>
+      !secure && !isThisMachine(new URL(c.req.url).hostname) && !!getCookie(c, `__Host-${SESSION}`),
     setSession(c, token, seconds) {
       setCookie(c, prefix + SESSION, token, { ...hidden, maxAge: seconds });
       setCookie(c, HINT, randomUUID(), { ...shared, maxAge: seconds });
