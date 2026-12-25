@@ -16,7 +16,7 @@ check                Play matches twice, in separate processes, and compare the 
   --seed <seed>      Repeat an earlier check. The default is random
 benchmark            Time 200-turn matches. Fails if the 95th percentile is 50 ms or more
   --runs <n>         Runs of each kind, from 20 to 20000. The default is 2000
-tournament           Play ten bots against each other and print the tables in docs/balance.md
+tournament           Play 13 bots against each other and print the tables in docs/balance.md
   --seeds <n>        Starting positions for each pairing, from 1 to 10000. The default is 2000
   --seed <seed>      Use another list of starting positions. The default is 000000
 

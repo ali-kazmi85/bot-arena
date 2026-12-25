@@ -90,8 +90,13 @@ function endings(different: Tally[], mirrors: Tally[]): string {
   return table(
     ['How it ended', 'Different bots', 'A bot against itself'],
     [
-      row('Win: the other bot was destroyed', (t) => t.wins + t.losses - t.decidedOnHealth),
+      row(
+        'Win: the other bot was destroyed',
+        (t) => t.wins + t.losses - t.decidedOnHealth - t.decidedOnEnergy - t.destroyedOnEnergy,
+      ),
       row('Win: more health after turn 200', (t) => t.decidedOnHealth),
+      row('Win: more energy, equal health after turn 200', (t) => t.decidedOnEnergy),
+      row('Win: more energy, both destroyed on the same turn', (t) => t.destroyedOnEnergy),
       row('Draw: both destroyed on the same turn', (t) => t.bothDestroyed),
       row('Draw: turn 200, and no shot ever hit', (t) => t.noHits),
       row('Draw: turn 200, equal health after hits', (t) => t.evenAfterHits),
