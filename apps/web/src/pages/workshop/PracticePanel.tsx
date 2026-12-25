@@ -73,7 +73,9 @@ export function PracticePanel(props: Props) {
   const [showsProblem, setShowsProblem] = useState(false);
   /** The start of the match that the player came from, or else of the last one. */
   const [sameSeed] = useState(
-    () => initial?.seed ?? (practiceStore.last(scriptId) ?? practiceStore.last())?.match.seed,
+    () =>
+      (initial?.unplayed ? undefined : initial?.seed) ??
+      (practiceStore.last(scriptId) ?? practiceStore.last())?.match.seed,
   );
   const { shown, isRunning, run: runTest } = useStartTest(scriptId);
   const field = useRef<HTMLInputElement>(null);
@@ -88,7 +90,8 @@ export function PracticePanel(props: Props) {
   };
   const test = (starts: 'same' | 'new') => {
     const fieldSeed = 'seed' in read ? read.seed : firstSeed;
-    const script = onTest({ seed: sameSeed ?? fieldSeed, opponent: chosen });
+    const start = sameSeed ? { seed: sameSeed } : { seed: fieldSeed, unplayed: true as const };
+    const script = onTest({ ...start, opponent: chosen });
     if (script) runTest(script, chosen, starts);
   };
 

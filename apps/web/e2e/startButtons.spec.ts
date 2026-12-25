@@ -139,6 +139,28 @@ test('a test of 10 starts doesn’t change which start is the same', async ({ pa
   await expect(same(page)).toHaveCount(0);
 });
 
+test('a test before the first match leaves no “Same start”, also after a reload', async ({
+  page,
+}) => {
+  await store(page, scripts);
+  await openAgainst(page, 'Sentry');
+  await seed(page).fill('0000aa');
+  await startTest(page).click();
+  await expect(panel(page).getByRole('status')).toContainText(/\d+ wins?, /);
+  await page.reload();
+  // What was typed is still there, and so is the opponent.
+  await expect(seed(page)).toHaveValue('0000aa');
+  await expect(panel(page).getByRole('combobox')).toHaveValue('sentry');
+  await seed(page).fill('0000bb');
+  await expect(fresh(page)).toBeVisible();
+  await expect(same(page)).toHaveCount(0);
+  // From the first match on, it's there.
+  await runAndEdit(page, '0000bb');
+  await seed(page).fill('0000cc');
+  await same(page).click();
+  await expectReplay(page, '0000bb');
+});
+
 test('a match of a rival’s challenge gives its own start', async ({ page }) => {
   await put(page, {
     [`${KEY}a`]: scripts.a,
