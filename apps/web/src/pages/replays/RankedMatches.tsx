@@ -26,6 +26,11 @@ interface Props {
 
 /** The signed-in player's own ranked matches. Anyone could ask for them, but only they get a list. */
 export function RankedMatches({ me, before }: Props) {
+  const ids = [...useUnseen().keys()];
+  const [known, setKnown] = useState(ids);
+  // Such as one whose submission was answered only now. The list may show its results already.
+  const added = ids.filter((id) => !known.includes(id));
+  if (added.length > 0) setKnown([...known, ...added]);
   if (before !== null && !idSchema.safeParse(before).success) {
     return (
       <Nothing message="This address doesn’t lead to a page of your matches.">
@@ -33,7 +38,7 @@ export function RankedMatches({ me, before }: Props) {
       </Nothing>
     );
   }
-  return <List me={me} before={before} />;
+  return <List key={known.join()} me={me} before={before} />;
 }
 
 function List({ me, before }: Props) {

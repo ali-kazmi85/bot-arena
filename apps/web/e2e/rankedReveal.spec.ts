@@ -409,6 +409,9 @@ for (const who of ['the same player', 'someone else'] as const) {
     await sent;
     await page.getByRole('link', { name: 'Replays' }).click();
     await expect(heading(page)).toHaveText('Replays');
+    // The server has them already, and only its answer is late.
+    await expect(rows(page)).toHaveCount(20);
+    await expect(hidden(page)).toHaveCount(0);
     if (!isSame) await pretendSession(page, 'y');
     const response = page.waitForResponse((one) => one.request().method() === 'POST');
     held.resolve(undefined);
@@ -416,6 +419,8 @@ for (const who of ['the same player', 'someone else'] as const) {
     await expect.poll(() => answered).toBe(1);
     if (isSame) {
       await expect.poll(() => stored(page)).toHaveProperty(UNSEEN, marker(0)[UNSEEN]);
+      // The list that is open checks again.
+      await expect(hidden(page)).toHaveCount(19);
     }
     await page.getByRole('link', { name: 'Replays' }).click();
     await expect(rows(page)).toHaveCount(20);
