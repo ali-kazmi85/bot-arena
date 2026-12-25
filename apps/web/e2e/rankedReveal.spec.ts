@@ -327,11 +327,15 @@ test('on a phone, the page follows the opponents, and then shows the rating', as
   await expect(heading(page)).not.toBeInViewport();
   await runUntil(page, async () => (await showAll(page).count()) === 0);
   await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  // The way there takes a moment.
+  await page.clock.runFor(500);
   await expect(heading(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY)).toBe(0);
 
   // After a reload, it goes to the opponent that it's at, and on from there.
   await put(page, marker(32));
   await openStill(page, address);
+  await page.clock.runFor(500);
   await expect(page.getByRole('row').nth(4)).toBeInViewport({ ratio: 1 });
   await page.reload();
   await runUntil(page, async () => (await turned(page).count()) > 40);
@@ -351,18 +355,6 @@ for (const [where, delta] of [
     await openStill(page, address);
     await runUntil(page, async () => (await turned(page).count()) > 13);
     const place = () => page.evaluate(() => scrollY);
-    // The browser can drop a turn of the wheel during the page's own smooth scrolling.
-    let last = -1;
-    await expect
-      .poll(
-        async () => {
-          const isSettled = (await place()) === last;
-          last = await place();
-          return isSettled;
-        },
-        { intervals: [200] },
-      )
-      .toBe(true);
     await page.mouse.move(200, 400);
     await page.mouse.wheel(0, delta);
     const end = delta < 0 ? heading(page) : page.getByRole('row').nth(5);
@@ -383,10 +375,58 @@ for (const [where, delta] of [
     }
     await runUntil(page, async () => (await showAll(page).count()) === 0);
     await expect(heading(page)).toHaveText('Hunter climbed to 1220');
-    // Long enough for a smooth scroll to have started, if there were one.
-    await page.waitForTimeout(500);
+    // Long enough for the page to scroll, if it did.
+    await page.clock.runFor(500);
     await expect(end).toBeInViewport({ ratio: 1 });
     expect(await place()).toBe(before);
+  });
+}
+
+test('a player who doesn’t scroll is followed and taken to the rating in real time', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pretend(page, { version: () => ranked });
+  await put(page, marker(35));
+  await open(page, address);
+  for (const row of [4, 5]) {
+    await expect(page.getByRole('row').nth(row)).toBeInViewport({ ratio: 1 });
+  }
+  await expect(heading(page)).not.toBeInViewport();
+  await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+for (const how of ['the wheel', 'a key', 'a swipe', 'a link'] as const) {
+  test(`while the page scrolls, ${how} goes where it would without that`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pretend(page, { version: () => ranked });
+    await put(page, marker(19));
+    // On a clock that runs, since the browser scrolls for the player meanwhile.
+    await open(page, address);
+    const place = () => page.evaluate(() => scrollY);
+    await expect(page.getByRole('row').nth(2)).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(200, 400);
+    await expect.poll(() => turned(page).count()).toBe(20);
+    // The next opponent is below the window. This is in the middle of the way to it.
+    const before = await place();
+    await page.waitForFunction((from) => scrollY > from + 1, before);
+    if (how === 'the wheel') await page.mouse.wheel(0, -5000);
+    else if (how === 'a key') await page.keyboard.press('Home');
+    else if (how === 'a link') {
+      await page.evaluate(() => {
+        scrollTo(0, 0);
+      });
+    } else {
+      const devtools = await page.context().newCDPSession(page);
+      const swipe = { x: 200, y: 300, yDistance: 2000, speed: 8000 };
+      await devtools.send('Input.synthesizeScrollGesture', swipe);
+    }
+    await expect.poll(place).toBe(0);
+    for (const count of [31, 41]) {
+      await expect.poll(() => turned(page).count()).toBeGreaterThanOrEqual(count);
+      expect(await place()).toBe(0);
+    }
   });
 }
 

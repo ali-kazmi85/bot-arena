@@ -11,43 +11,78 @@ function placeFor(element: Element): number | null {
   return window.scrollY + (above < 0 ? above : Math.min(above, below));
 }
 
-/** Scrolls the page along with something, until the player scrolls by themselves. */
+/** How long a smooth scroll takes, in milliseconds. */
+const DURATION = 400;
+/** They scroll, but only from the next frame on. The space bar isn't here, since it presses buttons too. */
+const KEYS = ['Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown'];
+
+/**
+ * Scrolls the page along with something, until the player scrolls by themselves. It moves the page in
+ * steps of its own: the browser's smooth scrolling swallows what the player does meanwhile, and
+ * nothing tells the two apart.
+ */
 class Guide {
   private isStopped = true;
-  /** Where the page is going, and where it was when it last moved. */
-  private target: number | null = null;
+  /** Where the page was when this last moved it or looked. */
   private last = 0;
+  private frame = 0;
 
   /** Returns how to stop listening. The guide itself still knows if the player took over. */
   readonly start = (): (() => void) => {
     this.isStopped = false;
-    this.target = null;
     this.last = window.scrollY;
     window.addEventListener('scroll', this.look, { passive: true });
+    window.addEventListener('keydown', this.press);
     return () => {
       this.look();
       window.removeEventListener('scroll', this.look);
+      window.removeEventListener('keydown', this.press);
     };
   };
 
-  /** The page's own scrolling only ever gets closer to its target. Anything else is the player. */
-  private readonly look = (): void => {
-    const { scrollY } = window;
-    if (Math.abs(scrollY - this.last) < 1) return;
-    const { target } = this;
-    const isOwn = target !== null && Math.abs(scrollY - target) <= Math.abs(this.last - target) + 1;
-    if (!isOwn) this.isStopped = true;
-    this.last = scrollY;
+  readonly stop = (): void => {
+    this.isStopped = true;
+    cancelAnimationFrame(this.frame);
   };
 
+  /** Wherever this didn't put the page, the player did. */
+  private readonly look = (): void => {
+    if (Math.abs(window.scrollY - this.last) >= 1) this.stop();
+  };
+
+  private readonly press = ({ key }: KeyboardEvent): void => {
+    if (KEYS.includes(key)) this.stop();
+  };
+
+  private move(top: number): void {
+    window.scrollTo({ top, behavior: 'instant' });
+    this.last = window.scrollY;
+  }
+
   /** Shows all of an element, or goes to a place. */
-  readonly go = (to: Element | number, behavior: ScrollBehavior): void => {
+  readonly go = (to: Element | number, behavior: 'instant' | 'smooth'): void => {
     this.look();
     const place = typeof to === 'number' ? to : placeFor(to);
     if (this.isStopped || place === null) return;
+    cancelAnimationFrame(this.frame);
     const end = document.documentElement.scrollHeight - window.innerHeight;
-    this.target = Math.max(0, Math.min(place, end));
-    window.scrollTo({ top: this.target, behavior });
+    const target = Math.max(0, Math.min(place, end));
+    if (behavior === 'instant') {
+      this.move(target);
+      return;
+    }
+    const from = window.scrollY;
+    let began: number | null = null;
+    const step = (now: number) => {
+      this.look();
+      if (this.isStopped) return;
+      began ??= now;
+      const left = Math.max(0, 1 - (now - began) / DURATION);
+      // Fast at first, and slower towards the end.
+      this.move(target + (from - target) * left ** 3);
+      if (left > 0) this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
   };
 }
 
@@ -57,6 +92,8 @@ class Guide {
  */
 export function useGuidedScroll(isOn: boolean) {
   const [guide] = useState(() => new Guide());
+  // The last scroll can still be going on when the page is left.
+  useEffect(() => guide.stop, [guide]);
   useEffect(() => (isOn ? guide.start() : undefined), [guide, isOn]);
   return guide.go;
 }

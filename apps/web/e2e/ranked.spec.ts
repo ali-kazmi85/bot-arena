@@ -6,8 +6,18 @@ import type { Program, Version } from '../../../packages/contracts/src/index.ts'
 import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
 import { builtInPrograms, parseScript } from '../../../packages/script/src/index.ts';
 import { answer, header, newName, pretend, signIn, signInButton } from './accounts.ts';
+import { put } from './challenges.ts';
 import { hasDatabase, query } from './database.ts';
-import { boxOf, KEY, layoutProblems, open, store, stored, textSmallerThan } from './page.ts';
+import {
+  boxOf,
+  KEY,
+  layoutProblems,
+  open,
+  openStill,
+  store,
+  stored,
+  textSmallerThan,
+} from './page.ts';
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const code = (page: Page) => page.locator('.cm-content');
@@ -775,18 +785,28 @@ test('every state fits, at every width', async ({ page }) => {
   await pretend(page, { version: () => version });
   for (const [state, shown] of Object.entries({ halfway, ranked, loss, failed, long })) {
     version = shown;
-    await open(page, address);
+    const versions = [{ id: ranked.id, shown: 0 }];
+    await put(page, { 'bot-arena:unseen': JSON.stringify({ format: 1, versions }) });
+    // The page follows its results as they're turned over. On a clock that stands still, it can't
+    // scroll between the two steps of a check.
+    await openStill(page, address);
     await expect(heading(page)).toContainText(shown.botName);
     await check(state);
+    const showAll = page.getByRole('button', { name: 'Show all' });
+    await expect(showAll).toHaveCount(shown.ranking.status === 'ranked' ? 1 : 0);
+    if (shown.ranking.status !== 'ranked') continue;
+    await showAll.click();
+    await expect(showAll).toHaveCount(0);
+    await check(`${state}, all turned over`);
   }
   for (const id of ['a', 'b', 'c']) {
-    await open(page, `/workshop/submit?script=${id}`);
+    await openStill(page, `/workshop/submit?script=${id}`);
     await expect(page.getByText('Loading your account…')).toHaveCount(0);
     await check(`submitting ${id}`);
   }
   const unnamed = apiExamples.getMe.success.find(({ name }) => name === null);
   await page.route('**/api/me', (route) => route.fulfill({ json: unnamed }));
-  await open(page, submitAddress);
+  await openStill(page, submitAddress);
   await expect(nameField(page)).toBeVisible();
   await page.getByRole('button', { name: 'Save name and submit' }).click();
   await check('without a name');
