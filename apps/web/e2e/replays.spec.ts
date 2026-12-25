@@ -492,8 +492,9 @@ test('after the session ended, the match plays and says how to see the rest', as
   await expectOffer();
   expect(server.asked).toEqual([]);
 
-  // Between who it is and what they may see.
+  // Between who it is and what they may see, after signing in again.
   server.viewer = me;
+  await pretendSession(page, 'y');
   server.onTrace = async (route) => {
     server.viewer = null;
     await route.fulfill({ status: 401, json: { error: 'signed-out' } });
