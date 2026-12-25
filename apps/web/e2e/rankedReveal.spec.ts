@@ -6,7 +6,7 @@ import type { MatchList, Me, Outcome, Version } from '../../../packages/contract
 import { pretend, pretendSession } from './accounts.ts';
 import { put } from './challenges.ts';
 import { textScript } from './practicePage.ts';
-import { arrive, layoutProblems, open, openStill, runUntil, store, stored } from './page.ts';
+import { arrive, boxOf, layoutProblems, open, openStill, runUntil, store, stored } from './page.ts';
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -388,27 +388,32 @@ test('a player who doesn’t scroll is followed and taken to the rating in real 
   await page.setViewportSize({ width: 390, height: 844 });
   await pretend(page, { version: () => ranked });
   await put(page, marker(35));
+  await page.addInitScript(() => {
+    addEventListener('scroll', () => {
+      const { dataset } = document.documentElement;
+      dataset.furthest = String(Math.max(scrollY, Number(dataset.furthest ?? 0)));
+    });
+  });
   await open(page, address);
-  for (const row of [4, 5]) {
-    await expect(page.getByRole('row').nth(row)).toBeInViewport({ ratio: 1 });
-  }
-  await expect(heading(page)).not.toBeInViewport();
   await expect(heading(page)).toHaveText('Hunter climbed to 1220');
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  // It got to the last opponent on the way. A slow computer could miss that moment.
+  const { y, height } = await boxOf(page.getByRole('row').nth(5));
+  const furthest = await page.evaluate(() => Number(document.documentElement.dataset.furthest));
+  expect(furthest).toBeGreaterThanOrEqual(y + height - 844);
 });
 
 for (const how of ['the wheel', 'a key', 'a swipe', 'a link'] as const) {
   test(`while the page scrolls, ${how} goes where it would without that`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await pretend(page, { version: () => ranked });
-    await put(page, marker(19));
+    // From the first opponent on, so that there are more to scroll to, however slow the computer is.
+    await put(page, marker(0));
     // On a clock that runs, since the browser scrolls for the player meanwhile.
     await open(page, address);
     const place = () => page.evaluate(() => scrollY);
-    await expect(page.getByRole('row').nth(2)).toBeInViewport({ ratio: 1 });
     await page.mouse.move(200, 400);
-    await expect.poll(() => turned(page).count()).toBe(20);
-    // The page is on its way to this opponent or, on a slow computer, to the next one.
+    // The page is on its way to this opponent or to the next one.
     const before = await place();
     await page.waitForFunction((from) => scrollY > from + 1, before);
     if (how === 'the wheel') await page.mouse.wheel(0, -5000);
