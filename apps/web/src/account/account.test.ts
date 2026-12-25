@@ -638,14 +638,16 @@ describe('the account', () => {
     it('asks again by itself, ever more slowly, until the server says that it did', async () => {
       const { page, store, next, waiting, pass, timers } = await openUnsure();
       expect([...timers.values()]).toEqual([5_000]);
+      let pause = 5;
       for (const [random, seconds] of [
         ...[[0, 10] as const, [0, 20] as const, [0, 40] as const, [0, 60] as const],
         ...[[0, 60] as const, [0.5, 75] as const, [1, 90] as const],
       ]) {
+        pass(pause * 1_000);
         page.random = random;
-        void store.look();
         await next().answer(0);
         expect([...timers.values()]).toEqual([page.time + seconds * 1_000]);
+        pause = seconds;
       }
       pass(89_999);
       expect(waiting).toEqual([]);
@@ -658,34 +660,112 @@ describe('the account', () => {
       expect(timers.size).toBe(0);
     });
 
-    it('stops once the server says that the player is still signed in', async () => {
-      const { store, next, pass, timers, waiting } = await openUnsure();
-      pass(10_000);
-      await next().answer(200, me);
-      expect(store.getSignOutTrouble()).toBe('failed');
-      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
-      expect(timers.size).toBe(0);
-      pass(1_000_000);
-      expect(waiting).toEqual([]);
-      // Trying again starts over, and can work.
+    it('isn’t settled by “signed in”, because the server can still get to it', async () => {
+      const { page, store, next, pass } = await openUnsure();
+      for (const seconds of [5, 10, 20]) {
+        pass(seconds * 1_000);
+        await next().answer(200, me);
+        expect(store.getSignOutTrouble()).toBe('unknown');
+        expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+      }
+      pass(40_000);
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(page.cookie).toBe('');
+    });
+
+    it.each([429, 403, 0, 500])('isn’t settled by a later try that gets %s', async (status) => {
+      const { store, next, pass, waiting } = await openUnsure();
+      const seen: unknown[] = [];
+      store.subscribe(() => seen.push(store.getSignOutTrouble()));
       const out = store.signOut();
+      expect(store.getSignOutTrouble()).toBe('unknown');
+      await next().answer(status, { error: 'rate-limited' });
+      expect(await out).toBe(false);
+      // A refusal isn't asked about at once.
+      if (status === 0 || status === 500) await next().answer(200, me);
+      expect(waiting).toEqual([]);
+      pass(5_000);
+      await next().answer(200, me);
+      // The message stays there all the time, so it's only read out once.
+      expect(new Set(seen)).toEqual(new Set(['unknown']));
+      pass(10_000);
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
       expect(store.getSignOutTrouble()).toBeNull();
+    });
+
+    it('is settled by a later try that works', async () => {
+      const { store, next, pass, waiting } = await openUnsure();
+      const out = store.signOut();
       await next().answer(204);
       expect(await out).toBe(true);
       expect(store.getSignOutTrouble()).toBeNull();
       expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+      pass(1_000_000);
+      expect(waiting).toEqual([]);
+    });
+
+    it('stops asking after some ten minutes, but not for a player who comes back', async () => {
+      const { page, store, next, pass, timers, waiting } = await openUnsure();
+      const start = page.time;
+      let last = start;
+      let asked = 0;
+      while (timers.size > 0) {
+        pass(1_000);
+        if (waiting.length === 0) continue;
+        await next().answer(200, me);
+        last = page.time;
+        asked += 1;
+      }
+      expect(asked).toBe(11);
+      expect((last - start) / 60_000).toBeGreaterThan(8);
+      expect((last - start) / 60_000).toBeLessThan(12);
+      expect(store.getSignOutTrouble()).toBe('unknown');
+      for (const status of [200, 0]) {
+        void store.look();
+        await next().answer(status, me);
+        expect(timers.size).toBe(0);
+      }
+      // Trying again starts over.
+      const out = store.signOut();
+      await next().answer(429);
+      expect(await out).toBe(false);
+      expect([...timers.values()]).toEqual([page.time + 5_000]);
     });
 
     it('asks nothing while the tab is hidden, and goes on when it’s shown', async () => {
       const { page, store, next, pass, waiting } = await openUnsure();
       page.isHidden = true;
-      for (let index = 0; index < 20; index += 1) pass(30_000);
+      for (let index = 0; index < 50; index += 1) pass(30_000);
       expect(waiting).toEqual([]);
       page.isHidden = false;
       void store.look();
       await next().answer(500);
-      pass(20_000);
+      pass(5_000);
       expect(waiting).toHaveLength(1);
+    });
+
+    it('leaves a refused first try alone: the player is still signed in', async () => {
+      const { store, next, timers } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      for (const status of [429, 403]) {
+        const out = store.signOut();
+        expect(store.getSignOutTrouble()).toBeNull();
+        await next().answer(status);
+        expect(await out).toBe(false);
+        expect(store.getSignOutTrouble()).toBe('failed');
+        expect(timers.size).toBe(0);
+      }
+      void store.lookAgain();
+      await next().answer(200, me);
+      expect(store.getSignOutTrouble()).toBe('failed');
+      // Now it isn't clear any more.
+      const out = store.signOut();
+      await next().answer(0);
+      expect(await out).toBe(false);
+      expect(store.getSignOutTrouble()).toBe('unknown');
     });
 
     it('asks no sooner than the server wants', async () => {

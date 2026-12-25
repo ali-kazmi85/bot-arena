@@ -30,8 +30,10 @@ export type NameResult =
   | 'failed';
 
 /**
- * Why signing out didn't work. `unknown` if the server may have done it all the same, and `failed`
- * once it has said that it didn't: the player is still signed in.
+ * What is known after signing out went wrong. `failed` if the server refused, so the player is still
+ * signed in. `unknown` if there was no clear answer: the server may have done it, or may do it later.
+ * Only “signed out”, signing out again or another sign-in settles that. “Signed in” doesn't, because
+ * it can come before a slow database gets to it, nor does a refusal of a later try.
  */
 export type SignOutTrouble = 'unknown' | 'failed';
 
@@ -62,6 +64,8 @@ const TIMEOUT = 15_000;
  */
 const FIRST_PAUSE = 5_000;
 const LONGEST_PAUSE = 60_000;
+/** Some ten minutes. After that, only the player's coming back or going on asks. */
+const MAX_TRIES = 11;
 
 /** Only for signed-in players, so that visitors don't download the contracts for the header. */
 const readMe = async (response: Response): Promise<Me> => {
@@ -90,7 +94,7 @@ export class AccountStore {
   private limited = 0;
   private stopWaiting: (() => void) | undefined;
   private signOutTrouble: SignOutTrouble | null = null;
-  /** How often the server was asked since signing out went wrong. */
+  /** How often the page asked by itself since signing out went wrong. */
   private tries = 0;
   /** Goes up with every change, so that an answer from before it is dropped. */
   private change = 0;
@@ -134,7 +138,6 @@ export class AccountStore {
         if (this.asking !== asking) return;
         this.asking = undefined;
         this.keepAsking();
-        this.tries += 1;
       }));
       await asking;
       // A newer request can have taken its place, and only that one's answer counts.
@@ -165,7 +168,7 @@ export class AccountStore {
 
   /** Returns whether it worked. If not, `getSignOutTrouble` says what is known. */
   readonly signOut = async (): Promise<boolean> => {
-    this.setSignOutTrouble(null);
+    if (this.signOutTrouble === 'failed') this.setSignOutTrouble(null);
     this.tries = 0;
     const isStill = this.hold();
     // Never signs out someone who isn't on the screen.
@@ -180,12 +183,11 @@ export class AccountStore {
       // A refusal, such as after too many requests, comes before anything is done. In any other case
       // it can have worked all the same, now or later, such as when only the answer got lost.
       const isRefused = response && response.status >= 400 && response.status < 500;
-      this.setSignOutTrouble(isRefused ? 'failed' : 'unknown');
-      if (!isRefused) {
-        // For when the server asked not to be asked yet. Otherwise, asking now replaces it.
-        this.keepAsking();
-        void this.lookAgain();
-      }
+      if (!isRefused) this.setSignOutTrouble('unknown');
+      else if (!this.signOutTrouble) this.setSignOutTrouble('failed');
+      this.keepAsking();
+      // Unless the server asked not to be asked yet, this comes first.
+      if (!isRefused) void this.lookAgain();
       return false;
     }
     this.end({ kind: 'signed-out' });
@@ -236,10 +238,10 @@ export class AccountStore {
   /**
    * Asks again after a pause, for as long as it isn't known whether signing out worked. On a shared
    * computer, the name and the message have to go by themselves once it did. A hidden tab asks
-   * nothing until it's shown.
+   * nothing until it's shown, and that time doesn't count.
    */
   private keepAsking(): void {
-    if (this.signOutTrouble !== 'unknown') return;
+    if (this.signOutTrouble !== 'unknown' || this.tries >= MAX_TRIES) return;
     const growing = Math.min(FIRST_PAUSE * 2 ** this.tries, LONGEST_PAUSE);
     const pause = Math.max(
       growing * (1 + this.page.random() / 2),
@@ -247,8 +249,12 @@ export class AccountStore {
     );
     this.stopWaiting?.();
     this.stopWaiting = this.page.wait(pause, () => {
-      if (this.page.isHidden()) this.keepAsking();
-      else void this.look();
+      if (this.page.isHidden()) {
+        this.keepAsking();
+        return;
+      }
+      this.tries += 1;
+      void this.look();
     });
   }
 
@@ -289,7 +295,6 @@ export class AccountStore {
       this.askedAt = -Infinity;
       return;
     }
-    if (account.kind === 'signed-in' && this.signOutTrouble) this.signOutTrouble = 'failed';
     if (account.kind === 'signed-out') this.end(account);
     else this.set(account);
   }

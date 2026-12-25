@@ -109,14 +109,20 @@ test('a message that signing out failed goes once it isn’t true', async ({ pag
   const player = await addEntrant();
   await open(page, '/replays');
   await signIn(page, player.account);
-  const message = page.getByRole('alert').filter({ hasText: 'you’re still signed in' });
-  const fail = async () => {
-    await page.route('**/api/auth/sign-out', (route) => route.abort(), { times: 1 });
+  const message = page.getByRole('alert').filter({ hasText: 'still' });
+  const fail = async (how: 'lost' | 'refused') => {
+    await page.route(
+      '**/api/auth/sign-out',
+      (route) => (how === 'lost' ? route.abort() : route.fulfill({ status: 403 })),
+      { times: 1 },
+    );
     await signOut(page, player.name);
-    await expect(message).toBeVisible();
+    await expect(message).toContainText(
+      how === 'lost' ? 'you may still be signed in' : 'you’re still signed in',
+    );
     await expect(nameButton(page, player.name)).toBeVisible();
   };
-  await fail();
+  await fail('refused');
   // It works in another tab.
   const other = await context.newPage();
   await open(other, '/leaderboard');
@@ -127,7 +133,7 @@ test('a message that signing out failed goes once it isn’t true', async ({ pag
   await signIn(other, player.account);
   await expect(nameButton(page, player.name)).toBeVisible();
   await expect(message).toHaveCount(0);
-  await fail();
+  await fail('lost');
   await changeAccount(other, (await addEntrant()).account);
   await expect(nameButton(page, player.name)).toHaveCount(0);
   await expect(message).toHaveCount(0);
@@ -192,6 +198,47 @@ test('while it isn’t known whether signing out worked, the page says so and as
   }).toPass();
   await expect(message).toHaveCount(0);
   await expect(header(page)).not.toContainText(player.name);
+});
+
+test('“signed in” doesn’t mean that signing out can’t still happen', async ({ page }) => {
+  const player = await addEntrant();
+  await page.clock.install();
+  await open(page, '/workshop');
+  await signIn(page, player.account);
+  // The database is slow, so the API gives up before that is done.
+  await page.route('**/api/auth/sign-out', (route) =>
+    route.fulfill({ status: 500, json: { error: 'internal' } }),
+  );
+  await signOut(page, player.name);
+  const message = page.getByRole('alert');
+  await expect(message).toContainText('you may still be signed in');
+  await message.evaluate((element) => {
+    element.setAttribute('data-first', '');
+  });
+
+  const isSignedIn = async () => {
+    const answered = page.waitForResponse('**/api/me');
+    await page.clock.runFor(100_000);
+    expect((await answered).status()).toBe(200);
+  };
+  await isSignedIn();
+  // Trying again is always possible. This time it's refused.
+  await page.route('**/api/auth/sign-out', (route) => route.fulfill({ status: 403 }));
+  await signOut(page, player.name);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
+  await expect(nameButton(page, player.name)).toBeFocused();
+  await isSignedIn();
+  // Still the same element, so a screen reader has read it out only once.
+  await expect(message).toContainText('you may still be signed in');
+  await expect(message).toHaveAttribute('data-first');
+
+  // Now the database gets to it.
+  await endSessions(player.id);
+  await expect(async () => {
+    await page.clock.runFor(10_000);
+    await expect(signInButton(page)).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(message).toHaveCount(0);
 });
 
 for (const isTold of [true, false])

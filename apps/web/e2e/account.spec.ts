@@ -290,7 +290,7 @@ test.describe('with a database', () => {
       await page.getByRole('button', { name: 'Sign out' }).click();
     };
     await signOut();
-    await expect(page.getByRole('alert')).toContainText('You couldn’t be signed out');
+    await expect(page.getByRole('alert')).toContainText('you may still be signed in');
     await page.unroute(down);
     await signOut();
     await expect(signInButton(page)).toBeVisible();
