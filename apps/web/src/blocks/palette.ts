@@ -28,8 +28,25 @@ export const palette = {
 export class PaletteFlyout extends Blockly.VerticalFlyout {
   override readonly CORNER_RADIUS = 0;
   override readonly MARGIN = 24;
+  /** Told when a block that would be deleted here comes over the palette, and when it's gone. */
+  onOver: ((isOver: boolean) => void) | null = null;
 
   override getFlyoutScale(): number {
     return 1;
+  }
+
+  override onDragEnter(block: Blockly.IDraggable): void {
+    super.onDragEnter(block);
+    this.onOver?.(true);
+  }
+
+  override onDragExit(block: Blockly.IDraggable): void {
+    super.onDragExit(block);
+    this.onOver?.(false);
+  }
+
+  override onDrop(block: Blockly.IDraggable): void {
+    super.onDrop(block);
+    this.onOver?.(false);
   }
 }

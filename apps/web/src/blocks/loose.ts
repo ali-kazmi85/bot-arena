@@ -12,6 +12,27 @@ function overlaps(a: Blockly.utils.Rect, b: Blockly.utils.Rect): boolean {
   );
 }
 
+/** The part of the workspace's height that the page's list of problems can cover, at most. */
+const COVERED = 0.4;
+const lists = new WeakMap<Blockly.WorkspaceSvg, Element>();
+
+/** Keeps blocks that come loose from under `side`, where the page then lists them at the bottom. */
+export function keepClearOf(side: Element, workspace: Blockly.WorkspaceSvg): void {
+  lists.set(workspace, side);
+}
+
+/** Where the list of problems can be, in the workspace's own units. */
+function coveredBy(workspace: Blockly.WorkspaceSvg): Blockly.utils.Rect[] {
+  const box = lists.get(workspace)?.getBoundingClientRect();
+  if (!box) return [];
+  const { Coordinate, Rect, svgMath } = Blockly.utils;
+  const at = (x: number, y: number) =>
+    svgMath.screenToWsCoordinates(workspace, new Coordinate(x, y));
+  const start = at(box.left, box.bottom - box.height * COVERED);
+  const end = at(box.right, box.bottom);
+  return [new Rect(start.y, end.y, start.x, end.x)];
+}
+
 /** Steps across the visible part of the workspace, so the search takes as long at any zoom. */
 const STEPS = 40;
 
@@ -67,7 +88,9 @@ export function showLoose(owner: Blockly.BlockSvg, blocks: Blockly.BlockSvg[]): 
       .map((other) => other.getBoundingRectangle());
     const x = owner.getRootBlock().getBoundingRectangle().right + GAP;
     const { y } = block.getRelativeToSurfaceXY();
-    const visible = visiblePlace(block, others, x, y);
+    const visible =
+      visiblePlace(block, [...others, ...coveredBy(workspace)], x, y) ??
+      visiblePlace(block, others, x, y);
     const above = column.at(-1)?.getBoundingRectangle();
     const place =
       visible ??

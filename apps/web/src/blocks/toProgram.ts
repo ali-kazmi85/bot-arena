@@ -22,6 +22,8 @@ export interface BlockProblem {
   /** The empty place in that block, for a missing condition. */
   input: string | null;
   message: string;
+  /** How many blocks are loose, that one included. 0 if the problem is about the script itself. */
+  loose: number;
 }
 
 export interface BlocksResult {
@@ -47,6 +49,9 @@ function wordsOf(block: Block): string {
   return block.outputConnection ? `“${block.type} is ${value}”` : `“${block.type}”`;
 }
 
+/** How many blocks are joined to one, itself included. */
+const sizeOf = (block: Block) => block.getDescendants(false).length;
+
 /**
  * The blocks of a stack. While a block is dragged, a renderer that isn't Blockly's own can have a
  * preview of it in the workspace, which isn't part of the script.
@@ -70,7 +75,16 @@ class ScriptReader {
   private firstLevelOver: Block | null = null;
 
   report(block: Block, message: string, input: string | null = null): void {
-    this.problems.push({ blockId: block.id, input, message });
+    this.problems.push({ blockId: block.id, input, message, loose: 0 });
+  }
+
+  /** `piece` is the first of blocks that are joined to each other, but not to the script. */
+  reportLoose(piece: Block): void {
+    const loose = piece.outputConnection
+      ? 'isn’t in an “if”. Put it in one, or delete it.'
+      : 'isn’t joined to the rest of the script. Join it on, or delete it.';
+    const message = `${wordsOf(piece)} ${loose}`;
+    this.problems.push({ blockId: piece.id, input: null, message, loose: sizeOf(piece) });
   }
 
   reportLimits(): void {
@@ -168,8 +182,6 @@ function readPiece(top: Block): Piece {
     : { ...place, body: reader.stack(top, 1) };
 }
 
-const sizeOf = (block: Block) => block.getDescendants(false).length;
-
 /**
  * Reads the workspace as a script. The script is the blocks joined in one stack, from the top. If
  * there are several, the biggest is taken as the script and the others are reported as loose, so
@@ -183,13 +195,7 @@ export function readProgram(workspace: Workspace): BlocksResult {
 
   const reader = new ScriptReader();
   const body = reader.stack(script, 1);
-  for (const piece of pieces) {
-    if (piece === script) continue;
-    const loose = piece.outputConnection
-      ? 'isn’t in an “if”. Put it in one, or delete it.'
-      : 'isn’t joined to the rest of the script. Join it on, or delete it.';
-    reader.report(piece, `${wordsOf(piece)} ${loose}`);
-  }
+  for (const piece of pieces) if (piece !== script) reader.reportLoose(piece);
   reader.problems.splice(MAX_PROBLEMS);
   reader.reportLimits();
 

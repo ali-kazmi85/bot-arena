@@ -1,7 +1,20 @@
 // The block editor's screen: building, saving, copying and what the player is told.
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { builtInPrograms, builtInBots, formatProgram } from '../../../packages/script/src/index.ts';
+import { builtInPrograms, formatProgram } from '../../../packages/script/src/index.ts';
+import {
+  asText,
+  blocks,
+  blockScript,
+  counter,
+  drag,
+  expectText,
+  move,
+  problems,
+  text,
+  undo,
+  workspace,
+} from './editorPage.ts';
 import {
   boxOf,
   KEY,
@@ -16,51 +29,7 @@ import {
 // The design's size.
 test.use({ viewport: { width: 1440, height: 1000 } });
 
-const text = (id: string) => builtInBots.find((bot) => bot.id === id)?.text ?? '';
-const move = { astVersion: 1, body: [{ id: 1, type: 'move' }] };
-const blockScript = (name: string, content: object = { program: move }) =>
-  JSON.stringify({
-    format: 'draft' in content ? 2 : 1,
-    name,
-    content: { type: 'blocks', ...content },
-  });
-
-const workspace = (page: Page) => page.getByRole('region', { name: 'Blocks workspace' });
-const blocks = (page: Page, type: string) => workspace(page).locator(`.${type}.blocklyDraggable`);
-const problems = (page: Page) => page.getByRole('region', { name: /problems? to fix/ });
-const counter = (page: Page) => page.getByText(/ nodes, /);
-const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
-
-/** The panel's text has a line break after every line. */
-const asText = (page: Page) => page.locator('pre');
-const expectText = (page: Page, expected: string) =>
-  expect.poll(async () => (await asText(page).textContent())?.trimEnd()).toBe(expected);
-
-/** Drags a block out of the palette, so that its top left corner is at a point of the window. */
-async function drag(page: Page, tile: string, to: { x: number; y: number }) {
-  const label = page.locator('.blocklyFlyout').getByText(tile, { exact: true });
-  // A long list of problems leaves less room for the palette, which then scrolls.
-  const { bottom } = await boxOf(page.locator('.injectionDiv'));
-  await page.mouse.move(100, 200);
-  await expect(async () => {
-    if ((await boxOf(label)).bottom <= bottom - 12) return;
-    await page.mouse.wheel(0, 60);
-    expect((await boxOf(label)).bottom).toBeLessThanOrEqual(bottom - 12);
-  }).toPass({ intervals: [50] });
-  const from = await boxOf(label);
-  const [x, y] = [from.x + 4, from.y + 8];
-  const edge = await boxOf(
-    page.locator('.blocklyFlyout .blocklyDraggable', { hasText: tile.replaceAll(' ', '\u00a0') }),
-  );
-  const target = [to.x + x - edge.x, to.y + y - edge.y] as const;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(target[0] + 60, target[1] + 40, { steps: 6 });
-  await page.mouse.move(target[0], target[1], { steps: 6 });
-  await page.mouse.up();
-}
-
-/** Where a block is once the workspace has its new size, after the list of problems changed. */
+/** Where a block is once nothing moves it any more. */
 async function resting(block: Locator) {
   let box = await boxOf(block);
   await expect(async () => {
@@ -321,7 +290,7 @@ test('“Show block” scrolls to a block that is out of view', async ({ page })
     await problems(page)
       .getByRole('listitem')
       .filter({ hasText: message })
-      .getByRole('button')
+      .getByRole('button', { name: 'Show block' })
       .click();
     await expectInView(block.locator('> .blocklyPath').first());
     await expect(block).toHaveClass(/blocklySelected/);
@@ -367,7 +336,7 @@ async function expectFound(page: Page, id: 'small' | 'big', index: number, isNes
   const ifs = blocks(page, 'if');
   const collapsed = workspace(page).locator('.blocklyDraggable.blocklyCollapsed');
   if (isNested) {
-    await items.nth(index).getByRole('button').click();
+    await items.nth(index).getByRole('button', { name: 'Show block' }).click();
     await expect(selected).toBeVisible();
     await page.keyboard.press('Shift+F10');
     await page.getByRole('menuitem', { name: 'Collapse Block', exact: true }).click();
@@ -378,7 +347,7 @@ async function expectFound(page: Page, id: 'small' | 'big', index: number, isNes
   // Blockly collapses the blocks of each stack one after another. The menu leaves the ones in them.
   const outer = id === 'small' ? 7 : 3;
   await expect(collapsed).toHaveCount(outer + (isNested ? 1 : 0));
-  await items.nth(index).getByRole('button').click();
+  await items.nth(index).getByRole('button', { name: 'Show block' }).click();
 
   await expect(selected, message).toHaveCount(1);
   await expect(selected, message).toBeVisible();
@@ -571,11 +540,11 @@ test('menus, lists and hints show whole at the edges of the workspace', async ({
   const loose = { sensor: 'radar', value: 'behind' };
   const pieces = [
     { x: 36, y: 28, body: move.body.map(({ type }) => ({ type })) },
-    // Two near the edges, and more below to make a long list of problems.
+    // Two near the edges, and more below, out of view, to make a long list of problems.
     { x: 510, y: 90, condition: loose },
     {
-      x: 380,
-      y: 150,
+      x: 40,
+      y: 390,
       body: [{ type: 'if', branches: [{ condition: null, body: [] }], else: null }],
     },
     ...Array.from({ length: 9 }, (_, index) => ({ x: 300, y: 600 + index * 60, condition: loose })),
@@ -604,16 +573,16 @@ test('menus, lists and hints show whole at the edges of the workspace', async ({
     await expect.poll(() => covered(parts)).toEqual([]);
   };
 
-  // With all the room there is, and then with little left above the list of problems.
+  // With all the room there is, and then with the list of problems in a corner.
   for (const id of ['b', 'a']) {
     await open(page, `/workshop?script=${id}`);
-    // The list takes its room from the workspace.
-    if (id === 'a') await expect(problems(page)).toBeVisible();
     const { right, bottom, y } = await boxOf(page.locator('.injectionDiv'));
+    // The menus are over the list.
+    const corner = id === 'a' ? (await boxOf(problems(page))).y : bottom;
     for (const point of [
       { x: right - 30, y: y + 40 },
-      { x: 590, y: bottom - 20 },
-      { x: right - 30, y: bottom - 20 },
+      { x: 570, y: bottom - 20 },
+      { x: right - 30, y: corner - 20 },
     ]) {
       await page.mouse.click(point.x, point.y, { button: 'right' });
       await expectWhole(items, 6);
@@ -653,7 +622,7 @@ test('menus, lists and hints show whole at the edges of the workspace', async ({
   await expect(tip).toBeHidden();
 
   // Nothing is left behind when the editor closes with a menu open.
-  await page.mouse.click(area.right - 30, area.bottom - 20, { button: 'right' });
+  await page.mouse.click(570, area.bottom - 20, { button: 'right' });
   await expect(items).toHaveCount(6);
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('aside a[href$="script=b"]')?.click();
@@ -668,7 +637,7 @@ test('a block that is being moved is cut off at the edges of the workspace', asy
   const body = Array.from({ length: 40 }, (_, index) => ({ id: index + 1, type: 'move' }));
   await store(page, { a: blockScript('Mine', { program: { astVersion: 1, body } }) });
   await open(page, '/workshop?script=a');
-  let area = await boxOf(page.locator('.injectionDiv'));
+  const area = await boxOf(page.locator('.injectionDiv'));
   const held = page.locator('.blocklyBlockDragSurface .blocklyDraggable');
 
   /** Whether a held block shows at each of these points of the window. */
@@ -686,7 +655,8 @@ test('a block that is being moved is cut off at the edges of the workspace', asy
     }, points);
   const items = page.getByRole('menuitem');
   const expectWholeMenu = async () => {
-    await page.mouse.click(area.right - 30, area.bottom - 20, { button: 'right' });
+    // Between the script and what was dropped, since the list of problems is in the corner.
+    await page.mouse.click(450, area.bottom - 20, { button: 'right' });
     await expect(items).toHaveCount(6);
     const last = await boxOf(items.last());
     const first = await boxOf(items.first());
@@ -741,9 +711,7 @@ test('a block that is being moved is cut off at the edges of the workspace', asy
     }
     await page.mouse.up();
     await expect(held).toHaveCount(0);
-    // The list of problems takes room from the workspace.
     await expect(problems(page)).toBeVisible();
-    area = await boxOf(page.locator('.injectionDiv'));
     await expectWholeMenu();
   }
 

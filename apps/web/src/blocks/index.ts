@@ -2,7 +2,7 @@
 import './definitions.ts';
 
 export { BlocksEditor } from './editor.ts';
-export type { BlocksHistory, BlocksView } from './editor.ts';
+export type { BlocksDrag, BlocksHistory, BlocksView } from './editor.ts';
 export { showDraft, showProgram } from './fromProgram.ts';
 export { injectBlocks } from './options.ts';
 export { readProgram } from './toProgram.ts';
