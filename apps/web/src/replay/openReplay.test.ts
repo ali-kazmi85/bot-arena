@@ -40,6 +40,7 @@ it.each<[string, unknown, RegExp]>([
   ['a version that is text', { ...log, logVersion: '1' }, DAMAGED],
   ['no version', { ...log, logVersion: undefined }, DAMAGED],
   ['a log that ends early', { ...log, turns: log.turns.slice(0, 5) }, DAMAGED],
+  ['a log of version 2 without turns', { ...log, logVersion: 2, turns: [] }, DAMAGED],
   [
     'a log that ends early, with its count changed too',
     { ...log, turns: log.turns.slice(0, 5), result: { ...log.result, turns: 5 } },
