@@ -242,13 +242,15 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 - **A lucky try is possible.** Every challenge has new starts, so a player can try again until one goes well. For an unedited starter that takes about 30 tries against Patrol. Collector is the easiest to surprise: Sentry passes 22% of the time, but has to have been changed to get past Patrol first.
 - **Matches are lively.** They last 23 to 68 turns on average. Nothing reaches turn 200 against Patrol, and at most 16% do against the others, with bots that never move.
 
-**What was tried.** All ten bots of the tournament, and some 15 others, played as rivals against the starters and 18 edited bots, on 400 to 600 starts each.
+**What else was tried.** The other bots of the tournament were candidates too. These figures are from 2,000 matches each, on the first seeds of the same list.
 
-- **Guard, Lookout, Hoarder and Magpie** wait. Against a bot that has just learned to wait for Patrol, 98% to 100% of the matches with Guard, Lookout and Hoarder reach turn 200, and 83% with Magpie. So none of them is a rival.
-- **Sniper and Ambusher** have the same problem in 63% and 77% of those matches.
-- **Flanker** loses to an unedited Hunter in half of the matches, and **Dodger** to an unedited Charger in 68%.
-- **Patrol and Collector** never stop for long. Both come from the tournament, unchanged.
-- **Prowler** was written for the ladder. It isn't in the tournament above. No starter or single edit won a third of its matches against it, and it still keeps them short, which stronger variants didn't. A search over some 2,000 changed scripts at a time found bots that win 57% to 62% against it, and 59% to 65% against Collector. So a target above 6 would ask for more than anyone has shown to be likely.
+- **Guard, Lookout, Hoarder and Magpie** wait. Waiting Hunter, the bot that has just learned to beat Patrol, reaches turn 200 in 99%, 98%, 96% and 83% of its matches against them. That is dull to watch, so none of them is a rival.
+- **Sniper and Ambusher** have the same problem, in 64% and 77% of those matches.
+- **Flanker and Dodger** are too easy. An unedited Hunter wins 53% against either, and an unedited Charger 70% against Dodger.
+- **Patrol and Collector** keep moving, and both come from the tournament, unchanged.
+- **Prowler** was written for the ladder, after some variants of the same idea. It isn't in the tournament above.
+
+**Why the last two targets are 6.** A search that changed scripts at random, about 2,000 of them each time, looked for the strongest bot. The best ones won 59% to 65% of their matches against Collector, and 57% to 62% against an earlier variant of Prowler. Against Prowler itself there was no such search, and Stepper's 57.5% is the best that has been measured with this command. With a target of 7, even bots like these would usually fail.
 
 ## Before and after
 
