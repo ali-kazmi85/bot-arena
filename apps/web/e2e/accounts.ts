@@ -1,6 +1,8 @@
 // Signing in with the fake Google, as a player does.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
+import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
+import type { Me, Version } from '../../../packages/contracts/src/index.ts';
 import type { Answer } from '../../api/dev/fakeGoogle.ts';
 
 export const header = (page: Page) => page.getByRole('banner');
@@ -51,3 +53,17 @@ export const pretendSession = (page: Page, value = 'x') =>
   page
     .context()
     .addCookies([{ name: 'bot-arena-signed-in', value, domain: '127.0.0.1', path: '/' }]);
+
+/** Signs a made-up player in, and answers for the server from the contract's examples. */
+export async function pretend(
+  page: Page,
+  answers: { version?: () => Version | null; me?: Me } = {},
+) {
+  const [me] = apiExamples.getMe.success;
+  await page.route('**/api/me', (route) => route.fulfill({ json: answers.me ?? me }));
+  await page.route('**/api/versions/*', async (route) => {
+    const version = answers.version?.();
+    await (version ? route.fulfill({ json: version }) : route.abort());
+  });
+  await pretendSession(page);
+}

@@ -62,7 +62,8 @@
   gap: 0 16px;
 }
 
-.about button {
+.about button,
+.about a {
   padding: 0;
   border: 0;
   background: none;
@@ -70,6 +71,10 @@
   font: 600 var(--text-small) / 1.3 var(--font-body);
   text-decoration: underline;
   cursor: pointer;
+}
+
+.later {
+  visibility: hidden;
 }
 
 .view {
@@ -266,6 +271,7 @@
 @media (width < 1000px) {
   /* Big enough for a finger. */
   .about button,
+  .about a,
   .steady {
     min-height: 44px;
   }

@@ -7,20 +7,34 @@ import { practiceReplayLink } from './replayLink.ts';
 interface Props {
   id: string;
   test: StartTest;
+  label?: string;
+  /** How many results the player may see, if not all. */
+  shown?: number;
+  turned?: number | undefined;
   current?: number;
   onFollow?: (index: number) => void;
 }
 
-/** The ten matches of a test, each to watch. */
-export function StartMarks({ id, test, ...marks }: Props) {
+/** The ten matches of a test or a challenge, each to watch once its result is known. */
+export function StartMarks({
+  id,
+  test: { starts },
+  label = 'Matches of the test',
+  shown = starts.length,
+  ...marks
+}: Props) {
   return (
     <Marks
-      label="Matches of the test"
-      marks={test.starts.map(({ seed, outcome, ...result }, index) => ({
-        to: practiceReplayLink(idInTest(id, index)),
-        outcome,
-        name: `Start ${index + 1}, seed ${seed}: ${resultText(outcome, result)}`,
-      }))}
+      label={label}
+      marks={starts.map(({ seed, outcome, ...result }, index) =>
+        index < shown
+          ? {
+              to: practiceReplayLink(idInTest(id, index)),
+              outcome,
+              name: `Start ${index + 1}, seed ${seed}: ${resultText(outcome, result)}`,
+            }
+          : { name: `Start ${index + 1}: not turned over yet` },
+      )}
       {...marks}
     />
   );

@@ -28,6 +28,7 @@ import {
   same,
   fresh,
   startTest,
+  openAgainst,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -37,7 +38,8 @@ test('a new player edits a bot, runs a match, watches it, fixes the line and run
 }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Build with blocks' }).click();
-  await expect(opponent(page)).toHaveValue('sentry');
+  await expect(opponent(page)).toHaveValue('charger');
+  await opponent(page).selectOption('Sentry');
   await expect(seed(page)).toHaveValue(/^[\da-f]{6}$/);
 
   // One change, with the mouse: Hunter now also shoots at walls.
@@ -181,7 +183,7 @@ test('the 3D arena is downloaded only where there are matches', async ({ page })
 test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and until it can', async ({
   page,
 }) => {
-  await open(page, '/workshop?bot=hunter&editor=text');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=text');
   await seed(page).fill('000004');
   let answer: 'wait' | 'fail' | 'go on' = 'wait';
   const waiting: (() => void)[] = [];
@@ -271,7 +273,7 @@ test('a replay doesn’t show the 2D grid first if the 3D arena is there in a mo
 
 test('a text script with errors, or without commands, says why it can’t run', async ({ page }) => {
   await store(page, { a: textScript('Mine', 'mvoe\nshot') });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   const expectRefusal = async (reason: string) => {
     await expect(run(page)).toHaveAccessibleDescription(reason);
     await expect(panel(page).getByText(reason)).toBeVisible();
@@ -412,7 +414,7 @@ test('“Same start” plays the last start again, and “New start” another o
 });
 
 test('Back and Forward keep each match, its turn and its setup', async ({ page }) => {
-  await open(page, '/workshop?bot=hunter&editor=text');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=text');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -448,7 +450,7 @@ test('Back and Forward keep each match, its turn and its setup', async ({ page }
 test('“Edit line” in an older replay brings back that match, not the last one', async ({
   page,
 }) => {
-  await open(page, '/workshop?bot=hunter&editor=text');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=text');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -471,7 +473,7 @@ test('“Edit line” in an older replay brings back that match, not the last on
 test('two quick clicks run one match and stay on it, and so do two on “Edit line”', async ({
   page,
 }) => {
-  await open(page, '/workshop?bot=hunter&editor=text');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=text');
   await run(page).dblclick();
   await expect(heading(page)).toContainText('Sentry');
   expect(await matchesIn(page)).toHaveLength(1);
@@ -505,7 +507,7 @@ test('the last change to the blocks is in the match, however soon it’s run', a
     ],
   };
   await store(page, { a: blockScript('Mine', { program }) });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   const blocks = workspace(page).locator('.blocklyDraggable');
   /** Both in one task, so that Blockly has no time to tell of the first. */
   const deleteAndRun = () =>
@@ -589,7 +591,7 @@ test('a replay outlives its script, and the script can be saved again with the s
 });
 
 test('a replay that isn’t there, or can’t be read, says so and leads on', async ({ page }) => {
-  await open(page, '/workshop?bot=hunter&editor=blocks');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=blocks');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -644,7 +646,7 @@ test('the Replays page lists every match that is kept, the newest first', async 
   await expect(page.getByText('There are no practice matches to watch yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Choose a bot' })).toHaveAttribute('href', '/');
   for (const [index, id] of ['a', 'b', 'c', 'c'].entries()) {
-    await open(page, `/workshop?script=${id}`);
+    await openAgainst(page, 'Sentry', `/workshop?script=${id}`);
     await seed(page).fill(`0000a${index}`);
     await run(page).click();
     await expectReplay(page, `0000a${index}`);
@@ -696,7 +698,7 @@ test('the Replays page lists every match that is kept, the newest first', async 
 });
 
 test('the Replays page copes with whatever storage holds, or without it', async ({ page }) => {
-  await open(page, '/workshop?bot=hunter&editor=text');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=text');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -791,7 +793,7 @@ test('blocked storage still lets a player run and watch a match', async ({ page 
       },
     });
   });
-  await open(page, '/workshop?bot=hunter&editor=blocks');
+  await openAgainst(page, 'Sentry', '/workshop?bot=hunter&editor=blocks');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -914,7 +916,7 @@ test.describe('by keyboard and touch', () => {
 
 test('a bot named like its opponent, or renamed since, is still told apart', async ({ page }) => {
   await store(page, { a: textScript('Sentry', 'loop { move }') });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await run(page).click();
   const health = page.getByRole('list', { name: 'Health' }).getByRole('listitem');
   await expect(health).toHaveText(['Sentry you3/3', 'Sentry built-in3/3']);
@@ -958,7 +960,7 @@ test('the largest script on the longest match doesn’t hold up the page', async
   // 491 nodes, 100 instructions on every turn, and as much text as fits.
   const text = `${fullText}\n#${'x'.repeat(10_240 - fullText.length - 2)}`;
   await store(page, { a: textScript('Mine', text) });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await page.waitForLoadState('networkidle');
   await seed(page).fill('000001');
   const worked = browserName === 'chromium' ? await workMeter(page) : () => 0;

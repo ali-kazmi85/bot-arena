@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { castOf, playAgain } from '../../practice/match.ts';
+import { nextRival } from '../../practice/rivalProgress.ts';
 import { KEPT, type FoundMatch } from '../../practice/store.ts';
-import { findWatched, type InTest } from '../../practice/watched.ts';
+import { findWatched, type InSet } from '../../practice/watched.ts';
 import { Replay } from '../../replay/Replay.tsx';
 import { useScripts } from '../../scripts/useScripts.ts';
 import { fetchAhead, loadArena, loadWorkshop } from '../../screens.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { MessagePage } from '../../ui/MessagePage.tsx';
 import { Notice } from '../../ui/Notice.tsx';
+import { rivalProgress, useBeaten } from '../../practice/useBeaten.ts';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
+import { rivalsLink } from '../rivals/rivalsLink.ts';
 import { loadBlockEditor } from '../workshop/LazyBlockEditor.tsx';
 import { loadTextEditor } from '../workshop/LazyTextEditor.tsx';
 import { SaveNotice } from '../workshop/SaveNotice.tsx';
@@ -63,13 +66,27 @@ interface VisitProps {
 }
 
 function Visit({ visit, id, isHidden }: VisitProps) {
-  const [{ found, inTest, isOfTest }] = useState(() => findWatched(id));
+  const [{ found, inSet, isOfSet }] = useState(() => findWatched(id));
   if (found.match) {
     const startsItself = isHidden && justRun.has(id) && !lastTurns.has(visit);
-    return <Found {...found} {...{ inTest, visit, isHidden, startsItself }} />;
+    return <Found {...found} {...{ inSet, visit, isHidden, startsItself }} />;
+  }
+  if (found.reason === 'face-down') {
+    return (
+      <MessagePage
+        title="This square isn’t turned over yet"
+        message="Turn over the results of the challenge first. Then you can watch its matches."
+      >
+        <ButtonLink variant="main" to={rivalsLink(inSet?.test.script.id ?? '')}>
+          Back to the rivals
+        </ButtonLink>
+      </MessagePage>
+    );
   }
   const { title, message } =
-    isOfTest && found.reason === 'missing' ? missing(`${KEPT} tests`) : notFound[found.reason];
+    isOfSet && found.reason === 'missing'
+      ? missing(`${KEPT} tests and ${KEPT} challenges`)
+      : notFound[found.reason];
   return (
     <MessagePage title={title} message={message}>
       <ButtonLink variant="main" to="/">
@@ -84,16 +101,17 @@ function Visit({ visit, id, isHidden }: VisitProps) {
 
 type FoundProps = Extract<FoundMatch, { match: object }> &
   Omit<VisitProps, 'id'> & {
-    /** The test it was one of. */
-    inTest: InTest | null;
+    /** The test or the challenge it was one of. */
+    inSet: InSet | null;
     startsItself: boolean;
   };
 
-function Found({ match, problem, inTest, visit, isHidden, startsItself }: FoundProps) {
+function Found({ match, problem, inSet, visit, isHidden, startsItself }: FoundProps) {
   // The log and the traces aren't stored, so the match is played again (ADR-006).
   const [played] = useState(() => playAgain(match));
   const { seed, opponent, script } = match;
-  const cast = castOf(match);
+  const [cast] = useState(() => castOf(match, rivalProgress.getSnapshot()));
+  const next = nextRival(useBeaten());
   const { scripts } = useScripts();
   const now = scripts.find(({ id }) => id === script.id);
   usePageTitle(`${cast.names.A} against ${cast.names.B}`);
@@ -125,7 +143,7 @@ function Found({ match, problem, inTest, visit, isHidden, startsItself }: FoundP
       ) : (
         <Notice message={`${whyNotStored[problem]}, ${now?.problem ? bothAreLost : matchIsLost}`} />
       )}
-      {inTest && <TestBar {...inTest} />}
+      {inSet && <TestBar {...inSet} />}
       <Replay
         {...{ ...played, cast, script }}
         kind="practice"
@@ -133,6 +151,9 @@ function Found({ match, problem, inTest, visit, isHidden, startsItself }: FoundP
         onTurn={(place) => lastTurns.set(visit, place)}
         onReveal={noteResultShown}
         {...{ isHidden, startsItself }}
+        next={
+          now && next && !inSet && <Link to={rivalsLink(now.id)}>Next: challenge {next.name}</Link>
+        }
       />
     </div>
   );

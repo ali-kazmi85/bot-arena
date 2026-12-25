@@ -38,7 +38,7 @@ describe('a practice match', () => {
     const match = run(text(builtInBots[2].text));
     const played = match && playAgain(match);
     if (!played) throw new Error('The match can’t be played.');
-    const cast = castOf(match);
+    const cast = castOf(match, new Set());
     expect(cast).toEqual({
       names: { A: 'Mine', B: 'Sentry' },
       you: 'A',

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isQuotaError, randomId, type SaveProblem } from '../scripts/store.ts';
+import { challengeSchema, isOver, type Challenge } from './challenge.ts';
 import { practiceMatchSchema, type PracticeMatch } from './match.ts';
 import { sameScript, sameStarts, startTestSchema, type StartTest } from './startTest.ts';
 
@@ -8,7 +9,10 @@ export const MATCH_PREFIX = 'bot-arena:practice:';
 /** The same for a test of ten starts, which is one entry with what its ten matches share. */
 export const TEST_PREFIX = 'bot-arena:starts:';
 
-/** How many matches are kept, and how many tests. The oldest one goes when another is run. */
+/** The same for a challenge of a rival. */
+export const CHALLENGE_PREFIX = 'bot-arena:challenge:';
+
+/** How many of each are kept. The oldest one goes when another is run. */
 export const KEPT = 10;
 
 /** Raise this when the stored shape changes, and turn the older formats into the new one here. */
@@ -25,8 +29,8 @@ const newerSchema = z.object({ format: z.int().min(FORMAT + 1) });
 const anyOpponent = { opponent: z.string().regex(/^[a-z][a-z\d-]{0,39}$/) };
 const datedSchema = z.object({ playedAt: z.int().min(0) });
 
-/** A practice match, or the ten of a test. */
-type Kept = PracticeMatch | StartTest;
+/** A practice match, or the ten of a test or a challenge. */
+type Kept = PracticeMatch | StartTest | Challenge;
 
 export type Found<Match extends Kept> =
   /** `problem` is why it isn't stored, so that it's gone after a reload. */
@@ -87,12 +91,15 @@ class MatchStore<Match extends Kept> {
     // Later than the others, even if the computer's clock was set back.
     const playedAt = Math.max(Date.now(), (others[0]?.playedAt ?? 0) + 1);
     for (const old of others.slice(KEPT - 1)) this.remove(old.id);
-    const raw = JSON.stringify({ format: FORMAT, playedAt, match });
-    let problem = this.write(id, raw);
-    while (problem === 'full' && (this.freeRoom() || this.dropOldest()))
-      problem = this.write(id, raw);
-    if (problem !== null) this.unsaved.set(id, { playedAt, found: { match, problem } });
+    this.store(id, playedAt, match);
     return id;
+  }
+
+  /** Keeps a match as it is now, in place of what was kept under this ID. */
+  update(id: string, match: Match): void {
+    const playedAt = this.list().find((kept) => kept.id === id)?.playedAt ?? Date.now();
+    this.unsaved.delete(id);
+    this.store(id, playedAt, match);
   }
 
   find(id: string): Found<Match> {
@@ -142,9 +149,9 @@ class MatchStore<Match extends Kept> {
     return this.storedIds().some((id) => this.read(id)?.includes(JSON.stringify(scriptId)));
   }
 
-  /** Makes room by removing the oldest stored match. Returns whether there was one. */
-  readonly dropOldest = (): boolean => {
-    const oldest = this.list().findLast(({ id }) => !this.unsaved.has(id));
+  /** Makes room by removing the oldest stored match but `spared`. Returns whether there was one. */
+  readonly dropOldest = (spared?: string): boolean => {
+    const oldest = this.list().findLast(({ id }) => id !== spared && !this.unsaved.has(id));
     return oldest !== undefined && this.remove(oldest.id);
   };
 
@@ -152,10 +159,21 @@ class MatchStore<Match extends Kept> {
   private list(): { id: string; playedAt: number }[] {
     const matches = [...this.unsaved].map(([id, { playedAt }]) => ({ id, playedAt }));
     for (const id of this.storedIds()) {
+      // An older state of it can still be stored.
+      if (this.unsaved.has(id)) continue;
       const playedAt = datedSchema.safeParse(parse(this.read(id) ?? '')).data?.playedAt ?? 0;
       matches.push({ id, playedAt });
     }
     return matches.sort((a, b) => b.playedAt - a.playedAt);
+  }
+
+  /** Makes room for it if it has to. What still can't be stored stays in memory. */
+  private store(id: string, playedAt: number, match: Match): void {
+    const raw = JSON.stringify({ format: FORMAT, playedAt, match });
+    let problem = this.write(id, raw);
+    while (problem === 'full' && (this.freeRoom() || this.dropOldest(id)))
+      problem = this.write(id, raw);
+    if (problem !== null) this.unsaved.set(id, { playedAt, found: { match, problem } });
   }
 
   private storedIds(): string[] {
@@ -250,9 +268,40 @@ export class StartTestStore extends MatchStore<StartTest> {
   }
 }
 
+/** The last challenges of rivals. Tests make way for them, as for matches. */
+export class ChallengeStore extends MatchStore<Challenge> {
+  constructor(getStorage: () => Storage, freeRoom = () => false) {
+    const record = recordOf(challengeSchema);
+    const withoutOpponent = recordOf(challengeSchema.extend(anyOpponent));
+    super({ prefix: CHALLENGE_PREFIX, record, withoutOpponent }, getStorage, freeRoom);
+  }
+
+  /** The newest challenge, if the player hasn't seen all of its results yet, or else `null`. */
+  unfinished(): { id: string; match: Challenge } | null {
+    const last = this.last();
+    return last && !isOver(last.match) ? last : null;
+  }
+
+  /** Notes that the first `shown` results have been seen. Another tab can be further already. */
+  show(id: string, challenge: Challenge, shown: number): Challenge {
+    const kept = this.find(id).match;
+    const next = { ...challenge, shown: Math.max(shown, kept?.shown ?? 0) };
+    this.update(id, next);
+    return next;
+  }
+}
+
 /** The stores of this tab. */
 export const startTests = new StartTestStore(() => window.localStorage);
-export const practiceStore = new PracticeStore(() => window.localStorage, startTests.dropOldest);
+export const practiceStore = new PracticeStore(
+  () => window.localStorage,
+  () => startTests.dropOldest(),
+);
+export const challenges = new ChallengeStore(
+  () => window.localStorage,
+  () => startTests.dropOldest(),
+);
 
-/** Makes room for a script: tests go first, then matches. Returns whether there was one. */
-export const dropOldestMatch = () => startTests.dropOldest() || practiceStore.dropOldest();
+/** Makes room for a script: tests go first, then matches, then challenges. Returns whether there was one. */
+export const dropOldestMatch = () =>
+  startTests.dropOldest() || practiceStore.dropOldest() || challenges.dropOldest();

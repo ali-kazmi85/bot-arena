@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { castOf, outcomeOf, playAgain, type PracticeMatch } from '../../practice/match.ts';
+import { namesOf, outcomeOf, playAgain, type PracticeMatch } from '../../practice/match.ts';
 import { KEPT, practiceStore, type KeptMatch } from '../../practice/store.ts';
 import { dateText, resultText } from '../../ranked/words.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
@@ -99,7 +99,7 @@ const columnsFor = (results: ReadonlyMap<string, string | null>): readonly Colum
     name: 'Match',
     kind: 'name',
     cell: ({ match, isSaved }) => {
-      const { names } = castOf(match);
+      const names = namesOf(match);
       return (
         <>
           <ScriptName name={names.A} /> against {names.B}
@@ -123,7 +123,7 @@ const columnsFor = (results: ReadonlyMap<string, string | null>): readonly Colum
     name: 'Replay',
     kind: 'link',
     cell: ({ id, match, playedAt }) => {
-      const { names } = castOf(match);
+      const names = namesOf(match);
       return (
         <Link to={practiceReplayLink(id)}>
           Watch

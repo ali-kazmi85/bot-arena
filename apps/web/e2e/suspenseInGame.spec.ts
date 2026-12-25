@@ -1,7 +1,7 @@
 // When the game hides how a match ended: right after it was run, and never where that is known.
 import { expect, type Page } from '@playwright/test';
 import { builtInBots } from '../../../packages/script/src/index.ts';
-import { open, store } from './page.ts';
+import { store } from './page.ts';
 import {
   code,
   edit,
@@ -16,6 +16,7 @@ import {
   textScript,
   timeline,
   view,
+  openAgainst,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -31,7 +32,7 @@ const scripts = { a: textScript('Mine', builtInBots[2].text) };
 
 async function runMatch(page: Page) {
   await store(page, scripts);
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -54,7 +55,7 @@ test('a match that was just run tells nothing, not even for a moment, until itâ€
   page,
 }) => {
   await store(page, scripts);
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await seed(page).fill('000004');
   await page.evaluate(() => {
     const seen: string[] = [];
@@ -167,7 +168,7 @@ test('the address alone shows the result, in another tab and from the list of ma
 
 test('a match of a test of ten starts shows its result, as its letter does', async ({ page }) => {
   await store(page, scripts);
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await startTest(page).click();
   const marks = page.getByRole('list', { name: 'Matches of the test' }).getByRole('link');
   await expect(marks).toHaveCount(10);

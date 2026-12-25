@@ -6,13 +6,14 @@ import { askAs } from '../../ranked/askAs.ts';
 import { browserClock } from '../../ranked/clock.ts';
 import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
 import { VersionWatch } from '../../ranked/versionWatch.ts';
-import { headline } from '../../ranked/words.ts';
+import { headline, lastOpponent } from '../../ranked/words.ts';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { Failed } from './Failed.tsx';
 import { Progress } from './Progress.tsx';
 import { Results } from './Results.tsx';
 import styles from './Results.module.css';
+import { useResultsReveal, type ResultsReveal } from './useResultsReveal.ts';
 import { CutOff, Limited, Loading, NotFound, tooMany } from './VersionMessages.tsx';
 
 type Status = Version['ranking']['status'];
@@ -59,7 +60,8 @@ export function FollowVersion({ id }: { id: string }) {
   /** Stays, because a retry can end just as the page found it. */
   const [hasMoved, setHasMoved] = useState(false);
   if (first !== null && status !== first && !hasMoved) setHasMoved(true);
-  const isNews = isAwaited || first === 'ranking' || hasMoved;
+  const { reveal, wasHidden } = useResultsReveal(id, version?.ranking);
+  const isNews = isAwaited || first === 'ranking' || hasMoved || wasHidden;
 
   let screen: ReactNode;
   if (end === 'not-found') {
@@ -71,7 +73,7 @@ export function FollowVersion({ id }: { id: string }) {
         {trouble === 'cut-off' && (
           <Notice message="The server can’t be reached right now. This page keeps trying, and shows how things are as soon as it can." />
         )}
-        <Shown version={version} isSlow={isSlow} watch={watch} ask={askForPlayer} />
+        <Shown {...{ version, isSlow, watch, reveal }} ask={askForPlayer} />
       </>
     );
   } else if (trouble === 'rate-limited') {
@@ -83,7 +85,7 @@ export function FollowVersion({ id }: { id: string }) {
     <>
       {/* Here from the start, because a screen reader only hears what changes in it. */}
       <span className={styles.spoken} role="status">
-        {version && isNews && spoken(version)}
+        {version && isNews && spoken(version, reveal)}
       </span>
       {screen}
     </>
@@ -93,23 +95,25 @@ export function FollowVersion({ id }: { id: string }) {
 interface ShownProps {
   version: Version;
   isSlow: boolean;
+  reveal: ResultsReveal;
   watch: VersionWatch;
   ask: Ask;
 }
 
 /** What a screen reader hears when the ranking gets somewhere. Every single step would be too much. */
-function spoken({ botName, ranking }: Version): string {
+function spoken({ botName, ranking }: Version, { shown, total }: ResultsReveal): string {
   switch (ranking.status) {
     case 'ranking':
       return ranking.matchesTotal === null ? '' : `Playing ${ranking.matchesTotal} matches.`;
     case 'ranked':
+      if (shown < total) return lastOpponent(ranking.series, shown);
       return `The ranking is done. ${botName} ${headline(ranking)}.`;
     case 'failed':
       return 'The ranking stopped before it was done.';
   }
 }
 
-function Shown({ version, isSlow, watch, ask }: ShownProps) {
+function Shown({ version, isSlow, watch, reveal, ask }: ShownProps) {
   const { ranking } = version;
   const { status } = ranking;
   usePageTitle({ ranking: 'Ranking', ranked: 'Ranked results', failed: 'Ranking stopped' }[status]);
@@ -127,7 +131,7 @@ function Shown({ version, isSlow, watch, ask }: ShownProps) {
   if (ranking.status === 'ranking') {
     screen = <Progress version={version} ranking={ranking} isSlow={isSlow} />;
   } else if (ranking.status === 'ranked') {
-    screen = <Results version={version} ranking={ranking} />;
+    screen = <Results {...{ version, ranking, reveal }} />;
   } else {
     screen = <Failed version={version} series={ranking.series} watch={watch} ask={ask} />;
   }

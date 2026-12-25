@@ -30,7 +30,7 @@ The game serves two kinds of player: beginners who prefer blocks, and programmer
 
 1. Open the game and start from a sample bot, with no sign-in needed.
 2. Edit the bot in blocks or text.
-3. Run a practice match against a built-in opponent.
+3. Run a practice match against a built-in opponent, then take on the rivals, one after the other.
 4. Watch the replay, step to the turn where things went wrong, and fix the script.
 5. Sign in and submit the bot for ranked play.
 6. Check the leaderboard and watch ranked replays.
@@ -163,7 +163,10 @@ loop {
 ### Practice mode
 
 - Runs entirely in the browser, with no sign-in.
-- Includes three built-in opponents with public scripts: Charger, Sentry and Hunter.
+- Includes three built-in opponents with public scripts: Charger, Sentry and Hunter. A new player’s first match is against one that the default sample bot usually beats.
+- Has a ladder of three rivals: Patrol, Collector and Prowler. Each has a personality, a hint and a number of wins to reach over ten new starts. Reaching it unlocks the next rival. Progress is saved in the browser, and more rivals can be added later.
+- Turns the results of a challenge over one at a time. The player can show them all at once.
+- Shows a rival’s script only once that rival is beaten.
 - Lets the player enter a seed, pick a random one or replay the last one.
 - Keeps scripts in the browser between visits and lets players export them as files.
 
@@ -172,11 +175,11 @@ loop {
 - Both viewers support play, pause, speed, step forward, step back and jump to any turn.
 - After “Run match”, the match plays by itself and its result stays hidden until the end, or until the player asks for it. A match whose result is already known shows it, and starts shortly before the first hit.
 - Parts without a hit or a pickup play faster, unless the player chooses a steady speed.
-- During a replay, the player’s active block or line is highlighted. Opponent code is never shown, except for built-in bots.
+- During a replay, the player’s active block or line is highlighted. Opponent code is never shown, except for built-in bots and rivals that the player has beaten.
 - **2D viewer:** a plain top-down grid used for debugging and as the reference for the 3D version.
 - **3D arena:** built with three.js in a neon, low-poly style using simple shapes, with no imported models.
 - The 3D arena opens on a fixed, angled overhead camera. Orbit and follow cameras are optional.
-- Shots, hits, scans and radar have distinct visual effects. Scan and radar effects appear only for the player’s own bot and built-in bots.
+- Shots, hits, scans and radar have distinct visual effects. Scan and radar effects appear only for the player’s own bot, built-in bots and beaten rivals.
 - If WebGL is unavailable, the game falls back to the 2D viewer.
 - **Sound effects:** in both viewers, a shot, a hit, a pickup, a failed move, a win, and a draw or loss each have a short sound. Sound is off until the player turns it on, and everything that is heard can also be seen. There is no music.
 
@@ -188,6 +191,7 @@ loop {
 - Each pairing is a series of 10 matches on different seeds. A win scores 1 and a draw scores 0.5.
 - Each series updates both players’ Elo ratings once, using the share of points won. Ratings start at 1200 with a K-factor of 32.
 - A player’s rating carries over when they submit a new version.
+- The results of a new submission are turned over one match at a time, with the new rating and place last. The player can show them all at once. They include the wins, draws and losses.
 - The leaderboard shows rank, display name, rating, series played and win rate.
 - Players can submit up to 10 versions per day.
 

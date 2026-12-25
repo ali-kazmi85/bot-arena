@@ -1,4 +1,5 @@
-import { PracticeStore, StartTestStore } from '../practice/store.ts';
+import { RivalProgress } from '../practice/rivalProgress.ts';
+import { ChallengeStore, PracticeStore, StartTestStore } from '../practice/store.ts';
 import { ScriptStore } from './store.ts';
 
 /** For tests: storage that several tabs share, as in a browser, and that can be made to fail. */
@@ -20,11 +21,13 @@ export class FakeBrowser {
     this.tabs.push(tab);
     const getStorage = () => this.storageFor(events);
     const tests = new StartTestStore(getStorage);
-    const practice = new PracticeStore(getStorage, tests.dropOldest);
-    const freeRoom = () => tests.dropOldest() || practice.dropOldest();
+    const practice = new PracticeStore(getStorage, () => tests.dropOldest());
+    const challenges = new ChallengeStore(getStorage, () => tests.dropOldest());
+    const progress = new RivalProgress(getStorage, events);
+    const freeRoom = () => tests.dropOldest() || practice.dropOldest() || challenges.dropOldest();
     const store = new ScriptStore(getStorage, events, newId, freeRoom);
     const stop = store.subscribe(() => undefined);
-    return { store, practice, tests, events, stop };
+    return { store, practice, tests, challenges, progress, events, stop };
   }
 
   /** Changes a key as another program or an older release would, and tells every tab. */

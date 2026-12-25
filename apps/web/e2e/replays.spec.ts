@@ -361,7 +361,7 @@ for (const [side, opponent] of [
     await expect(yours(page)).toContainText(
       opponent === 'Sentry'
         ? 'Practice is against Sentry, as in this match.'
-        : 'Practice is against a built-in bot, because other players’ scripts are private.',
+        : 'Practice is against one of the game’s own bots, because other players’ scripts are private.',
     );
     await expect(yours(page).getByText('You start on the other side there')).toHaveCount(
       side === 'B' ? 1 : 0,
@@ -373,7 +373,9 @@ for (const [side, opponent] of [
     await expect(page).toHaveURL(/\/workshop\?script=/);
     await expect(page.locator('pre')).toContainText(SCRIPT_TEXT);
     await expect(panel.getByRole('textbox', { name: 'Seed' })).toHaveValue('000004');
-    await expect(panel.getByRole('combobox', { name: 'Opponent' })).toHaveValue('sentry');
+    await expect(panel.getByRole('combobox', { name: 'Opponent' })).toHaveValue(
+      opponent === 'Sentry' ? 'sentry' : 'charger',
+    );
     expect((await stored(page))[`${KEY}today`]).toBe(JSON.stringify(today));
     await panel.getByRole('button', { name: 'Same start' }).click();
     await expect(page.getByText('Practice match, seed 000004')).toBeVisible();

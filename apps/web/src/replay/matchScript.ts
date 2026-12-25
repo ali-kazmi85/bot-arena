@@ -1,6 +1,6 @@
 import { programSchema, type Program } from '@bot-arena/contracts';
-import { builtInPrograms, formatProgram, parseScript, type Range } from '@bot-arena/script';
-import type { BuiltInBotId } from '@bot-arena/script/bots';
+import { formatProgram, parseScript, type Range } from '@bot-arena/script';
+import { opponentProgram, type OpponentId } from '../practice/opponents.ts';
 import { z } from 'zod';
 
 /** What a match has to remember of the player's script. */
@@ -86,8 +86,8 @@ function shownProgram(program: Program, own: MatchScript | null): ShownScript {
   return { own, lines, places, nodes: nodesOf(program) };
 }
 
-/** Always the bot that the game has, so nobody else's script can be shown as a built-in one. */
-export const builtInScript = (bot: BuiltInBotId) => shownProgram(builtInPrograms[bot], null);
+/** Always the bot that the game has, so nobody else's script can be shown as one of its own. */
+export const gameScript = (bot: OpponentId) => shownProgram(opponentProgram(bot), null);
 
 /** `null` for anything that no match could have run. */
 export function ownScript(value: unknown): ShownScript | null {

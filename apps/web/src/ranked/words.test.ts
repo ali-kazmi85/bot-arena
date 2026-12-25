@@ -14,9 +14,13 @@ import { randomFrom } from '../../../../packages/script/test/helpers.ts';
 import {
   changedElsewhere,
   changeText,
+  countSeries,
+  countSoFar,
   dateText,
   fewOpponents,
+  firstMatches,
   headline,
+  lastOpponent,
   ordinal,
   progressText,
   ratingText,
@@ -40,16 +44,16 @@ const of = (change: Partial<Ranked>, version: Partial<Version> = {}) => {
 describe('the results in words', () => {
   it('are the design’s for a climb', () => {
     expect(of({})).toBe(
-      'climbed to 1220 / Version 1 won 28 of 50 matches. Its rating went from 1200 to 1220, which puts you in 9th place.',
+      'climbed to 1220 / Version 1: 28 wins, 6 draws, 16 losses in 50 matches. Its rating went from 1200 to 1220, which puts you in 9th place.',
     );
   });
 
   it('read well for a loss, no change, a later version and an old one', () => {
     expect(of({ ratingBefore: 1220, ratingAfter: 1188, rank: 21 }, { number: 3 })).toBe(
-      'dropped to 1188 / Version 3 won 28 of 50 matches. Your rating went from 1220 to 1188, which puts you in 21st place.',
+      'dropped to 1188 / Version 3: 28 wins, 6 draws, 16 losses in 50 matches. Your rating went from 1220 to 1188, which puts you in 21st place.',
     );
     expect(of({ ratingAfter: 1200, rank: 1 })).toBe(
-      'stayed at 1200 / Version 1 won 28 of 50 matches. Its rating is still 1200, which puts you in 1st place.',
+      'stayed at 1200 / Version 1: 28 wins, 6 draws, 16 losses in 50 matches. Its rating is still 1200, which puts you in 1st place.',
     );
     expect(of({ rank: 11 }, { active: false })).toMatch(/ to 1220, which put you in 11th place\.$/);
     expect(of({ ratingAfter: 1200 }, { active: false, number: 2 })).toMatch(
@@ -57,12 +61,42 @@ describe('the results in words', () => {
     );
   });
 
-  it('count wins from none to all', () => {
-    const won = (matchesWon: number, matchesPlayed: number) =>
-      /won (.*?)\./.exec(of({ matchesWon, matchesPlayed }))?.[1];
-    expect(won(0, 30)).toBe('none of its 30 matches');
-    expect(won(1, 30)).toBe('1 of 30 matches');
-    expect(won(50, 50)).toBe('all 50 matches');
+  it('count wins, draws and losses, which add up to the matches', () => {
+    const letters: Record<string, Outcome> = { W: 'win', D: 'draw', L: 'loss' };
+    const seriesOf = (results: string): Series[] =>
+      ranking.series.slice(0, results.length / MATCHES_PER_SERIES).map((one, row) => ({
+        ...one,
+        matches: one.matches.map((match, index) => {
+          const letter = results[row * MATCHES_PER_SERIES + index] ?? '';
+          return { ...match, outcome: letters[letter] ?? 'draw' };
+        }),
+      }));
+    const count = (results: string) => {
+      const matchesPlayed = results.length;
+      return /: (.*?)\. /.exec(of({ series: seriesOf(results), matchesPlayed }))?.[1];
+    };
+    expect(count('W'.repeat(50))).toBe('50 wins, 0 draws, 0 losses in 50 matches');
+    expect(count('L'.repeat(30))).toBe('0 wins, 0 draws, 30 losses in 30 matches');
+    expect(count('D'.repeat(10))).toBe('0 wins, 10 draws, 0 losses in 10 matches');
+    expect(count(`${'W'.repeat(8)}${'D'.repeat(37)}${'L'.repeat(5)}`)).toBe(
+      '8 wins, 37 draws, 5 losses in 50 matches',
+    );
+    const series = seriesOf(`${'W'.repeat(9)}LDDLLLLLLLL`.padEnd(20, 'L'));
+    for (let shown = 0; shown <= 20; shown += 1) {
+      const { win, draw, loss } = countSeries(firstMatches(series, shown));
+      expect(win + draw + loss).toBe(shown);
+      expect(win).toBe(Math.min(shown, 9));
+    }
+    expect(countSoFar(series, 12, 20)).toBe(
+      '9 wins, 2 draws, 1 loss so far. 8 of 20 matches left.',
+    );
+    expect(countSoFar(series, 0, 20)).toBe(
+      '0 wins, 0 draws, 0 losses so far. 20 of 20 matches left.',
+    );
+    expect([0, 9, 10, 19].map((shown) => lastOpponent(series, shown))).toEqual([
+      ...['', ''],
+      ...Array<string>(2).fill(`Against ${series[0]?.opponent.name}: 9 wins, 0 draws, 1 loss.`),
+    ]);
   });
 
   it('have the right ending for every rank', () => {

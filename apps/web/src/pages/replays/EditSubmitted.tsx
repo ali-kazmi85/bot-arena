@@ -2,7 +2,9 @@ import type { MatchTrace } from '@bot-arena/contracts';
 import { parseScript } from '@bot-arena/script';
 import { useNavigate } from 'react-router';
 import { accountStore } from '../../account/useAccount.ts';
-import { FIRST_OPPONENT, type PracticeSetup } from '../../practice/setup.ts';
+import { firstOpponent } from '../../practice/firstOpponent.ts';
+import { rivalProgress } from '../../practice/useBeaten.ts';
+import type { PracticeSetup } from '../../practice/setup.ts';
 import { practiceStore } from '../../practice/store.ts';
 import type { Cast } from '../../replay/cast.ts';
 import { shorten } from '../../replay/EditLink.tsx';
@@ -62,7 +64,9 @@ export function EditSubmitted({ submitted, seed, cast, isStill, last, practice }
   };
   const practiceStart = () => {
     // Against another player's bot, whoever the last practice match was against.
-    const opponent = known?.id ?? practiceStore.last()?.match.opponent ?? FIRST_OPPONENT;
+    const last = practiceStore.last()?.match.opponent;
+    const opponent =
+      known?.id ?? firstOpponent({ name: botName }, last, rivalProgress.getSnapshot());
     open(() => ({ practice: { seed, opponent } satisfies PracticeSetup }));
   };
   return (
@@ -84,7 +88,7 @@ export function EditSubmitted({ submitted, seed, cast, isStill, last, practice }
       <p className={styles.version}>
         {known
           ? `Practice is against ${known.name}, as in this match.`
-          : 'Practice is against a built-in bot, because other players’ scripts are private.'}
+          : 'Practice is against one of the game’s own bots, because other players’ scripts are private.'}
         {cast.you === 'B' && ' You start on the other side there, so the arena is turned around.'}
       </p>
     </>

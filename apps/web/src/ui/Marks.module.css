@@ -7,7 +7,8 @@
   list-style: none;
 }
 
-.marks a {
+.marks a,
+.faceDown {
   display: grid;
   place-items: center;
   width: 40px;
@@ -32,6 +33,35 @@
   border-color: var(--color-opponent);
   background: var(--color-error-line);
   color: var(--color-opponent-line);
+}
+
+/* A card that lies on its face: a block without a letter. */
+.faceDown {
+  border-color: var(--color-line-control);
+  background: linear-gradient(
+    45deg,
+    var(--color-control) 25%,
+    var(--color-line) 25% 50%,
+    var(--color-control) 50% 75%,
+    var(--color-line) 75%
+  );
+  background-size: 10px 10px;
+}
+
+.turned {
+  animation: turn 0.2s ease-out;
+}
+
+@keyframes turn {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turned {
+    animation: none;
+  }
 }
 
 /* The one that is open is told by its shape, since the colors say how each match went. */

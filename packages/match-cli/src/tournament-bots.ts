@@ -1,4 +1,5 @@
-import { builtInBots } from '@bot-arena/script';
+import { builtInBots, findRival } from '@bot-arena/script';
+import type { RivalId } from '@bot-arena/script';
 
 export interface TournamentBot {
   name: string;
@@ -6,7 +7,10 @@ export interface TournamentBot {
   text: string;
 }
 
-/** Bots written for the tournament only. Players never see them. */
+/** Some of the tournament's bots have since become rivals in practice, so their scripts are there. */
+const rivalText = (id: RivalId) => findRival(id)?.text ?? '';
+
+/** Bots written for the tournament. Players meet only those that are rivals. */
 const extraBots: TournamentBot[] = [
   {
     name: 'Guard',
@@ -128,80 +132,12 @@ loop {
   {
     name: 'Patrol',
     strategy: 'Follows walls on its right, and looks around after each step.',
-    text: `loop {
-  if scan is enemy {
-    shoot
-  } else if scan is wall {
-    turn left
-  } else {
-    move
-    if scan is enemy {
-      shoot
-    } else if radar is left {
-      turn left
-      loop 3 {
-        if scan is enemy {
-          shoot
-        }
-      }
-      if scan is wall {
-        turn right
-      }
-    } else if radar is behind {
-      loop 2 {
-        turn left
-        if scan is enemy {
-          shoot
-        }
-      }
-    } else {
-      turn right
-      if scan is enemy {
-        shoot
-      }
-      if scan is wall {
-        turn left
-      }
-    }
-  }
-}`,
+    text: rivalText('patrol'),
   },
   {
     name: 'Collector',
     strategy: 'Looks for energy on every side and fetches it, then closes in a little.',
-    text: `loop {
-  loop 4 {
-    if scan is enemy {
-      shoot
-    } else if scan is energy {
-      loop 5 {
-        if scan is energy {
-          move
-        } else if scan is enemy {
-          shoot
-        }
-      }
-    } else {
-      turn right
-    }
-  }
-  loop 3 {
-    if scan is enemy {
-      shoot
-    } else if radar is left {
-      turn left
-    } else if radar is right {
-      turn right
-    } else if radar is behind {
-      turn right
-    } else if scan is wall {
-      turn left
-      move
-    } else {
-      move
-    }
-  }
-}`,
+    text: rivalText('collector'),
   },
   {
     name: 'Flanker',

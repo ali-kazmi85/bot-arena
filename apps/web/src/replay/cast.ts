@@ -1,6 +1,7 @@
 import type { BotId, MatchState } from '@bot-arena/contracts';
 import { MAX_HEALTH } from '@bot-arena/contracts';
 import { findBuiltInBot, type BuiltInBotId } from '@bot-arena/script/bots';
+import type { RivalId } from '@bot-arena/script/rivals';
 
 /** Who the bots are, which the log doesn't say. */
 export interface Cast {
@@ -8,15 +9,22 @@ export interface Cast {
   /** The viewer's own bot. Without one, both are called by name. */
   you?: BotId | undefined;
   /** Which of them are the game's own bots, whose scripts are public (ADR-009). */
-  builtIn?: Partial<Record<BotId, BuiltInBotId>> | undefined;
+  builtIn?: Partial<Record<BotId, BuiltInBotId | undefined>> | undefined;
+  /** Which are rivals of practice. Their scripts are shown once they're beaten. */
+  rival?: Partial<Record<BotId, { id: RivalId; isBeaten: boolean }>> | undefined;
 }
 
 /**
- * Whether the viewer may see a bot's script and what it did: only their own and the game's. This is
- * the one place that decides it, and `openReplay` drops the rest before anything is shown.
+ * Whether the viewer may see a bot's script and what it did: only their own and the game's, and a
+ * rival's once it's beaten. This is the one place that decides it, and `openReplay` drops the rest
+ * before anything is shown.
  */
-export const mayReveal = ({ you, builtIn }: Cast, bot: BotId): boolean =>
-  bot === you || findBuiltInBot(builtIn?.[bot]) !== undefined;
+export const mayReveal = ({ you, builtIn, rival }: Cast, bot: BotId): boolean =>
+  bot === you || findBuiltInBot(builtIn?.[bot]) !== undefined || rival?.[bot]?.isBeaten === true;
+
+/** What to add to the name of a bot of the game, since a player's bot can have the same one. */
+export const aboutGameBot = ({ builtIn, rival }: Cast, bot: BotId) =>
+  builtIn?.[bot] ? 'built-in' : rival?.[bot] && 'rival';
 
 export const labelOf = ({ names, you }: Cast, bot: BotId) => (bot === you ? 'You' : names[bot]);
 

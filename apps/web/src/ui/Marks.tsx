@@ -11,9 +11,17 @@ export interface Mark {
   name: string;
 }
 
+/** A match whose result the player hasn't seen yet. It has nothing of it, and leads nowhere. */
+export interface FaceDown {
+  to?: never;
+  name: string;
+}
+
 interface Props {
   label: string;
-  marks: readonly Mark[];
+  marks: readonly (Mark | FaceDown)[];
+  /** The index of the mark that was turned over just now. */
+  turned?: number | undefined;
   /** The index of the match that is open. */
   current?: number;
   /** Called with the index of a mark that is followed. */
@@ -21,20 +29,24 @@ interface Props {
 }
 
 /** How each of some matches went, as a row of letters that lead to them. */
-export function Marks({ label, marks, current, onFollow }: Props) {
+export function Marks({ label, marks, turned, current, onFollow }: Props) {
   return (
     <ol className={styles.marks} aria-label={label}>
-      {marks.map(({ to, outcome, name }, index) => (
-        <li key={to}>
-          <Link
-            to={to}
-            aria-label={name}
-            aria-current={index === current ? 'page' : undefined}
-            className={styles[outcome]}
-            onClick={() => onFollow?.(index)}
-          >
-            {outcomes[outcome].letter}
-          </Link>
+      {marks.map((mark, index) => (
+        <li key={mark.to ?? `face-down ${index}`}>
+          {mark.to === undefined ? (
+            <span className={styles.faceDown} role="img" aria-label={mark.name} />
+          ) : (
+            <Link
+              to={mark.to}
+              aria-label={mark.name}
+              aria-current={index === current ? 'page' : undefined}
+              className={`${styles[mark.outcome]} ${index === turned ? styles.turned : ''}`}
+              onClick={() => onFollow?.(index)}
+            >
+              {outcomes[mark.outcome].letter}
+            </Link>
+          )}
         </li>
       ))}
     </ol>

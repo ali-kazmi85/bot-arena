@@ -1,10 +1,10 @@
 import { isWonByEnergy } from '@bot-arena/contracts';
-import { findBuiltInBot } from '@bot-arena/script/bots';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { newSeeds } from '../../practice/seed.ts';
 import type { PracticeSetup } from '../../practice/setup.ts';
 import { countOf, playStarts, seedsOf, STARTS, type StartTest } from '../../practice/startTest.ts';
+import { opponentName } from '../../practice/opponents.ts';
 import { startTests } from '../../practice/store.ts';
 import { countText, energyNote } from '../../ranked/words.ts';
 import { sameContent, type Content, type Script } from '../../scripts/content.ts';
@@ -101,7 +101,7 @@ export function TestResults({ shown, isRunning, content }: Props) {
   }, [isRunning, shown]);
 
   const note = energyNote(test?.starts.filter(({ reason }) => isWonByEnergy(reason)).length ?? 0);
-  const against = test && (findBuiltInBot(test.opponent)?.name ?? test.opponent);
+  const against = test && opponentName(test.opponent);
   return (
     <div className={styles.results} ref={results}>
       <div role="status">

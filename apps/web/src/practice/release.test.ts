@@ -133,7 +133,7 @@ describe('a match from before a release', () => {
     const before = playAgain(match);
     change(builtInBots[1] as { name: string }, 'name', 'Guard');
     expect(playAgain(match)).toEqual(before);
-    expect(castOf(match).names.B).toBe('Guard');
+    expect(castOf(match, new Set()).names.B).toBe('Guard');
   });
 });
 

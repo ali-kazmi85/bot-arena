@@ -6,13 +6,14 @@ import {
   turnNumberSchema,
   type Outcome,
 } from '@bot-arena/contracts';
+import { CHALLENGE_STARTS } from '@bot-arena/script/rivals';
 import { z } from 'zod';
 import { sameContent, type Script } from '../scripts/content.ts';
 import { newMatch, outcomeOf, practiceMatchSchema, type PracticeMatch } from './match.ts';
 import type { PracticeSetup } from './setup.ts';
 
-/** How many starts a test plays. */
-export const STARTS = 10;
+/** How many starts a test plays, and a challenge too. */
+export const STARTS = CHALLENGE_STARTS;
 
 const startSchema = z
   .strictObject({
@@ -39,7 +40,7 @@ export type StartTest = z.infer<typeof startTestSchema>;
 
 export const seedsOf = ({ starts }: StartTest) => starts.map(({ seed }) => seed);
 
-export function countOf({ starts }: StartTest): Record<Outcome, number> {
+export function countOf({ starts }: Pick<StartTest, 'starts'>): Record<Outcome, number> {
   const count = { win: 0, draw: 0, loss: 0 };
   for (const { outcome } of starts) count[outcome] += 1;
   return count;
@@ -54,9 +55,12 @@ export const sameStarts = (a: StartTest, b: StartTest) =>
   a.opponent === b.opponent && seedsOf(a).join() === seedsOf(b).join();
 
 /** One of the ten, as a match to watch. `index` counts from 0. */
-export function matchOf({ starts, ...shared }: StartTest, index: number): PracticeMatch | null {
-  const start = starts[index];
-  return start ? { ...shared, seed: start.seed, checksum: start.checksum } : null;
+export function matchOf(test: StartTest, index: number): PracticeMatch | null {
+  const { opponent, name, script, engineVersion } = test;
+  const start = test.starts[index];
+  if (!start) return null;
+  const { seed, checksum } = start;
+  return { opponent, name, script, engineVersion, seed, checksum };
 }
 
 /**

@@ -8,13 +8,14 @@ import { hasLostDraft, textOf, type Content } from '../../scripts/content.ts';
 import { heldScript } from '../../ranked/heldScript.ts';
 import type { RemovedScript, SavedScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
-import { fetchAhead, loadArena, loadRanked, loadReplays } from '../../screens.ts';
+import { fetchAhead, loadArena, loadRanked, loadReplays, loadRivals } from '../../screens.ts';
 import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { submitLink } from '../ranked/rankedLink.ts';
 import { justRun } from '../replays/lastTurns.ts';
 import { HIDDEN_RESULT, practiceReplayLink } from '../replays/replayLink.ts';
+import { rivalsLink } from '../rivals/rivalsLink.ts';
 import { CopyNotice } from './CopyNotice.tsx';
 import { LanguageReference } from './LanguageReference.tsx';
 import { LazyBlockEditor } from './LazyBlockEditor.tsx';
@@ -62,7 +63,7 @@ export function OpenScript({ id, script, saved }: Props) {
   };
 
   useEffect(() => {
-    fetchAhead(loadReplays, loadArena, loadRanked);
+    fetchAhead(loadReplays, loadArena, loadRanked, loadRivals);
   }, []);
 
   /** The script with the very last change. `null` if another tab's has just come in instead. */
@@ -96,6 +97,10 @@ export function OpenScript({ id, script, saved }: Props) {
     const now = scriptNow();
     if (now) remember(setup);
     return now;
+  };
+
+  const goToRivals = () => {
+    if (scriptNow()) void navigate(rivalsLink(id));
   };
 
   const goToSubmit = () => {
@@ -191,11 +196,13 @@ export function OpenScript({ id, script, saved }: Props) {
           {content.type === 'blocks' && <ScriptText text={view?.text ?? textOf(content)} />}
           <PracticePanel
             scriptId={id}
+            name={name}
             initial={readPracticeState(location.state)}
             content={content}
             problem={problem}
             onRun={run}
             onTest={test}
+            onRivals={goToRivals}
             onSubmit={goToSubmit}
           />
           {content.type === 'text' && <LanguageReference />}
