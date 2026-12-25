@@ -90,10 +90,17 @@ describe('the hints', () => {
     edit(text, 'loop {\n  if ', 'loop {\n  if radar is ahead {\n    shoot\n  } else if ');
 
   it('Patrol’s says when: while radar says ahead', () => {
-    expect(rivalOf('patrol').hint).toMatch(/radar says it’s ahead, don’t walk.*Shoot/);
+    expect(rivalOf('patrol').hint).toMatch(
+      /radar says it’s ahead, shoot instead of walking or turning/,
+    );
   });
 
-  // Every place where a player could do what it says.
+  // Where a player is most likely to put it.
+  const lone = (when: string, ...actions: string[]) =>
+    `  if ${when} {\n${actions.map((action) => `    ${action}\n`).join('')}  }\n`;
+  const first = (text: string, block: string) => edit(text, 'loop {\n', `loop {\n${block}`);
+  const last = (text: string, block: string) => `${text.slice(0, -1)}${block}}`;
+  const shoots = lone('radar is ahead', 'shoot');
   it.each([
     ['Hunter: its last move is shoot', waiting],
     ['Hunter: its last move is gone', edit(hunter, LAST_MOVE, '} else {')],
@@ -111,6 +118,18 @@ describe('the hints', () => {
       'Hunter: a branch at the end',
       edit(hunter, END, `${branch('radar is ahead', 'shoot')}else {`),
     ],
+    [
+      'Hunter: an if of its own, without the last move',
+      first(edit(hunter, LAST_MOVE, END), shoots),
+    ],
+    [
+      'Sentry: an if inside its else',
+      edit(
+        sentry,
+        'turn right',
+        'if radar is ahead {\n      shoot\n    } else {\n      turn right\n    }',
+      ),
+    ],
     ['Sentry: a branch at the start', aheadFirst(sentry)],
     [
       'Sentry: a branch at the end',
@@ -124,6 +143,22 @@ describe('the hints', () => {
     expect(chance('patrol', edit(hunter, 'turn right\n    move', 'turn right\n    shoot'))).toBe(0);
   });
 
+  // Then the bot still walks or turns afterwards. The page has one more sentence for these scripts.
+  it.each([
+    ['Sentry, at the start', first(sentry, shoots)],
+    ['Sentry, at the end', last(sentry, shoots)],
+    [
+      'Sentry, before it turns',
+      edit(sentry, 'turn right', 'if radar is ahead {\n      shoot\n    }\n    turn right'),
+    ],
+    ['Hunter, at the start', first(hunter, shoots)],
+    ['Hunter, at the end', last(hunter, shoots)],
+    ['Charger, at the start', first(charger, shoots)],
+    ['Charger, at the end', last(charger, shoots)],
+  ])('an if beside the rest isn’t enough for Patrol: %s', (_, text) => {
+    expect(chance('patrol', text)).toBeLessThan(0.25);
+  });
+
   it('Charger needs the page’s other sentence too: turning left', () => {
     const waits = edit(charger, 'ahead {\n    move', 'ahead {\n    shoot');
     expect(waits).toBe(example('Waiting Charger').text);
@@ -135,7 +170,7 @@ describe('the hints', () => {
 
   it('Collector’s says when, and in which order', () => {
     expect(rivalOf('collector').hint).toMatch(
-      /radar says it’s on your left, .*one step before you turn/,
+      /radar says it’s on your left, .*one step first and then turn left/,
     );
   });
 
@@ -155,8 +190,27 @@ describe('the hints', () => {
       'Watchful Sentry',
       edit(watchful, END, `${branch('radar is left', 'move', 'turn left')}else {`),
     ],
+    [
+      'Waiting Hunter, with an if of its own at the start',
+      first(waiting, lone('radar is left', 'move', 'turn left')),
+    ],
+    [
+      'Waiting Hunter, with one at the end',
+      last(waiting, lone('radar is left', 'move', 'turn left')),
+    ],
   ])('Collector’s is enough for one that beats Patrol: %s', (_, text) => {
     expect(chance('collector', text)).toBeGreaterThan(0.55);
+  });
+
+  it.each([
+    ['an if at the start', first(watchful, lone('radar is left', 'move', 'turn left'))],
+    ['an if at the end', last(watchful, lone('radar is left', 'move', 'turn left'))],
+    [
+      'the step after the turn',
+      edit(watchful, END, `${branch('radar is left', 'turn left', 'move')}else {`),
+    ],
+  ])('Watchful Sentry needs it as an else if, in that order, and not %s', (_, text) => {
+    expect(chance('collector', text)).toBeLessThan(0.5);
   });
 });
 

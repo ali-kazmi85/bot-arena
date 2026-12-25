@@ -48,7 +48,7 @@ export function RivalCard(props: Props) {
       <p>{description}</p>
       <p className={styles.hint}>
         <strong>Hint:</strong> {hint}
-        {extra !== null && ` ${extra}`}
+        {status !== 'locked' && extra !== null && ` ${extra}`}
       </p>
       <p className={styles.target}>{targetText(target)}</p>
       {status === 'locked' ? (

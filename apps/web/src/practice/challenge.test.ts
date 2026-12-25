@@ -1,5 +1,5 @@
 import type { Outcome } from '@bot-arena/contracts';
-import { builtInPrograms, parseScript, rivalPrograms } from '@bot-arena/script';
+import { builtInBots, builtInPrograms, parseScript, rivalPrograms } from '@bot-arena/script';
 import { rivals } from '@bot-arena/script/rivals';
 import { describe, expect, it } from 'vitest';
 import { mayReveal } from '../replay/cast.ts';
@@ -112,21 +112,55 @@ describe('a challenge', () => {
     }
   });
 
-  it('Patrol has one more hint for a bot that looks to one side only, as Charger does', () => {
-    const extra = (text: string) => extraHint('patrol', parseScript(text).program);
-    const { charger, sentry, hunter } = builtInPrograms;
-    expect(extraHint('patrol', charger)).toMatch(/turn left when radar says left/);
-    expect(extraHint('collector', charger)).toBeNull();
-    for (const program of [sentry, hunter, null]) expect(extraHint('patrol', program)).toBeNull();
-    const looks = (...sides: string[]) =>
-      sides.map((side) => `if radar is ${side} { shoot }`).join(' ');
-    // Wherever the conditions are.
-    expect(extra(`loop { loop 2 { ${looks('ahead')} } if scan is wall { move } }`)).not.toBeNull();
-    expect(extra(`loop { ${looks('ahead')} else { move ${looks('left')} } }`)).toBeNull();
-    expect(extra(`loop { ${looks('ahead', 'right')} move }`)).toBeNull();
-    // It stands still, so it doesn't walk into trouble.
-    expect(extra(`loop { ${looks('ahead')} turn right }`)).toBeNull();
-    expect(extra('')).toBeNull();
+  it('a hint has one more sentence for a script that it isn’t enough for', () => {
+    const extra = (rival: 'patrol' | 'collector' | 'prowler', text: string) => {
+      const { program } = parseScript(text);
+      if (!program) throw new Error(`Not a script: ${text}`);
+      const said = extraHint(rival, program);
+      return said === null ? 'nothing' : /turn left when radar/.test(said) ? 'left' : 'else if';
+    };
+    const [charger, sentry, hunter] = builtInBots.map(({ text }) => text) as [
+      string,
+      string,
+      string,
+    ];
+    const ahead = 'if radar is ahead { shoot }';
+    const left = 'if radar is left { move turn left }';
+    const beside = (text: string, block: string) => [
+      text.replace('loop {', `loop { ${block}`),
+      text.replace(/\}$/, `${block} }`),
+    ];
+    const waiting = hunter.replace(/move(?=\s+\}\s+\}$)/, 'shoot');
+    const watchful = sentry.replace('} else {', '} else if radar is ahead { shoot } else {');
+    for (const [rival, text, says] of [
+      ['patrol', hunter, 'nothing'],
+      ['patrol', waiting, 'nothing'],
+      ['patrol', sentry, 'else if'],
+      ['patrol', watchful, 'nothing'],
+      ['patrol', charger, 'left'],
+      ...[hunter, sentry, charger].flatMap((text) =>
+        beside(text, ahead).map((script) => ['patrol', script, 'else if'] as const),
+      ),
+      ['patrol', sentry.replace('turn right', `${ahead} turn right`), 'else if'],
+      [
+        'patrol',
+        sentry.replace('turn right', `${ahead.slice(0, -1)}} else { turn right }`),
+        'nothing',
+      ],
+      ['collector', waiting, 'nothing'],
+      ['collector', watchful, 'else if'],
+      ['collector', watchful.replace('} else {', `} else ${left} else {`), 'nothing'],
+      ...beside(watchful, left).map((script) => ['collector', script, 'else if'] as const),
+      ['prowler', sentry, 'nothing'],
+      // Wherever the conditions are, and with nothing to add an “else if” to.
+      ['patrol', `loop { loop 2 { ${ahead} else { move } } }`, 'left'],
+      ['patrol', `loop { ${ahead} else { turn right } }`, 'nothing'],
+      ['patrol', 'loop { shoot }', 'nothing'],
+      ['collector', '', 'nothing'],
+    ] as const) {
+      expect(extra(rival, text), `${rival}: ${text}`).toBe(says);
+    }
+    expect(extraHint('patrol', null)).toBeNull();
   });
 
   it('is kept with what has been seen, which never goes back', () => {

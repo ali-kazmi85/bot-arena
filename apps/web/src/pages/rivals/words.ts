@@ -1,4 +1,9 @@
-import { isWonByEnergy, type Condition, type Program, type Statement } from '@bot-arena/contracts';
+import {
+  isWonByEnergy,
+  type Program,
+  type RadarResult,
+  type Statement,
+} from '@bot-arena/contracts';
 import type { RivalId } from '@bot-arena/script/rivals';
 import {
   countShown,
@@ -15,29 +20,47 @@ import { countText, energyNote, outcomes, plural } from '../../ranked/words.ts';
 /** What a rival asks for. */
 export const targetText = (target: number) => `Win ${target} of ${STARTS} starts`;
 
-function* conditionsIn(statements: readonly Statement[]): Generator<Condition> {
+/** Every list of commands in a script, from the outside in. */
+function* listsIn(statements: readonly Statement[]): Generator<readonly Statement[]> {
+  yield statements;
   for (const statement of statements) {
-    if (statement.type === 'loop') yield* conditionsIn(statement.body);
+    if (statement.type === 'loop') yield* listsIn(statement.body);
     if (statement.type !== 'if') continue;
-    for (const { condition, body } of statement.branches) {
-      yield condition;
-      yield* conditionsIn(body);
-    }
-    yield* conditionsIn(statement.else ?? []);
+    for (const { body } of statement.branches) yield* listsIn(body);
+    yield* listsIn(statement.else ?? []);
   }
 }
 
+/** Which way radar has to say for the change that a rival's hint is about. */
+const sides: Partial<Record<RivalId, RadarResult>> = { patrol: 'ahead', collector: 'left' };
+
 /**
- * What a bot needs besides the rival's hint, or `null`. Patrol's hint alone isn't enough for one that
- * asks radar only what is ahead, as Charger does: it turns the long way round (`docs/balance.md`).
+ * What a script needs besides the rival's hint, or `null` (`docs/balance.md` has the measurements).
+ * - Beside another command, the hint's change isn't enough, because the bot does both. So it's about
+ *   a script like Sentry, which has no place for it yet, or one that has it as an `if` of its own.
+ * - One that asks radar only what is ahead, like Charger, turns the long way round.
  */
 export function extraHint(rival: RivalId, program: Program | null): string | null {
-  if (rival !== 'patrol' || !program) return null;
-  const asked = [...conditionsIn(program.body)].flatMap((condition) =>
-    condition.sensor === 'radar' ? [condition.value] : [],
+  const side = sides[rival];
+  if (!program || side === undefined) return null;
+  const lists = [...listsIn(program.body)];
+  const asks = (statement: Statement, way: RadarResult) =>
+    statement.type === 'if' &&
+    statement.branches.some(
+      ({ condition }) => condition.sensor === 'radar' && condition.value === way,
+    );
+  const all = lists.flat();
+  const has = (way: RadarResult) => all.some((statement) => asks(statement, way));
+  const isBeside = lists.some(
+    (list) => list.length > 1 && list.some((statement) => asks(statement, side)),
   );
-  const isOneSided = asked.includes('ahead') && !asked.includes('left') && !asked.includes('right');
-  return isOneSided && JSON.stringify(program.body).includes('"move"')
+  // Hunter asks for every other side, so its last branch is the place for what is ahead.
+  const isMissing = all.some(({ type }) => type === 'if') && !has(side) && !has('left');
+  if (isBeside || isMissing) {
+    return 'Make it an “else if” in your bot’s script, so that it does only that.';
+  }
+  const isOneSided = has('ahead') && !has('left') && !has('right');
+  return rival === 'patrol' && isOneSided && all.some(({ type }) => type === 'move')
     ? 'Your bot looks for it only by turning one way. Have it turn left when radar says left, too.'
     : null;
 }

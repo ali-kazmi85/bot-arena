@@ -252,33 +252,40 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 
 ### What the hints lead to
 
-Each hint names one change (#139). These are the chances of reaching the target in one try with every change that a reader could take it to mean, from 300 challenges each (list `000000`). A test in `packages/match-cli/test/rivals.test.ts` plays them again, on fewer starts.
+Each hint names one change (#139). These are the chances of reaching the target in one try with the ways of doing it that players are most likely to choose, from 300 challenges each (list `000000`). There are others. On another list (`8f3a2c`), no number is more than 4 points away. `packages/match-cli/test/rivals.test.ts` plays most of them again, on fewer starts.
 
-**Patrol: “When radar says it’s ahead, don’t walk up to it. Shoot, and let it come to you.”** It's meant for Hunter and Sentry.
+**Patrol: “When radar says it’s ahead, shoot instead of walking or turning. Let it come to you.”** It's meant for Hunter and Sentry.
 
 | Starter | Change | Chance |
 | --- | --- | --: |
-| Hunter | The last `move` is `shoot`, or both are, or a new branch before `radar is left` says it | 99% |
-| Hunter | The new branch is the first one | 95% |
-| Sentry | A new branch, at the start or the end | 92% |
+| Hunter | The last `move` is `shoot`, or both are, or a new `else if` before `radar is left` says it | 99% |
+| Hunter | The new `else if` is the first one | 95% |
+| Hunter | An `if` of its own, and the last `move` is gone | 99% |
+| Sentry | A new `else if`, at the start or the end, or an `if` and `else` inside the last `else` | 92% |
 | Charger | `move` is `shoot` where radar says ahead | 28% |
 | Charger | The same, and `turn left` when radar says left | 99% |
 | Hunter | Not what it says: only the first `move` is `shoot`, the one after a wall | 0% |
-| Hunter | Not what it says: `shoot` is added, and the bot still walks when the enemy is ahead | 10% or less |
+| Hunter | Not what it says: an `if` of its own, and the bot still walks | 9% to 10% |
+| Sentry | Not what it says: an `if` of its own, and the bot still turns | 0% to 12% |
+| Charger | Not what it says: an `if` of its own, and the bot still walks | 0% |
 
-Among all of Charger's possible changes of one command, one condition or one branch, none passes more than about a third of the time. So for a script like it, which asks radar only what is ahead, the page adds a sentence about turning left.
+An `if` of its own is an easy mistake, since the bot does shoot when radar says ahead. So the page adds a sentence about `else if` for a script that has such an `if`, and for one like Sentry, which has no place for the change yet. Among all of Charger's possible changes of one command, one condition or one branch, none passes more than about a third of the time. So for a script like it, which asks radar only what is ahead, the page adds a sentence about turning left.
 
-**Collector: “When radar says it’s on your left, take one step before you turn.”** The hint before this one needed a loop inside the script. This was found by playing every change of one command, condition or branch to the bots that beat Patrol.
+**Collector: “When radar says it’s on your left, take one step first and then turn left.”** The first hint needed a loop inside the script. This was found by playing every change of one command, condition or branch to the bots that beat Patrol.
 
 | Bot that beats Patrol | Chance before | After |
 | --- | --: | --: |
 | Waiting Hunter | 15% | 82% |
 | Hunter with `shoot` for both moves | 24% | 79% |
-| Hunter with the new branch first | 8% | 66% |
+| Hunter with the new `else if` first | 8% | 66% |
 | Turning Charger | 18% | 77% |
-| Watchful Sentry, which needs a new branch for it | 4% | 65% |
+| Watchful Sentry, with a new `else if` | 4% | 65% |
 
-If a reader also takes the step before turning right, it's 49% to 77% for these. On another list of starts (`8f3a2c`), every number in the second table is within 4 points. The target and the rival are the same as before, so nobody's progress changes. An unedited starter still passes 22% at most.
+- **As an `if` of its own**, it's 84% to 86% for Waiting Hunter and 76% to 78% for Turning Charger, but 28% to 33% for Watchful Sentry, which then turns right again. The sentence about `else if` is there for that one too.
+- **With the step after the turn**, which the hint rules out, it's 48% for Waiting Hunter and 34% for Watchful Sentry.
+- **With a step before turning right too**, it's 49% to 77%.
+
+The target and the rival are the same as before, so nobody's progress changes. An unedited starter still passes 22% at most.
 
 **What else was tried.** The other bots of the tournament were candidates too. These figures are from 2,000 matches each, on the first seeds of the same list.
 

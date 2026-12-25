@@ -111,7 +111,7 @@ export const rivals = [
     id: 'patrol',
     name: 'Patrol',
     description: 'Restless. It walks its rounds along the walls and never stops.',
-    hint: 'When radar says it’s ahead, don’t walk up to it. Shoot, and let it come to you.',
+    hint: 'When radar says it’s ahead, shoot instead of walking or turning. Let it come to you.',
     /** How many of the ten matches the player has to win. */
     target: 7,
     text: patrol,
@@ -120,7 +120,7 @@ export const rivals = [
     id: 'collector',
     name: 'Collector',
     description: 'Greedy. It fetches energy first, then comes for you.',
-    hint: 'When radar says it’s on your left, take one step before you turn.',
+    hint: 'When radar says it’s on your left, take one step first and then turn left.',
     target: 6,
     text: collector,
   },
