@@ -711,7 +711,7 @@ describe('the account', () => {
       const start = page.time;
       let last = start;
       let asked = 0;
-      while (timers.size > 0) {
+      while (page.time - start < 20 * 60_000) {
         pass(1_000);
         if (waiting.length === 0) continue;
         await next().answer(200, me);
@@ -719,6 +719,7 @@ describe('the account', () => {
         asked += 1;
       }
       expect(asked).toBe(11);
+      expect(timers.size).toBe(0);
       expect((last - start) / 60_000).toBeGreaterThan(8);
       expect((last - start) / 60_000).toBeLessThan(12);
       expect(store.getSignOutTrouble()).toBe('unknown');
