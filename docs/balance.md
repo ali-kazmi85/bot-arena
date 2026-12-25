@@ -3,7 +3,7 @@
 Energy breaks ties since engine 1.1.0, by the owner's decision (#90): on equal health, the bot that took more energy wins, after turn 200 and also when both bots are destroyed on the same turn. This is the tournament under that rule, with three bots written for it.
 
 - **One bot dominates: no.** Guard, which waits and never moves, has fallen from first to eighth place, and six bots clearly beat it. The new leader is Hoarder, which fetches energy first and then waits like Guard. Its share of 67% is above the 65% limit, but Dodger clearly beats it, as the only one of the 13 bots. Magpie also fetches energy and guards, and is at the limit too, with 65%. Only Hoarder and Dodger clearly beat it.
-- **Draws are at the limit: 25%**, down from 43%. The verdict goes either way, depending on the seeds. Of six lists, two say “yes”, too common, and four say “no”, with 24.7% to 25.2%: see [What the results mean](#what-the-results-mean).
+- **Draws are at the limit: 25%**, down from 43%. The verdict goes either way, depending on the seeds. All six lists of seeds give between 24.7% and 25.2%. For two of them the command says “yes”, too common, and for four “no”: see [What the results mean](#what-the-results-mean).
 - **Part of that is the new bots.** With the ten bots from before, draws are 29%, still above the limit.
 
 ## What counts as a problem
