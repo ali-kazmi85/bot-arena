@@ -601,7 +601,7 @@ test('progress goes on through a reload and a server that is away, and is said o
   await expect(page.getByRole('alert')).toBeHidden();
 
   now = ranked;
-  await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  await expect(heading(page)).toHaveText('Hunter climbed to 1220', finished);
   await expect(spoken).toHaveText('The ranking is done. Hunter climbed to 1220.');
   await expect(page).toHaveTitle('Ranked results · Bot Arena');
   const last = asked;

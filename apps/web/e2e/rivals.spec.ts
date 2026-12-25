@@ -493,6 +493,27 @@ test('in a browser that stores nothing, a rival can be beaten until the reload',
   await expect.poll(() => statuses(page)).toEqual(['Open', 'Locked', 'Locked']);
 });
 
+test('a win is kept in storage that is nearly full', async ({ page }) => {
+  await store(page, mine);
+  await put(page, {
+    spare: 'x'.repeat(10),
+    [`${CHALLENGE_KEY}old`]: challenge('LLLLLLLLLL', 10).replace('"playedAt":5', '"playedAt":1'),
+    [key]: challenge('WWWWWWWWWW', 9),
+  });
+  await fill(page);
+  // Enough for one more square, but not for the rival.
+  await page.evaluate(() => {
+    localStorage.removeItem('spare');
+  });
+  await openStill(page, RIVALS);
+  await page.clock.runFor(500);
+  await expect(count(page)).toContainText('You beat Patrol!');
+  await expect(page.getByText('can’t store')).toHaveCount(0);
+  expect((await beatenIn(page)).beaten).toEqual(['patrol']);
+  const kept = Object.keys(await stored(page)).filter((name) => name.startsWith(CHALLENGE_KEY));
+  expect(kept).toEqual([key]);
+});
+
 test('a challenge works with only the keyboard, and is said as it goes', async ({ page }) => {
   await fixSeeds(page);
   await store(page, mine);
