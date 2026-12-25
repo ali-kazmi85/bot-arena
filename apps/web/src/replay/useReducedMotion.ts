@@ -10,5 +10,7 @@ function subscribe(listener: () => void) {
   };
 }
 
+export const prefersReducedMotion = () => query().matches;
+
 /** Whether the player asked their system for less motion. Follows a change at once. */
-export const useReducedMotion = () => useSyncExternalStore(subscribe, () => query().matches);
+export const useReducedMotion = () => useSyncExternalStore(subscribe, prefersReducedMotion);

@@ -14,7 +14,8 @@ import { loadBlockEditor } from '../workshop/LazyBlockEditor.tsx';
 import { loadTextEditor } from '../workshop/LazyTextEditor.tsx';
 import { SaveNotice } from '../workshop/SaveNotice.tsx';
 import { scriptLink } from '../workshop/workshopLink.ts';
-import { lastTurns } from './lastTurns.ts';
+import { justRun, lastTurns } from './lastTurns.ts';
+import { hidesResult, noteResultShown } from './replayLink.ts';
 import styles from './ReplayPage.module.css';
 import { TestBar } from './TestBar.tsx';
 
@@ -49,14 +50,24 @@ const notFound = {
 
 export function PracticeReplayPage() {
   const { id = '' } = useParams();
-  const { key } = useLocation();
-  const visit = `${key} ${id}`;
-  return <Visit key={visit} visit={visit} id={id} />;
+  const location = useLocation();
+  const visit = `${location.key} ${id}`;
+  return <Visit key={visit} visit={visit} id={id} isHidden={hidesResult(location.state)} />;
 }
 
-function Visit({ visit, id }: { visit: string; id: string }) {
+interface VisitProps {
+  visit: string;
+  id: string;
+  /** Whether the player hasn't seen the result yet. */
+  isHidden: boolean;
+}
+
+function Visit({ visit, id, isHidden }: VisitProps) {
   const [{ found, inTest, isOfTest }] = useState(() => findWatched(id));
-  if (found.match) return <Found {...found} {...{ inTest, visit }} />;
+  if (found.match) {
+    const startsItself = isHidden && justRun.has(id) && !lastTurns.has(visit);
+    return <Found {...found} {...{ inTest, visit, isHidden, startsItself }} />;
+  }
   const { title, message } =
     isOfTest && found.reason === 'missing' ? missing(`${KEPT} tests`) : notFound[found.reason];
   return (
@@ -71,13 +82,14 @@ function Visit({ visit, id }: { visit: string; id: string }) {
   );
 }
 
-type FoundProps = Extract<FoundMatch, { match: object }> & {
-  /** The test it was one of. */
-  inTest: InTest | null;
-  visit: string;
-};
+type FoundProps = Extract<FoundMatch, { match: object }> &
+  Omit<VisitProps, 'id'> & {
+    /** The test it was one of. */
+    inTest: InTest | null;
+    startsItself: boolean;
+  };
 
-function Found({ match, problem, inTest, visit }: FoundProps) {
+function Found({ match, problem, inTest, visit, isHidden, startsItself }: FoundProps) {
   // The log and the traces aren't stored, so the match is played again (ADR-006).
   const [played] = useState(() => playAgain(match));
   const { seed, opponent, script } = match;
@@ -118,7 +130,9 @@ function Found({ match, problem, inTest, visit }: FoundProps) {
         {...{ ...played, cast, script }}
         kind="practice"
         start={lastTurns.get(visit)}
-        onTurn={(turn) => lastTurns.set(visit, turn)}
+        onTurn={(place) => lastTurns.set(visit, place)}
+        onReveal={noteResultShown}
+        {...{ isHidden, startsItself }}
       />
     </div>
   );

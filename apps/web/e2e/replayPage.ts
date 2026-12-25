@@ -46,7 +46,14 @@ const showIn =
         window.replay.show(props, chosen ?? undefined);
       },
       [
-        { log: fight.log, cast: { names }, kind: 'practice' as const, ...shown },
+        {
+          log: fight.log,
+          cast: { names },
+          kind: 'practice' as const,
+          // At the start, wherever the first hit is.
+          start: { turn: 0, seen: 0 },
+          ...shown,
+        },
         view ?? null,
       ] as const,
     );

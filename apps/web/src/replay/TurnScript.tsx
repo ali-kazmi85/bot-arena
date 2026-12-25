@@ -23,6 +23,8 @@ interface Props {
   turn: number;
   cast: Cast;
   editLink?: ((place: EditPlace) => ReactNode) | undefined;
+  /** Whether a hit of this turn is still to come, and has to stay a secret. */
+  isUndecided?: boolean;
 }
 
 const NOTHING_RAN: readonly TraceStep[] = [];
@@ -37,7 +39,7 @@ const useRanLines = (
 ) => useMemo(() => script && ranLines(script, steps, isTaken), [script, steps, isTaken]);
 
 /** The script of a bot, with what it did in a turn. Shows nothing if there is none to show. */
-export function TurnScript({ replay, turn, cast, editLink }: Props) {
+export function TurnScript({ replay, turn, cast, editLink, isUndecided = false }: Props) {
   const { log, scripts, traces } = replay;
   const id = useId();
   const [chosen, setChosen] = useState(cast.you ?? 'A');
@@ -46,9 +48,11 @@ export function TurnScript({ replay, turn, cast, editLink }: Props) {
   const script = bot && scripts[bot];
   const steps = (bot && traces[bot]?.turns[turn - 1]?.steps) ?? NOTHING_RAN;
   const events = log.turns[turn - 1]?.events ?? [];
-  const isTaken = events.some(
-    (event) => 'bot' in event && event.bot === bot && ACTED.has(event.type),
-  );
+  const own = events.filter((event) => 'bot' in event && event.bot === bot);
+  // An action that isn't there would say that the bot is about to be destroyed.
+  const isTaken =
+    own.some(({ type }) => ACTED.has(type)) ||
+    (isUndecided && !own.some(({ type }) => type === 'idle'));
   const ran = useRanLines(script, steps, isTaken);
   if (!script || !ran) return null;
 

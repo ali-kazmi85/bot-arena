@@ -5,6 +5,7 @@ import { matchFixtures } from '../../../../../packages/contracts/fixtures/index.
 import { generatedMatches } from '../../../../../packages/engine/test/generated.ts';
 import { accountOf, plainText } from '../account.ts';
 import { fakePage } from '../fakePage.ts';
+import { pacesOf } from '../pace.ts';
 import { pictureOf } from '../picture.ts';
 import { Playback, SPEEDS, type Speed } from '../playback.ts';
 import { at, testLog } from '../testMatch.ts';
@@ -16,12 +17,18 @@ interface Options {
   you?: BotId | undefined;
   speed?: Speed;
   isStill?: boolean;
+  /** Whether to play through quiet parts quickly. */
+  skims?: boolean;
 }
 
 /** A replay that lists what is to be heard, and what is drawn at that moment. */
-function watch(log: EventLog, { you = 'A', speed = 1, isStill = false }: Options = {}) {
+function watch(
+  log: EventLog,
+  { you = 'A', speed = 1, isStill = false, skims = false }: Options = {},
+) {
   const page = fakePage();
-  const playback = new Playback(log.turns.length, page.page);
+  const paces = skims ? pacesOf(log) : [];
+  const playback = new Playback(log.turns.length, page.page, { paces });
   playback.setSpeed(speed);
   const heard: { name: SoundName; turn: number; progress: number; drawn: string[] }[] = [];
   const calls: string[] = [];
@@ -329,4 +336,29 @@ it('has nothing for moves, turns and idle bots, which could tell what a script d
   const replay = watch(log);
   play(replay);
   expect(replay.calls).toEqual(['start', 'end']);
+});
+
+it('is silent in the parts that are played through quickly, and the same everywhere else', () => {
+  let silent = 0;
+  for (const [name, log] of realMatches) {
+    const paces = pacesOf(log);
+    for (const [speed, ms] of [
+      [1, 17],
+      [4, 100],
+    ] as const) {
+      const replay = watch(log, { speed, skims: true });
+      play(replay, ms);
+      const { heard } = replay;
+      const loud = expected(log).filter((cue) => paces[parseInt(cue)] === 'chosen');
+      silent += expected(log).length - loud.length;
+      expect(
+        heard.slice(0, -1).map((cue) => `${cue.turn} ${cue.name}`),
+        name,
+      ).toEqual(expect.arrayContaining(loud));
+      expect(heard, name).toHaveLength(loud.length + 1);
+      for (const cue of heard.slice(0, -1)) expect(cue.drawn, name).toContain(cue.name);
+      expect(heard.at(-1), name).toMatchObject({ turn: log.turns.length, progress: 1 });
+    }
+  }
+  expect(silent).toBeGreaterThan(100);
 });

@@ -5,10 +5,11 @@ import { describeState, isTriangle, type Cast } from './cast.ts';
 import { EffectShape, SensorShape } from './Effects.tsx';
 import styles from './GridViewer.module.css';
 import { MAPS } from './maps.ts';
+import { stateAt } from './openReplay.ts';
 import { pictureOf } from './picture.ts';
 import { botIn, otherBot, turnView } from './turnView.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
-import { phaseOf, type ViewerProps } from './viewer.ts';
+import { drawsSensors, phaseOf, type ViewerProps } from './viewer.ts';
 
 const LINES = Array.from({ length: GRID_SIZE - 1 }, (_, index) => index + 1)
   .map((n) => `M${n} 0V${GRID_SIZE}M0 ${n}H${GRID_SIZE}`)
@@ -76,8 +77,15 @@ function Tag({ cast, bot, isAbove, x, y }: TagProps) {
 export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps) {
   const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
   const isStill = useReducedMotion();
+  /** The turn that has come to its end on the screen. */
+  const shown = useSyncExternalStore(playback.subscribe, () =>
+    isStill ? playback.turn : playback.shown,
+  );
   const progress = useSyncExternalStore(playback.subscribe, () =>
     isStill ? 1 : playback.progress,
+  );
+  const hasSensors = useSyncExternalStore(playback.subscribe, () =>
+    drawsSensors(playback, showSensors),
   );
   const view = useMemo(() => turnView(replay, turn), [replay, turn]);
   const { after } = view;
@@ -100,10 +108,15 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
 
   return (
     <div className={styles.stage}>
-      <div className={styles.arena} role="img" aria-label={describeState(cast, after)}>
+      <div
+        className={styles.arena}
+        role="img"
+        // Not where the bots will be at the end of this turn, while that can't be seen yet.
+        aria-label={describeState(cast, stateAt(replay.log, shown))}
+      >
         <svg viewBox={VIEW_BOX}>
           <Floor map={MAPS[replay.log.mapId]} />
-          {showSensors &&
+          {hasSensors &&
             sensors.map((effect, index) => <SensorShape key={index} effect={effect} />)}
           {bots.map(({ id, x, y, angle, health }) => (
             <g key={id} data-part={`bot-${id}`} transform={`${middle({ x, y })} rotate(${angle})`}>

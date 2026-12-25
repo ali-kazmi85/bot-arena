@@ -54,6 +54,24 @@
   font: 400 1em var(--font-code);
 }
 
+/* What the match is, and the way to its result or its beginning. */
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
+
+.about button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-you);
+  font: 600 var(--text-small) / 1.3 var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .view {
   display: flex;
   flex-wrap: wrap;
@@ -83,6 +101,23 @@
   height: 20px;
   margin: 0;
   accent-color: var(--color-sensor);
+}
+
+.steady {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.steady input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-text);
 }
 
 .side {
@@ -229,6 +264,12 @@
 
 /* One below the other, with the health above the arena and the account below the controls. */
 @media (width < 1000px) {
+  /* Big enough for a finger. */
+  .about button,
+  .steady {
+    min-height: 44px;
+  }
+
   .player {
     display: flex;
     flex-direction: column;

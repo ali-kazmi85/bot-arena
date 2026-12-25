@@ -1,20 +1,33 @@
-import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '../ui/Button.tsx';
 import { resultHeading } from './account.ts';
 import { CameraModel, type CameraName } from './cameraModel.ts';
 import { Health } from './Health.tsx';
 import { keyMoments } from './moments.ts';
+import { openingTurn, type Pace } from './pace.ts';
 import { SPEEDS } from './playback.ts';
 import styles from './ReplayPlayer.module.css';
 import { useShortcuts } from './shortcuts.ts';
 import { SoundControls, SoundNote } from './sound/SoundControls.tsx';
 import { useSound } from './sound/useSound.ts';
+import { steadySetting } from './steadySetting.ts';
+import { momentsUntil, versusHeading } from './suspense.ts';
 import { Timeline } from './Timeline.tsx';
 import { TurnAccount } from './TurnAccount.tsx';
 import { TurnScript, type EditPlace } from './TurnScript.tsx';
 import type { ViewerProps } from './viewer.ts';
 import { Viewers } from './Viewers.tsx';
 import { ViewerSwitch } from './ViewerSwitch.tsx';
+import { useTurn } from './useTurn.ts';
 import { useViewerChoice } from './useViewerChoice.ts';
 import { Words } from './Words.tsx';
 
@@ -34,6 +47,13 @@ const KEYS: Record<CameraName, string> = {
     'Space plays or pauses, arrows step, Home and End jump, Shift+arrows orbit, Escape ends orbit.',
   follow:
     'Space plays or pauses, left and right arrows step, Home and End jump, Escape goes overhead.',
+};
+
+/** Why the replay is faster than the player asked for. */
+const NOTES: Record<Pace, string | null> = {
+  chosen: null,
+  quiet: 'Nothing much happens for a while, so this part plays faster.',
+  ending: 'No more hits or energy before the end, so the rest plays quickly.',
 };
 
 const ICONS = {
@@ -65,6 +85,29 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
   const sound = useSound(replay.log, cast.you, playback);
   useShortcuts(playback, camera);
   const { lastTurn } = playback;
+  const isHidden = useSyncExternalStore(playback.subscribe, () => playback.isHidden);
+  const [wasHidden] = useState(isHidden);
+  const seen = useSyncExternalStore(playback.subscribe, () => playback.seen);
+  const isSteady = useSyncExternalStore(playback.subscribe, () => playback.isSteady);
+  const pace = useSyncExternalStore(playback.subscribe, () => playback.pace);
+  const now = useTurn(replay, playback);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const note = NOTES[pace];
+
+  const onHeaderButton = ({ detail }: MouseEvent) => {
+    // By the second click of a double click, the button is the other one.
+    if (detail > 1) return;
+    if (isHidden) {
+      flushSync(() => {
+        playback.reveal();
+      });
+      // So that a screen reader says the result.
+      heading.current?.focus();
+    } else {
+      playback.goTo(0);
+      playback.play();
+    }
+  };
 
   return (
     <section
@@ -81,12 +124,23 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
       <div className={styles.main}>
         <div className={styles.header}>
           <div>
-            <h1>
-              <Words sentence={resultHeading(replay.log, cast)} cast={cast} />
+            <h1 ref={heading} tabIndex={-1}>
+              <Words
+                sentence={isHidden ? versusHeading(cast) : resultHeading(replay.log, cast)}
+                cast={cast}
+              />
             </h1>
-            <p>
-              {MATCH_KINDS[kind]}, seed <code>{replay.log.seed}</code>
-            </p>
+            <div className={styles.about}>
+              <p>
+                {MATCH_KINDS[kind]}, seed <code>{replay.log.seed}</code>
+              </p>
+              {/* One button, so that the focus stays on it when the match ends. */}
+              {(wasHidden || openingTurn(replay.log) > 0) && (
+                <button type="button" onClick={onHeaderButton}>
+                  {isHidden ? 'Show result' : 'Watch from the beginning'}
+                </button>
+              )}
+            </div>
           </div>
           <div className={styles.view}>
             {Object.keys(replay.traces).length > 0 && (
@@ -107,7 +161,21 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
         <div className={styles.play}>
           <Viewers {...{ choice, camera, replay, playback, cast, showSensors }} />
           <div className={styles.controls}>
-            <Timeline {...{ playback, turn, moments }}>
+            <Timeline
+              {...{ playback, turn, isHidden }}
+              moments={isHidden ? momentsUntil(moments, seen) : moments}
+            >
+              <label className={styles.steady}>
+                <input
+                  type="checkbox"
+                  checked={isSteady}
+                  onChange={({ currentTarget: { checked } }) => {
+                    steadySetting.save(checked);
+                    playback.setSteady(checked);
+                  }}
+                />
+                Steady speed
+              </label>
               <SoundControls sound={sound} />
             </Timeline>
             <div className={styles.row}>
@@ -135,7 +203,8 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
               </Button>
               <Button
                 variant="secondary"
-                aria-disabled={turn === lastTurn}
+                // While the length is hidden, this mustn't tell that the last turn has begun.
+                aria-disabled={!isHidden && turn === lastTurn}
                 onClick={() => {
                   playback.goTo(turn + 1);
                 }}
@@ -162,12 +231,14 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
               </div>
               <p className={styles.turn}>
                 <strong>{turn === 0 ? 'Start' : `Turn ${turn}`}</strong>{' '}
-                {turn === 0
-                  ? `of ${lastTurn} ${lastTurn === 1 ? 'turn' : 'turns'}`
-                  : `of ${lastTurn}`}
+                {isHidden
+                  ? null
+                  : turn === 0
+                    ? `of ${lastTurn} ${lastTurn === 1 ? 'turn' : 'turns'}`
+                    : `of ${lastTurn}`}
               </p>
             </div>
-            <SoundNote sound={sound}>
+            <SoundNote sound={sound} now={note}>
               <p className={styles.keys}>Keyboard: {KEYS[cameraName]}</p>
             </SoundNote>
           </div>
@@ -175,11 +246,18 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
       </div>
       <div className={styles.side}>
         <div className={styles.health}>
-          <Health {...{ replay, playback, cast }} />
+          <Health {...{ cast, now }} />
         </div>
         <div className={styles.turnPanel}>
-          <TurnAccount {...{ log: replay.log, turn, isPlaying, cast }} />
-          <TurnScript {...{ replay, turn, cast, editLink }} />
+          <TurnAccount
+            {...{ log: replay.log, turn, isPlaying, cast, isHidden }}
+            phase={now}
+            note={pace === 'ending' ? note : null}
+          />
+          <TurnScript
+            {...{ replay, turn, cast, editLink }}
+            isUndecided={isHidden && !now.hasActed}
+          />
         </div>
       </div>
     </section>

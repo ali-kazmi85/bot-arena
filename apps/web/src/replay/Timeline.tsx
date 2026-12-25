@@ -1,4 +1,5 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { MAX_TURNS } from '@bot-arena/contracts';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Mark, Moment } from './moments.ts';
 import { placeInRow } from './moments.ts';
 import type { Playback } from './playback.ts';
@@ -36,15 +37,44 @@ interface Props {
   playback: Playback;
   turn: number;
   moments: readonly Moment[];
+  /** Whether the length of the match is a secret. The timeline is then as long as a match can be. */
+  isHidden: boolean;
   /** What is above the timeline, on its right. */
   children: ReactNode;
 }
 
-export function Timeline({ playback, turn, moments, children }: Props) {
+/**
+ * How many turns the timeline has. While its thumb is held, that stays the same, so that the thumb
+ * doesn't leave the pointer when the player drags it to the end and the length is no longer a secret.
+ */
+function useScale(lastTurn: number, isHidden: boolean) {
+  const scale = isHidden ? MAX_TURNS : lastTurn;
+  const [held, setHeld] = useState<number | null>(null);
+  const isHeld = held !== null;
+  useEffect(() => {
+    if (!isHeld) return;
+    const letGo = () => {
+      setHeld(null);
+    };
+    window.addEventListener('pointerup', letGo);
+    window.addEventListener('pointercancel', letGo);
+    return () => {
+      window.removeEventListener('pointerup', letGo);
+      window.removeEventListener('pointercancel', letGo);
+    };
+  }, [isHeld]);
+  const hold = () => {
+    setHeld(scale);
+  };
+  return [held ?? scale, hold] as const;
+}
+
+export function Timeline({ playback, turn, moments, isHidden, children }: Props) {
   const { lastTurn } = playback;
+  const [scale, hold] = useScale(lastTurn, isHidden);
   const [row, room] = useWidth();
   const boxes = moments.map(({ turn: at, marks }) => ({
-    center: THUMB / 2 + (at / lastTurn) * (room - THUMB),
+    center: THUMB / 2 + (at / scale) * (room - THUMB),
     width: marks.length * MARK + 4,
   }));
   const places = placeInRow(boxes, room);
@@ -52,7 +82,12 @@ export function Timeline({ playback, turn, moments, children }: Props) {
   return (
     <>
       <div className={styles.top}>
-        <p className={styles.caption}>Key moments: select a marker to jump to it</p>
+        <p className={styles.caption}>
+          Key moments
+          <span className={styles.hint}>
+            {isHidden ? ' appear here as they happen' : ': select a marker to jump to it'}
+          </span>
+        </p>
         {children}
       </div>
       <ul className={styles.moments} ref={row} aria-label="Key moments">
@@ -82,18 +117,19 @@ export function Timeline({ playback, turn, moments, children }: Props) {
           {/* Up to the middle of the thumb. */}
           <div
             className={styles.played}
-            style={{ width: `calc(${THUMB / 2}px + ${turn / lastTurn} * (100% - ${THUMB}px))` }}
+            style={{ width: `calc(${THUMB / 2}px + ${turn / scale} * (100% - ${THUMB}px))` }}
           />
         </div>
         <input
           type="range"
           min={0}
-          max={lastTurn}
+          max={scale}
           value={turn}
           aria-label="Turn"
-          aria-valuetext={turn === 0 ? 'Start' : `Turn ${turn} of ${lastTurn}`}
+          aria-valuetext={turn === 0 ? 'Start' : `Turn ${turn}${isHidden ? '' : ` of ${lastTurn}`}`}
           // The thumb mustn't move away while it's held.
           onPointerDown={() => {
+            hold();
             playback.pause();
           }}
           onChange={(event) => {

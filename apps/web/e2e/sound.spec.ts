@@ -7,7 +7,7 @@ import { RECIPES } from '../src/replay/sound/recipes.ts';
 import { render, SAMPLE_RATE } from '../src/replay/sound/synth.ts';
 import { matchFixtures } from '../../../packages/contracts/fixtures/index.ts';
 import type { EventLog } from '../../../packages/contracts/src/index.ts';
-import { at, testLog } from '../src/replay/testMatch.ts';
+import { at, testLog, type TestTurn } from '../src/replay/testMatch.ts';
 import { boxOf, layoutProblems, stored, textSmallerThan } from './page.ts';
 import {
   arena,
@@ -63,6 +63,50 @@ test.describe('with a stand-in for Web Audio', () => {
   test.beforeEach(async ({ page, replayPage }) => {
     expect(replayPage).toBeUndefined();
     await page.evaluate(STAND_IN);
+  });
+
+  test('the parts that play quickly are silent, and what comes after them isn’t', async ({
+    page,
+  }) => {
+    // A shot and a wall on every turn, but only one that hits.
+    const busy = (hits: boolean): TestTurn => ({
+      events: [
+        { type: 'shot', bot: 'A', x: 6, y: 5 },
+        ...(hits ? [{ type: 'hit', bot: 'B', health: 2 } as const] : []),
+        { type: 'move-failed', bot: 'B', reason: 'wall' },
+      ],
+    });
+    const turns = Array.from({ length: 60 }, (_, index) => busy(index === 29));
+    const log = testLog({ A: at(3, 5, 'east'), B: at(6, 5, 'west') }, turns);
+    await page.evaluate(
+      (shown) => {
+        window.replay.show(shown, '2D grid', false);
+      },
+      { log, cast: you, kind: 'practice' as const, isHidden: true },
+    );
+    await sound(page).click();
+    await button(page, 'Play').click();
+    const byTurn = new Map<number, number>();
+    let count = 0;
+    while (await button(page, 'Pause').isVisible()) {
+      await page.clock.runFor(16);
+      const { length } = await played(page);
+      const turn = Number(await timeline(page).inputValue());
+      if (length > count) byTurn.set(turn, (byTurn.get(turn) ?? 0) + length - count);
+      count = length;
+      // Never more than one turn's sounds together.
+      expect((await heardNow(page)).length).toBeLessThanOrEqual(3);
+    }
+    expect([...byTurn]).toEqual([
+      ...[1, 2, 3].map((turn) => [turn, 2]),
+      ...[27, 28, 29].map((turn) => [turn, 2]),
+      ...[
+        [30, 3],
+        [31, 2],
+        [60, 1],
+      ],
+    ]);
+    expect((await played(page)).at(-1)).toBe('end');
   });
 
   for (const view of ['3D arena', '2D grid'] as const) {

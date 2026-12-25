@@ -12,7 +12,7 @@ import { MAPS } from '../maps.ts';
 import { stateAt } from '../openReplay.ts';
 import { turnView, type TurnView } from '../turnView.ts';
 import { useReducedMotion } from '../useReducedMotion.ts';
-import { phaseIn, type ViewerProps } from '../viewer.ts';
+import { drawsSensors, phaseIn, type ViewerProps } from '../viewer.ts';
 import { followedAt, openArena } from './arena.ts';
 import styles from './ArenaViewer.module.css';
 import { CameraSwitch } from './CameraSwitch.tsx';
@@ -35,9 +35,12 @@ export function ArenaViewer({
   camera,
   onProblem,
 }: ArenaViewerProps) {
-  const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
   const cameraName = useSyncExternalStore(camera.subscribe, () => camera.name);
   const isStill = useReducedMotion();
+  /** The turn that has come to its end on the screen. */
+  const shown = useSyncExternalStore(playback.subscribe, () =>
+    isStill ? playback.turn : playback.shown,
+  );
   const stage = useRef<HTMLDivElement>(null);
   const [nameA, nameB] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   /** Where the pointer was last, while it's dragged. */
@@ -82,9 +85,10 @@ export function ArenaViewer({
     const draw = () => {
       const phase = phaseIn(playback, isStill);
       const { turn: now } = playback;
-      if (!view || !last.startsWith(`${now},`)) {
+      const hasSensors = drawsSensors(playback, showSensors);
+      if (!view || !last.startsWith(`${now},${hasSensors},`)) {
         const { sensors, ...seen } = turnView(replay, now);
-        view = { ...seen, sensors: showSensors ? sensors : [] };
+        view = { ...seen, sensors: hasSensors ? sensors : [] };
       }
       const { name, angle } = camera;
       // With less motion, a turn is over as soon as it starts, for the camera too.
@@ -93,7 +97,7 @@ export function ArenaViewer({
       const place = follow && followedAt(view, follow);
       // Nothing moves at the end of a turn, or when only the speed is changed.
       const moment = [
-        ...[now, phase.act, phase.move, phase.rise, phase.hasArrived],
+        ...[now, hasSensors, phase.act, phase.move, phase.rise, phase.hasArrived],
         ...[name, angle.turn, angle.tilt, place?.x, place?.y],
       ].join();
       if (moment === last) return;
@@ -132,7 +136,8 @@ export function ArenaViewer({
         className={`${styles.stage} ${cameraName === 'orbit' ? styles.orbit : ''}`}
         ref={stage}
         role="img"
-        aria-label={describeState(cast, stateAt(replay.log, turn))}
+        // Not where the bots will be at the end of this turn, while that can't be seen yet.
+        aria-label={describeState(cast, stateAt(replay.log, shown))}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
       >

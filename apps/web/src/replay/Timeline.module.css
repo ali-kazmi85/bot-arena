@@ -5,6 +5,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 12px;
+  container-type: inline-size;
+}
+
+/* So that the controls beside the caption don't need a row of their own. */
+@container (width < 610px) {
+  .hint {
+    display: none;
+  }
 }
 
 .caption {

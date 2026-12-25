@@ -64,12 +64,17 @@ interface Server {
 }
 
 /** A server that would show every script to anyone. */
-async function serve(page: Page, players: Record<BotId, Player>, viewer: Player | null) {
+async function serve(
+  page: Page,
+  players: Record<BotId, Player>,
+  viewer: Player | null,
+  seed = '000004',
+) {
   const scripts = {
     A: players.A.builtIn ? builtInPrograms.sentry : submitted,
     B: players.B.builtIn ? builtInPrograms.sentry : submitted,
   };
-  const { log, traces } = playMatch({ map: arena1, seed: '000004', scripts });
+  const { log, traces } = playMatch({ map: arena1, seed, scripts });
   const traceOf = (bot: BotId): MatchTrace =>
     players[bot].builtIn
       ? { builtIn: true, name: 'Sentry', script: scripts[bot], trace: traces[bot] }
@@ -186,6 +191,38 @@ for (const [who, viewer] of [
     await expect(page.getByText(/^Turn 2 of \d+$/)).toBeVisible();
   });
 }
+
+test('a ranked match shows its result and opens shortly before the first hit, for everyone', async ({
+  page,
+}) => {
+  const beginning = page.getByRole('button', { name: 'Watch from the beginning' });
+  for (const viewer of [null, me]) {
+    // The first hit is on turn 5 from the first of these starts. From the other one, there is none.
+    for (const [seed, counter] of [
+      ['00013a', 'Turn 1 of 7'],
+      ['000004', 'Start of 200 turns'],
+    ] as const) {
+      await page.unrouteAll();
+      await serve(page, { A: me, B: sentry }, viewer, seed);
+      for (const again of [false, true]) {
+        if (again) await page.reload();
+        else await open(page, ADDRESS);
+        await expect(page.getByText(counter, { exact: true })).toBeVisible();
+        await expect(heading(page)).toHaveText(/ (beat|drew|and Sentry drew).* on turn \d+/);
+        await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Show result' })).toHaveCount(0);
+      }
+      if (seed === '000004') {
+        await expect(beginning).toHaveCount(0);
+        continue;
+      }
+      await timeline(page).fill('5');
+      await beginning.click();
+      await expect(page.getByText('Turn 1 of 7', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    }
+  }
+});
 
 test('against a built-in bot, everyone sees that one’s script, and only that one’s', async ({
   page,
