@@ -315,3 +315,16 @@ describe('parts that must agree', () => {
     ).toBe(true);
   });
 });
+
+it('says of a match in a series that energy won it, or says nothing', () => {
+  const [, halfway] = apiExamples.getVersion.success;
+  const [series] = halfway?.ranking.series ?? [];
+  if (!series) throw new Error('An example is missing.');
+  const [first, ...rest] = series.matches;
+  const accepts = (change: object) =>
+    seriesSchema.safeParse({ ...series, matches: [{ ...first, ...change }, ...rest] }).success;
+  expect([accepts({}), accepts({ byEnergy: true })]).toEqual([true, true]);
+  for (const byEnergy of [false, null, 1, 'true', '', {}, []]) {
+    expect(accepts({ byEnergy }), JSON.stringify(byEnergy)).toBe(false);
+  }
+});

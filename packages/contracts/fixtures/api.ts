@@ -240,6 +240,15 @@ export const apiExamples: Examples = {
       {
         matches: [
           {
+            id: id(5, 4),
+            playedAt: '2026-12-22T10:15:00.300Z',
+            bot: 'A',
+            opponent: hunter,
+            outcome: 'win',
+            reason: 'turn-limit-energy',
+            turns: 200,
+          },
+          {
             id: id(5, 2),
             playedAt: '2026-12-22T10:15:00.250Z',
             bot: 'B',
