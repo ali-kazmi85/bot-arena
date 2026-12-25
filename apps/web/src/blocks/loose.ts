@@ -12,8 +12,6 @@ function overlaps(a: Blockly.utils.Rect, b: Blockly.utils.Rect): boolean {
   );
 }
 
-/** The part of the workspace's height that the page's list of problems can cover, at most. */
-const COVERED = 0.4;
 const lists = new WeakMap<Blockly.WorkspaceSvg, Element>();
 
 /** Keeps blocks that come loose from under `side`, where the page then lists them at the bottom. */
@@ -28,7 +26,9 @@ function coveredBy(workspace: Blockly.WorkspaceSvg): Blockly.utils.Rect[] {
   const { Coordinate, Rect, svgMath } = Blockly.utils;
   const at = (x: number, y: number) =>
     svgMath.screenToWsCoordinates(workspace, new Coordinate(x, y));
-  const start = at(box.left, box.bottom - box.height * COVERED);
+  // The most that BlockProblems.module.css lets it have.
+  const height = Math.max(0.4 * box.height, 280);
+  const start = at(box.left, box.bottom - height);
   const end = at(box.right, box.bottom);
   return [new Rect(start.y, end.y, start.x, end.x)];
 }

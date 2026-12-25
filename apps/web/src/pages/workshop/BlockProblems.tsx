@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import type { BlockProblem } from '../../blocks/index.ts';
 import styles from './BlockProblems.module.css';
+import { useWholeRows } from './useWholeRows.ts';
 
 interface Props {
   problems: BlockProblem[];
@@ -13,6 +14,7 @@ interface Props {
 export function BlockProblems({ problems, onShow, onDelete }: Props) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const { list, more, count } = useWholeRows();
   return (
     <section className={styles.problems} aria-labelledby={id}>
       <h2 id={id} ref={heading} tabIndex={-1}>
@@ -20,7 +22,7 @@ export function BlockProblems({ problems, onShow, onDelete }: Props) {
           {problems.length === 1 ? '1 problem to fix' : `${problems.length} problems to fix`}
         </span>
       </h2>
-      <ul>
+      <ul ref={list} onScroll={count}>
         {problems.map((problem, index) => (
           <li key={index}>
             <span className={styles.mark} aria-hidden="true">
@@ -58,6 +60,8 @@ export function BlockProblems({ problems, onShow, onDelete }: Props) {
           </li>
         ))}
       </ul>
+      {/* A screen reader has the whole list anyway. */}
+      <p className={styles.more} ref={more} aria-hidden="true" />
     </section>
   );
 }

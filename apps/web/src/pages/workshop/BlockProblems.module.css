@@ -2,12 +2,12 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   align-self: flex-end;
   width: min(320px, 100%);
-  /* `COVERED` in blocks/loose.ts is about this too. */
-  max-height: 40%;
-  padding: 12px 0;
+  /* Room for two problems at least, and for how many are below. `coveredBy` in blocks/loose.ts has the same height. */
+  max-height: max(40%, 280px);
+  padding: 12px 0 8px;
   border: 1px solid var(--color-line-control);
   background: var(--color-surface);
 }
@@ -23,8 +23,10 @@
   gap: 8px;
   min-height: 0;
   margin: 0;
-  padding: 0 16px;
+  /* Above and below, for the ring around a button that has the focus. */
+  padding: 6px 16px;
   overflow-y: auto;
+  scroll-padding-block: 6px;
   list-style: none;
 }
 
@@ -32,6 +34,13 @@
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   gap: 12px;
+}
+
+.more {
+  padding-inline: 16px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  text-align: center;
 }
 
 .buttons {

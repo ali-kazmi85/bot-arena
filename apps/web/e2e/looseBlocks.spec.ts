@@ -62,6 +62,10 @@ test('a loose block has a button that deletes it, and one Undo brings it back', 
   await expect(deletes(page)).toHaveAccessibleDescription(
     '“shoot” isn’t joined to the rest of the script. Join it on, or delete it.',
   );
+  expect((await listed(page)).buttons).toMatchObject([
+    { name: 'Show block', isWhole: true, isInWindow: true },
+    { name: 'Delete block', isWhole: true, isInWindow: true },
+  ]);
   const before = await drawn(page);
   await deletes(page).click();
   await expect(problems(page)).toHaveCount(0);
@@ -165,6 +169,19 @@ test('a double click deletes one group, not the next one too', async ({ page }) 
   await expect(items(page)).toHaveCount(1);
 });
 
+/** Whether the player can see and press both ends of the block that is selected. */
+const isShown = (page: Page) =>
+  workspace(page)
+    .locator('.blocklySelected > .blocklyPath')
+    .first()
+    .evaluate((path) => {
+      const { left, right, top, bottom } = path.getBoundingClientRect();
+      const block = path.closest('.blocklyDraggable');
+      return [left + 20, right - 20].every((x) =>
+        block?.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+      );
+    });
+
 test('a loose block out of view is deleted without being shown, and one that is shown isn’t under the list', async ({
   page,
 }) => {
@@ -176,19 +193,9 @@ test('a loose block out of view is deleted without being shown, and one that is 
     { x: 480, y: 480, body: [move] },
     ...Array.from({ length: 9 }, (_, index) => ({ x: 480, y: 700 + index * 80, condition: scan })),
   );
-  const selected = workspace(page).locator('.blocklySelected > .blocklyPath').first();
-  /** Whether the player can see and press both ends of the block that is selected. */
-  const isShown = () =>
-    selected.evaluate((path) => {
-      const { left, right, top, bottom } = path.getBoundingClientRect();
-      const block = path.closest('.blocklyDraggable');
-      return [left + 20, right - 20].every((x) =>
-        block?.contains(document.elementFromPoint(x, (top + bottom) / 2)),
-      );
-    });
   for (const index of [2, 11, 0, 1]) {
     await shows(page).nth(index).click();
-    await expect.poll(isShown, `block ${index}`).toBe(true);
+    await expect.poll(() => isShown(page), `block ${index}`).toBe(true);
   }
   // The last one is the one that is farthest away, and the view is on another now.
   await deletes(page).last().click();
@@ -197,6 +204,18 @@ test('a loose block out of view is deleted without being shown, and one that is 
   await undo(page).click();
   await expect(items(page)).toHaveCount(12);
   await expectText(page, SCRIPT);
+});
+
+test('“Show block” brings a block up from under the list, and not sideways if there’s room', async ({
+  page,
+}) => {
+  await openWith(page, { x: 480, y: 480, body: [move] });
+  const before = await boxOf(blocks(page, 'loop'));
+  await shows(page).click();
+  await expect.poll(() => isShown(page)).toBe(true);
+  const after = await boxOf(blocks(page, 'loop'));
+  expect(after.x).toBe(before.x);
+  expect(after.y).toBeLessThan(before.y);
 });
 
 /** Presses the middle of a block and takes it a little way, without letting go. */
@@ -427,4 +446,121 @@ test('blocks that come loose from an “if” are put beside the list of problem
   await undo(page).click();
   await expect(problems(page)).toHaveCount(0);
   await expect(asText(page)).toContainText('shoot');
+});
+
+/** The boxes of the list's buttons and of the part of the list that shows, before any scrolling. */
+const listed = (page: Page) =>
+  problems(page).evaluate((section) => {
+    const list = section.querySelector('ul');
+    if (!list) throw new Error('There is no list.');
+    const { top, bottom } = list.getBoundingClientRect();
+    const buttons = [...list.querySelectorAll('button')].map((button) => {
+      const box = button.getBoundingClientRect();
+      const middle = document.elementFromPoint((box.left + box.right) / 2, box.bottom - 2);
+      return {
+        name: button.textContent,
+        isWhole: box.top >= top && box.bottom <= bottom,
+        isCut: box.top < bottom && box.bottom > bottom,
+        isInWindow: middle === button,
+      };
+    });
+    return { buttons, scrolled: list.scrollTop };
+  });
+
+for (const [width, height] of [
+  [1024, 768],
+  [1280, 720],
+  [1280, 800],
+  [1440, 900],
+  [390, 844],
+] as const) {
+  test(`at ${width}x${height}, a stray block beside an unfinished “if” shows its button at once`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const missing = { type: 'if', branches: [{ condition: null, body: [] }], else: null };
+    const unfinished = { x: 36, y: 28, body: [loop(missing)] };
+    const draft = (loose: object) =>
+      blockScript('Mine', {
+        program: { astVersion: 1, body: [] },
+        draft: { version: 1, pieces: [unfinished, loose] },
+      });
+    await store(page, {
+      scan: draft({ x: 330, y: 330, condition: scan }),
+      move: draft({ x: 330, y: 330, body: [move] }),
+    });
+    for (const id of ['scan', 'move']) {
+      await open(page, `/workshop?script=${id}`);
+      await expect(items(page)).toHaveCount(2);
+      const check = async () => {
+        const { buttons, scrolled } = await listed(page);
+        expect(scrolled).toBe(0);
+        expect(buttons.map(({ name }) => name)).toEqual([
+          'Show block',
+          'Show block',
+          'Delete block',
+        ]);
+        for (const { isWhole, isInWindow } of buttons) {
+          expect(isWhole).toBe(true);
+          // On a phone the list is below the blocks, so the page has to be scrolled to it.
+          if (width >= 800) expect(isInWindow).toBe(true);
+        }
+        await expect(problems(page)).not.toContainText('more below');
+      };
+      await check();
+      await page.getByRole('button', { name: 'What the blocks do' }).click();
+      await expect(page.getByRole('region', { name: 'What the blocks do' })).toBeVisible();
+      await check();
+    }
+  });
+}
+
+test('a list that is too long ends after a whole problem, and says how many are below', async ({
+  page,
+}) => {
+  const many = Array.from({ length: 12 }, (_, index) => ({
+    x: 36,
+    y: 400 + index * 80,
+    condition: scan,
+  }));
+  const list = problems(page).getByRole('list');
+  await openWith(page, ...many);
+  const expectWholeRows = async () => {
+    const { buttons, scrolled } = await listed(page);
+    expect(scrolled).toBe(0);
+    expect(buttons.filter(({ isCut }) => isCut)).toEqual([]);
+    const shown = buttons.filter(({ isWhole }) => isWhole).length / 2;
+    expect(shown).toBeGreaterThanOrEqual(1);
+    const rest = problems(page).getByText(`${buttons.length / 2 - shown} more below`);
+    await expect(rest).toBeInViewport({ ratio: 1 });
+    return shown;
+  };
+  const shown: number[] = [];
+  for (const height of [720, 800, 1250, 768]) {
+    await page.setViewportSize({ width: 1280, height });
+    await drawnAll(page);
+    shown.push(await expectWholeRows());
+  }
+  // A higher window has room for more of them.
+  expect(shown).toEqual([2, 2, 3, 2]);
+  await deletes(page).first().click();
+  await expect(items(page)).toHaveCount(11);
+  await expectWholeRows();
+
+  // The ring around the last button is whole too.
+  const before = await boxOf(problems(page));
+  await shows(page).last().focus();
+  await page.keyboard.press('Tab');
+  await expect(deletes(page).last()).toBeFocused();
+  await expect(problems(page)).toContainText('No more below');
+  const ring = await deletes(page)
+    .last()
+    .evaluate((button) => {
+      const { outlineWidth, outlineOffset } = getComputedStyle(button);
+      return parseFloat(outlineWidth) + parseFloat(outlineOffset);
+    });
+  expect(ring).toBe(6);
+  const [button, box] = [await boxOf(deletes(page).last()), await boxOf(list)];
+  expect(button.bottom + ring).toBeLessThanOrEqual(box.bottom);
+  expect(await boxOf(problems(page))).toEqual(before);
 });
