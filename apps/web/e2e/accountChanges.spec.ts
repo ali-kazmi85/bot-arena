@@ -166,6 +166,8 @@ test('while it isn’t known whether signing out worked, the page says so and as
     await route.fulfill({ status: 500, json: { error: 'internal' } });
   };
   await page.route('**/api/me', down);
+  // From here on, only `runFor` lets time pass, so the page asks nothing by itself before that.
+  await page.clock.pauseAt(Date.now() + 60_000);
   await signOut(page, player.name);
   const message = page.getByRole('alert');
   await expect(message).toContainText('you may still be signed in');
@@ -182,8 +184,12 @@ test('while it isn’t known whether signing out worked, the page says so and as
 
   // Nobody touches the page any more.
   await page.unroute('**/api/me', down);
-  await page.clock.runFor(60_000);
-  await expect(signInButton(page)).toBeVisible();
+  expect(asked).toBe(2);
+  // In steps, because the next pause only starts once the page has read the last answer.
+  await expect(async () => {
+    await page.clock.runFor(10_000);
+    await expect(signInButton(page)).toBeVisible({ timeout: 500 });
+  }).toPass();
   await expect(message).toHaveCount(0);
   await expect(header(page)).not.toContainText(player.name);
 });
