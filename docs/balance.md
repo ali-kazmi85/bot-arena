@@ -2,8 +2,8 @@
 
 Energy breaks ties since engine 1.1.0, by the owner's decision (#90): on equal health, the bot that took more energy wins, after turn 200 and also when both bots are destroyed on the same turn. This is the tournament under that rule, with three bots written for it.
 
-- **One bot dominates: no.** Guard, which waits and never moves, has fallen from first to eighth place, and six bots clearly beat it. The new leader is Hoarder, which fetches energy first and then waits like Guard. Its share of 67% is above the 65% limit, but Dodger clearly beats it. It is the only one of the 13 bots that does.
-- **Draws are at the limit: 25%**, down from 43%. The command says “yes”, too common, by less than a tenth of a point. On three other lists of seeds it says “no”, with 24.7% to 24.8%.
+- **One bot dominates: no.** Guard, which waits and never moves, has fallen from first to eighth place, and six bots clearly beat it. The new leader is Hoarder, which fetches energy first and then waits like Guard. Its share of 67% is above the 65% limit, but Dodger clearly beats it, as the only one of the 13 bots. Magpie also fetches energy and guards, and is at the limit too, with 65%. Only Hoarder and Dodger clearly beat it.
+- **Draws are at the limit: 25%**, down from 43%. The verdict goes either way, depending on the seeds. Of six lists, two say “yes”, too common, and four say “no”, with 24.7% to 25.2%: see [What the results mean](#what-the-results-mean).
 - **Part of that is the new bots.** With the ten bots from before, draws are 29%, still above the limit.
 
 ## What counts as a problem
@@ -192,9 +192,22 @@ Everything above is measured. This section is interpretation.
 
 **The best plan here is to fetch energy first, and then to wait.** Hoarder looks for energy for about 30 turns and then plays exactly like Guard. That beats every bot that only waits, and it is also good against those that attack, because it waits for them.
 
+**Two bots with that plan lead.** Magpie, which fetches energy between turns of guarding, has 64% to 65% on every list, about the limit. Only Hoarder and Dodger clearly beat it, and on one list only Dodger. So the plan is strong in more than one form.
+
 **Whether Hoarder dominates depends on one bot.** Without Dodger, no bot would beat Hoarder, and the verdict would be “yes”. Dodger was written for that purpose, and it does it by collecting for longer than Hoarder. It pays for that against bots that come for it: Charger, Sniper, Patrol, Collector and Flanker clearly beat it. So there is a circle now. Collecting for long beats collecting briefly, collecting briefly beats attacking, and attacking beats collecting for long. Under the old rule there was none, because nothing beat Guard. In trials outside this repository, on 300 to 400 seeds, Hoarder's plan with a longer search also beat Hoarder, but lost more to the others.
 
-**Draws are at the limit, and not clearly below it.** The four lists of seeds give 24.7%, 24.7%, 24.8% and 25.0%, which is closer together than the margin of error. How many there are depends more on the bots: 29% among the first ten, and 25% among all 13. Two kinds are left:
+**Draws are at the limit, on either side of it.** These are all the lists that were played with the 13 bots, each with 2,000 seeds. Any of them can be played again with `--seed`.
+
+| List of seeds | Draws | Too common | Hoarder's share | Magpie's share |
+| --- | --: | --- | --: | --: |
+| `000000`, the tables above | 25.0% | yes | 66.9% | 65.2% |
+| `111111` | 24.9% | no | 66.6% | 64.4% |
+| `123456` | 24.7% | no | 66.6% | 64.5% |
+| `8f3a2c` | 25.2% | yes | 67.0% | 64.5% |
+| `aaaaaa`, which the bots were tuned on | 24.7% | no | 66.8% | 65.4% |
+| `c0ffee` | 24.8% | no | 66.7% | 65.2% |
+
+They differ by less than the margin of error, so this can't say that draws are below 25%. How many there are depends more on the bots: 29% among the first ten, and 25% among all 13. Two kinds are left:
 
 - **Nobody attacks, and both took the same** (17% of matches), usually no energy at all. Two bots that both wait still draw every time: Sentry against Guard is 100%.
 - **Both are destroyed together with equal energy** (8%).
@@ -204,7 +217,7 @@ Everything above is measured. This section is interpretation.
 ## Recommendations
 
 - **Keep the rule, and leave everything else as it is.** Every bot here has a counter now, and there are far fewer draws. Nothing else was tuned for this report.
-- **Watch what players submit.** If most of them fetch energy once and then wait, matches between them will be draws or be decided by one pickup. Then more pickups, or pickups in other places, would be worth testing. Neither has been.
+- **Watch what players submit.** The two bots that fetch energy and then guard are far ahead of the rest here, and only one bot was written to beat them. If most players fetch energy once and then wait, matches between them will be draws or be decided by one pickup. Then more pickups, or pickups in other places, would be worth testing. Neither has been.
 - **The built-in bots weren't changed.** Hoarder has 78% of the points against Charger, 80% against Sentry and 64% against Hunter. A player who learns that energy counts beats all three, which may be right for practice opponents, but none of them shows a new player that energy matters.
 - **Don't add a sensor for the bot's own health yet** (ADR-010). It wasn't tested. More health after turn 200 decides only 0.3% of matches, so there is still little to gain from retreating to heal.
 
