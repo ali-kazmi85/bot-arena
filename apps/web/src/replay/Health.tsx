@@ -1,18 +1,23 @@
 import { botIdSchema, MAX_HEALTH } from '@bot-arena/contracts';
-import { isTriangle } from './cast.ts';
+import { isTriangle, type Cast } from './cast.ts';
 import styles from './Health.module.css';
-import { useTurn } from './useTurn.ts';
-import { healthAt, type ViewerProps } from './viewer.ts';
+import type { useTurn } from './useTurn.ts';
+import { healthAt } from './viewer.ts';
+
+interface Props {
+  cast: Cast;
+  /** The turn on the screen, and how far it has come. */
+  now: ReturnType<typeof useTurn>;
+}
 
 /** Who is fighting and the health they have left, with the viewer's own bot first. */
-export function Health({ replay, playback, cast }: Omit<ViewerProps, 'showSensors'>) {
-  const { view, hasActed, hasArrived } = useTurn(replay, playback);
+export function Health({ cast, now: { view, ...phase } }: Props) {
   const bots = cast.you === 'B' ? botIdSchema.options.toReversed() : botIdSchema.options;
 
   return (
     <ul className={styles.bots} aria-label="Health">
       {bots.map((bot) => {
-        const health = healthAt(view, bot, { hasActed, hasArrived });
+        const health = healthAt(view, bot, phase);
         const triangle = isTriangle(cast, bot);
         const about = bot === cast.you ? 'you' : cast.builtIn?.[bot] && 'built-in';
         return (

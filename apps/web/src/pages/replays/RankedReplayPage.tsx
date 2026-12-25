@@ -208,7 +208,7 @@ function Watch({ visit, match, you, notice }: WatchProps) {
         {...extrasOf(cast, traces)}
         kind="ranked"
         start={lastTurns.get(visit)}
-        onTurn={(turn) => lastTurns.set(visit, turn)}
+        onTurn={(place) => lastTurns.set(visit, place)}
         editLink={
           submitted
             ? (place) => <EditSubmitted {...{ submitted, cast, isStill, ...place }} />

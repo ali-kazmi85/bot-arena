@@ -13,7 +13,8 @@ import { Button } from '../../ui/Button.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { submitLink } from '../ranked/rankedLink.ts';
-import { practiceReplayLink } from '../replays/replayLink.ts';
+import { justRun } from '../replays/lastTurns.ts';
+import { HIDDEN_RESULT, practiceReplayLink } from '../replays/replayLink.ts';
 import { CopyNotice } from './CopyNotice.tsx';
 import { LanguageReference } from './LanguageReference.tsx';
 import { LazyBlockEditor } from './LazyBlockEditor.tsx';
@@ -85,9 +86,10 @@ export function OpenScript({ id, script, saved }: Props) {
     const now = scriptNow();
     const played = now && newMatch(id, now, setup);
     if (!played) return;
-    const replay = practiceReplayLink(practiceStore.add(played.match));
+    const match = practiceStore.add(played.match);
+    justRun.add(match);
     remember(setup);
-    void navigate(replay);
+    void navigate(practiceReplayLink(match), { state: HIDDEN_RESULT });
   };
 
   const test = (setup: PracticeSetup) => {

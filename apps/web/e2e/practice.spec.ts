@@ -21,6 +21,7 @@ import {
   view,
   edit,
   expectReplay,
+  stopAndShow,
   matchesIn,
   elsewhere,
   fill,
@@ -49,12 +50,12 @@ test('a new player edits a bot, runs a match, watches it, fixes the line and run
   await expectReplay(page, '000004');
   await expect(page.getByRole('main')).toBeFocused();
   await expect(page).toHaveTitle('Hunter against Sentry · Bot Arena');
+  // It plays by itself, and only the player ends the suspense.
+  await expect(page.getByText('Turn 2', { exact: true }).last()).toBeVisible();
+  await expect(heading(page)).toHaveText('Hunter against Sentry');
+  await stopAndShow(page);
   const played = await heading(page).innerText();
-  expect(played).toMatch(/Sentry|Draw/);
-
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByText(/^Turn 2 of \d+$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Pause' }).click();
+  expect(played).toMatch(/^You (beat|lost to|drew with) Sentry on turn \d+$/);
   await timeline(page).fill('5');
   const line = await edit(page).innerText();
   expect(line).toMatch(/^Edit line \d+$/);
@@ -66,6 +67,7 @@ test('a new player edits a bot, runs a match, watches it, fixes the line and run
   await expect(opponent(page)).toHaveValue('sentry');
   await run(page).click();
   await expectReplay(page, '000004');
+  await stopAndShow(page);
   await expect(heading(page)).toHaveText(played);
 
   // Without the change, it's the design's Hunter again, and another match.
@@ -74,6 +76,7 @@ test('a new player edits a bot, runs a match, watches it, fixes the line and run
   await page.getByRole('option', { name: 'wall' }).click();
   await run(page).click();
   await expectReplay(page, '000004');
+  await stopAndShow(page);
   await expect(heading(page)).toHaveText('You lost to Sentry on turn 27');
   await page.reload();
   await expect(heading(page)).toHaveText('You lost to Sentry on turn 27');
@@ -105,6 +108,7 @@ for (const editor of ['blocks', 'text'] as const) {
       await run(page).click();
       await expectReplay(page, '000004');
       await expect(page.locator('pre')).toContainText(word);
+      await stopAndShow(page);
       await page.keyboard.press('Space');
       await expect(page.getByText(/^Turn 2 of \d+$/)).toBeVisible();
       await page.keyboard.press('End');
@@ -188,6 +192,7 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   });
   await run(page).click();
   await expectReplay(page, '000004');
+  await stopAndShow(page);
   // Asks for the file for the first time, since this page is new.
   await page.reload();
   await timeline(page).fill('5');
@@ -223,7 +228,8 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('Turn 6 of 27', { exact: true })).toBeVisible();
 
-  // Back and forward keep the turn and the view, and a reload starts again.
+  // Back and forward keep the turn and the view, and a reload opens it as if for the first time:
+  // three turns before the turn of the first hit.
   await edit(page).click();
   await expect(run(page)).toBeVisible();
   await page.goBack();
@@ -232,7 +238,7 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   await view(page, '2D grid').click();
   await page.reload();
   await expect(canvas(page)).toHaveCount(1);
-  await expect(page.getByText('Start of 27 turns')).toBeVisible();
+  await expect(page.getByText(/^Turn \d+ of 27$/)).not.toHaveText('Turn 6 of 27');
 });
 
 test('a replay doesn’t show the 2D grid first if the 3D arena is there in a moment', async ({
@@ -410,6 +416,7 @@ test('Back and Forward keep each match, its turn and its setup', async ({ page }
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
+  await stopAndShow(page);
   await timeline(page).fill('26');
   await edit(page).click();
   await expect(code(page)).toBeFocused();
@@ -620,6 +627,7 @@ test('a replay that isn’t there, or can’t be read, says so and leads on', as
   await page.getByRole('link', { name: 'Open your script' }).click();
   await expect(seed(page)).toHaveValue('000004');
   await run(page).click();
+  await stopAndShow(page);
   await expect(heading(page)).toHaveText('You lost to Sentry on turn 27');
   await page.goto('/replays/practice/..%2F..%2F%3Cb%3E');
   await expect(heading(page)).toHaveText('Replay not found');
@@ -641,6 +649,7 @@ test('the Replays page lists every match that is kept, the newest first', async 
     await run(page).click();
     await expectReplay(page, `0000a${index}`);
   }
+  await stopAndShow(page);
   const result = await heading(page).innerText();
   await page.getByRole('navigation').getByRole('link', { name: 'Replays' }).click();
   const table = page.getByRole('table', { name: 'Practice matches' });
@@ -762,7 +771,7 @@ test('full storage keeps the scripts, and says that the match isn’t saved', as
   await run(page).click();
   await expect(page.getByRole('alert')).toContainText('so this match isn’t saved.');
   await expect(page.getByRole('alert')).toContainText('no room left for the game');
-  await expect(timeline(page)).toBeVisible();
+  await stopAndShow(page);
   // It lasts as long as the page.
   await timeline(page).fill('3');
   await edit(page).click();
@@ -793,6 +802,7 @@ test('blocked storage still lets a player run and watch a match', async ({ page 
   await edit(page).click();
   await expect(seed(page)).toHaveValue('000004');
   await run(page).click();
+  await stopAndShow(page);
   await expect(heading(page)).toHaveText('You lost to Sentry on turn 27');
 });
 
@@ -871,6 +881,13 @@ test.describe('by keyboard and touch', () => {
     const chosen = await seed(page).inputValue();
     await run(page).press('Enter');
     await expectReplay(page, chosen);
+    await expect(view(page, 'Pause')).toBeVisible();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Home');
+    await view(page, 'Show result').press('Enter');
+    // For a screen reader, the result is where the keyboard is now.
+    await expect(heading(page)).toBeFocused();
+    await expect(heading(page)).toHaveText(/^You /);
     await page.keyboard.press('ArrowRight');
     await expect(page.getByText(/^Turn 1 of \d+$/)).toBeVisible();
     await edit(page).press('Enter');
@@ -963,6 +980,7 @@ test('the largest script on the longest match doesn’t hold up the page', async
       }),
     );
     works.push((await worked()) - before);
+    await stopAndShow(page);
     await expect(page.getByText('Start of 200 turns')).toBeVisible();
     await page.goBack();
     await expect(run(page)).toBeVisible();

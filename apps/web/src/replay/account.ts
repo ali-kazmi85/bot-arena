@@ -105,13 +105,21 @@ function endSentence(
   }
 }
 
-/** Everything that happened in a turn, in the order that it did. Turn 0 is the start. */
-export function accountOf({ turns, initialState }: EventLog, turn: number, cast: Cast): Sentence[] {
+/**
+ * Everything that happened in a turn, in the order that it did, or what `isTold` allows of it. Turn 0
+ * is the start.
+ */
+export function accountOf(
+  { turns, initialState }: EventLog,
+  turn: number,
+  cast: Cast,
+  isTold: (event: MatchEvent) => boolean = () => true,
+): Sentence[] {
   const logged = turns[turn - 1];
   if (!logged) return [['The bots are in place. Nothing has happened yet.']];
   const context = { events: logged.events, before: turns[turn - 2]?.state ?? initialState };
   return logged.events.flatMap((event) => {
-    const sentence = sentenceFor(event, context, cast);
+    const sentence = isTold(event) ? sentenceFor(event, context, cast) : null;
     return sentence ? [sentence] : [];
   });
 }

@@ -14,6 +14,7 @@ import {
   run,
   seed,
   startTest,
+  stopAndShow,
   test,
   timeline,
   textScript,
@@ -44,6 +45,7 @@ async function runMatch(page: Page) {
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
+  await stopAndShow(page);
 }
 const scripts = { a: textScript('Mine', builtInBots[2].text) };
 

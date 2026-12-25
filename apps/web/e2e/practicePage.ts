@@ -61,6 +61,12 @@ export const expectReplay = async (page: Page, of: string) => {
   await expect(page.getByText(`Practice match, seed ${of}`)).toBeVisible();
   await expect(page).toHaveURL(/\/replays\/practice\/[\da-f]{16}$/);
 };
+/** Takes a match that was just run back to its start, and shows its result. */
+export async function stopAndShow(page: Page) {
+  await view(page, 'Pause').click();
+  await timeline(page).fill('0');
+  await view(page, 'Show result').click();
+}
 export const matchesIn = async (page: Page) =>
   Object.keys(await stored(page)).filter((key) => key.startsWith(MATCH_KEY));
 

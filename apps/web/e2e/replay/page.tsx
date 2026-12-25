@@ -10,6 +10,7 @@ import { WorkshopPage } from '../../src/pages/workshop/WorkshopPage.tsx';
 import { Replay } from '../../src/replay/Replay.tsx';
 import type { SoundName } from '../../src/replay/sound/cues.ts';
 import { Mixer } from '../../src/replay/sound/mixer.ts';
+import { steadySetting } from '../../src/replay/steadySetting.ts';
 import { lastChoice } from '../../src/replay/useViewerChoice.ts';
 import '../../src/styles/global.css';
 import { drawnArena } from './drawnArena.ts';
@@ -49,9 +50,15 @@ function render(match: Shown | null) {
 render(null);
 
 const replay = {
-  /** Shows a match in place of the one before it, in the view that the player is said to have chosen. */
-  show: (match: Shown, view?: '3D arena' | '2D grid') => {
+  /**
+   * Shows a match in place of the one before it, in the view that the player is said to have chosen.
+   * Every turn has the chosen speed, unless `isSteady` is false.
+   */
+  show: (match: Shown, view?: '3D arena' | '2D grid', isSteady = true) => {
     if (view) lastChoice.is3D = view === '3D arena';
+    steadySetting.save(isSteady);
+    // It's kept in memory, so storage has only what the player did.
+    localStorage.removeItem('bot-arena:steady-speed');
     render(match);
   },
   close: () => {
