@@ -155,7 +155,7 @@ describe('the process', () => {
     [
       'no command',
       [],
-      'A command is missing. Use play, check, benchmark or tournament, or --help for more.',
+      'A command is missing. Use play, check, benchmark, tournament or rivals, or --help for more.',
     ],
   ])('fails with one clear line after %s', (_, args, error) => {
     const folder = folderWithBots();
@@ -255,14 +255,17 @@ describe('bad arguments', () => {
     `--seed must be six lowercase hexadecimal digits, like 8f3a2c, not “${text}”.`;
 
   it.each<[args: string[], error: string]>([
-    [[], 'A command is missing. Use play, check, benchmark or tournament, or --help for more.'],
+    [
+      [],
+      'A command is missing. Use play, check, benchmark, tournament or rivals, or --help for more.',
+    ],
     [
       ['fight'],
-      '“fight” isn’t a command. Use play, check, benchmark or tournament, or --help for more.',
+      '“fight” isn’t a command. Use play, check, benchmark, tournament or rivals, or --help for more.',
     ],
     [
       ['constructor'],
-      '“constructor” isn’t a command. Use play, check, benchmark or tournament, or --help for more.',
+      '“constructor” isn’t a command. Use play, check, benchmark, tournament or rivals, or --help for more.',
     ],
     [['play', '--seed', seed], 'This command takes 2 script files, but got 0.'],
     [['play', 'hunter.txt', '--seed', seed], 'This command takes 2 script files, but got 1.'],

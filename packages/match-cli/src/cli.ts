@@ -2,6 +2,7 @@ import { benchmark } from './benchmark.ts';
 import { check } from './check.ts';
 import { CliError, oneLine, show } from './errors.ts';
 import { play } from './play.ts';
+import { climbLadder } from './rivals.ts';
 import { tournament } from './tournament.ts';
 
 const usage = `Usage: pnpm match <command>
@@ -18,6 +19,9 @@ benchmark            Time 200-turn matches. Fails if the 95th percentile is 50 m
   --runs <n>         Runs of each kind, from 20 to 20000. The default is 2000
 tournament           Play 13 bots against each other and print the tables in docs/balance.md
   --seeds <n>        Starting positions for each pairing, from 1 to 10000. The default is 2000
+  --seed <seed>      Use another list of starting positions. The default is 000000
+rivals               Play example bots against practice's rivals and print their tables there
+  --challenges <n>   Sets of ten starts for each, from 1 to 5000. The default is 500
   --seed <seed>      Use another list of starting positions. The default is 000000
 
 A seed is six lowercase hexadecimal digits, like 8f3a2c.`;
@@ -41,11 +45,14 @@ export async function run([command, ...args]: string[]): Promise<void> {
     case 'tournament':
       tournament(args);
       return;
+    case 'rivals':
+      climbLadder(args);
+      return;
     default: {
       const problem =
         command === undefined ? 'A command is missing' : `“${show(command)}” isn’t a command`;
       throw new CliError(
-        `${problem}. Use play, check, benchmark or tournament, or --help for more.`,
+        `${problem}. Use play, check, benchmark, tournament or rivals, or --help for more.`,
       );
     }
   }

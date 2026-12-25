@@ -42,7 +42,7 @@ pnpm match tournament --seeds 200 --seed 8f3a2c    # fewer matches, on other see
 | Magpie | Made for the same: guards, but looks for energy every few turns and takes a step. |
 | Dodger | Made to beat Hoarder: never stops looking for energy, and turns away from the enemy. |
 
-Charger, Sentry and Hunter are the built-in bots. The others exist only for the tournament, in `packages/match-cli/src/tournament-bots.ts`.
+Charger, Sentry and Hunter are the built-in bots. Patrol and Collector are also rivals in practice, in `packages/script/src/rivals.ts`: see [The rivals in practice](#the-rivals-in-practice). The others exist only for the tournament, in `packages/match-cli/src/tournament-bots.ts`.
 
 ## Results
 
@@ -170,6 +170,85 @@ This is what `pnpm match tournament` prints. A test fails if the bots, seeds, ma
 | Hoarder v Dodger | 11.7% | 59.7% | 28.6% | 26.0% | 185 |
 | Magpie v Dodger | 17.1% | 61.9% | 21.0% | 27.6% | 184 |
 <!-- end of tables -->
+
+## The rivals in practice
+
+Practice has a ladder of three rivals (#133). A challenge is ten matches, each from a new random start, and the player has to win a number of them to unlock the next rival. Draws don't count as wins. The rivals, their order and their targets were chosen from these measurements, under the energy rule. They aren't on the ranked ladder.
+
+```
+pnpm match rivals                                  # the tables below, in about 15 seconds
+pnpm match rivals --challenges 100 --seed 8f3a2c   # fewer, on other starts
+```
+
+Each bot played 500 challenges against each rival, so 5,000 matches. The last column is how many of the 500 challenges it passed: its chance of reaching the target in one try. Its margin of error is at most 4.4 points (95% confidence), and that of the other percentages 1.4 points. Three of the bots are the starters, and five are made from them the way a player could.
+
+| Bot | What was changed |
+| --- | --- |
+| Charger, Sentry, Hunter | Nothing: these are the starters. |
+| Waiting Hunter | One thing: Hunter's last `move` is `shoot`. |
+| Watchful Sentry | One thing: it stays put and shoots while the enemy is ahead. |
+| Waiting Charger | One thing: it shoots instead of moving while the enemy is ahead. |
+| Hungry Hunter | One thing: it walks to energy that it sees. |
+| Stepper | A new plan: it aims at the enemy's side for five turns, then takes one step. |
+
+<!-- rivals -->
+3 rivals, 8 bots, 500 challenges each from list 000000, map arena-1, engine 1.1.0. Fingerprint of all these: f4d0548429c9.
+
+### Patrol: win 7 of 10
+
+| Bot | Won | Drawn | Lost | Average turns | Reached turn 200 | Reaches the target in one try |
+| --- | --: | --: | --: | --: | --: | --: |
+| Charger | 22.9% | 10.9% | 66.2% | 36 | 0.0% | **0.2%** |
+| Sentry | 36.9% | 8.1% | 55.0% | 38 | 0.0% | **3.2%** |
+| Hunter | 31.9% | 13.7% | 54.4% | 23 | 0.0% | **2.2%** |
+| Waiting Hunter | 91.6% | 5.5% | 2.9% | 37 | 0.0% | **99.2%** |
+| Watchful Sentry | 82.4% | 7.0% | 10.6% | 38 | 0.0% | **92.6%** |
+| Waiting Charger | 56.5% | 2.4% | 41.1% | 47 | 0.0% | **30.6%** |
+| Hungry Hunter | 37.2% | 10.8% | 52.0% | 24 | 0.0% | **4.6%** |
+| Stepper | 61.5% | 14.3% | 24.2% | 32 | 0.0% | **40.2%** |
+
+### Collector: win 6 of 10
+
+| Bot | Won | Drawn | Lost | Average turns | Reached turn 200 | Reaches the target in one try |
+| --- | --: | --: | --: | --: | --: | --: |
+| Charger | 16.3% | 7.2% | 76.5% | 29 | 0.0% | **0.4%** |
+| Sentry | 42.7% | 5.9% | 51.4% | 66 | 11.5% | **21.8%** |
+| Hunter | 28.3% | 13.8% | 57.9% | 25 | 0.0% | **4.2%** |
+| Waiting Hunter | 38.2% | 16.7% | 45.1% | 68 | 13.1% | **14.0%** |
+| Watchful Sentry | 27.6% | 11.8% | 60.7% | 67 | 11.5% | **4.2%** |
+| Waiting Charger | 27.3% | 10.7% | 61.9% | 64 | 11.1% | **2.6%** |
+| Hungry Hunter | 32.2% | 15.3% | 52.5% | 26 | 0.0% | **5.6%** |
+| Stepper | 63.3% | 11.6% | 25.1% | 40 | 0.0% | **72.4%** |
+
+### Prowler: win 6 of 10
+
+| Bot | Won | Drawn | Lost | Average turns | Reached turn 200 | Reaches the target in one try |
+| --- | --: | --: | --: | --: | --: | --: |
+| Charger | 12.0% | 17.6% | 70.4% | 24 | 0.5% | **0.0%** |
+| Sentry | 18.5% | 18.0% | 63.5% | 52 | 12.1% | **0.2%** |
+| Hunter | 27.1% | 26.9% | 46.0% | 23 | 0.3% | **3.4%** |
+| Waiting Hunter | 22.7% | 41.0% | 36.3% | 59 | 16.3% | **1.4%** |
+| Watchful Sentry | 25.9% | 18.3% | 55.8% | 52 | 12.1% | **2.2%** |
+| Waiting Charger | 29.0% | 15.8% | 55.2% | 51 | 11.9% | **5.2%** |
+| Hungry Hunter | 28.6% | 27.8% | 43.7% | 23 | 0.2% | **4.8%** |
+| Stepper | 57.5% | 21.8% | 20.7% | 30 | 0.0% | **58.8%** |
+<!-- end of rivals -->
+
+**What this says.**
+
+- **An unedited starter doesn't climb.** Against Patrol, the best of the three passes 3% of its challenges.
+- **One sensible edit beats Patrol.** The hint says to let it come. Two of the edits that do so pass 93% and 99% of the time. The same idea in Charger passes 31%, since Charger only ever turns right.
+- **Each rival needs more than the one before.** What beats Patrol passes at most 14% against Collector and 5% against Prowler. Stepper does what the hints for these two say, and passes 72% and 59%.
+- **A lucky try is possible.** Every challenge has new starts, so a player can try again until one goes well. For an unedited starter that takes about 30 tries against Patrol. Collector is the easiest to surprise: Sentry passes 22% of the time, but has to have been changed to get past Patrol first.
+- **Matches are lively.** They last 23 to 68 turns on average. Nothing reaches turn 200 against Patrol, and at most 16% do against the others, with bots that never move.
+
+**What was tried.** All ten bots of the tournament, and some 15 others, played as rivals against the starters and 18 edited bots, on 400 to 600 starts each.
+
+- **Guard, Lookout, Hoarder and Magpie** wait. Against a bot that has just learned to wait for Patrol, 98% to 100% of the matches with Guard, Lookout and Hoarder reach turn 200, and 83% with Magpie. So none of them is a rival.
+- **Sniper and Ambusher** have the same problem in 63% and 77% of those matches.
+- **Flanker** loses to an unedited Hunter in half of the matches, and **Dodger** to an unedited Charger in 68%.
+- **Patrol and Collector** never stop for long. Both come from the tournament, unchanged.
+- **Prowler** was written for the ladder. It isn't in the tournament above. No starter or single edit won a third of its matches against it, and it still keeps them short, which stronger variants didn't. A search over some 2,000 changed scripts at a time found bots that win 57% to 62% against it, and 59% to 65% against Collector. So a target above 6 would ask for more than anyone has shown to be likely.
 
 ## Before and after
 

@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./bots": "./src/bots.ts"
+    "./bots": "./src/bots.ts",
+    "./rivals": "./src/rivals.ts"
   },
   "scripts": {
     "typecheck": "tsc"
