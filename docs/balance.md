@@ -252,7 +252,7 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 
 ### What the hints lead to
 
-Each hint names one change (#139). These are the chances of reaching the target in one try with the ways of doing it that players are most likely to choose, from 300 challenges each (list `000000`). There are others. On another list (`8f3a2c`), no number is more than 4 points away. `packages/match-cli/test/rivals.test.ts` plays most of them again, on fewer starts.
+Each hint names one change (#139). These are the chances of reaching the target in one try with the ways of doing it that players are most likely to choose, from 300 challenges each (list `000000`). There are others. On another list (`8f3a2c`), no number is more than 5 points away. `packages/match-cli/test/rivals.test.ts` plays most of them again, on fewer starts.
 
 **Patrol: “When radar says it’s ahead, shoot instead of walking or turning. Let it come to you.”** It's meant for Hunter and Sentry.
 
