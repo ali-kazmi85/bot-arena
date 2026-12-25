@@ -1,6 +1,6 @@
 import type { BotId } from '@bot-arena/contracts';
 import type { Cast } from './cast.ts';
-import { TURN_MS, type Playback, type Speed } from './playback.ts';
+import { TURN_MS, type Playback } from './playback.ts';
 import type { Replay } from './openReplay.ts';
 import { botIn, type TurnView } from './turnView.ts';
 
@@ -43,7 +43,7 @@ export interface Phase {
   hasArrived: boolean;
 }
 
-export function phaseOf(progress: number, speed: Speed): Phase {
+export function phaseOf(progress: number, speed: number): Phase {
   const part = (start: number, end: number) =>
     Math.min(Math.max((progress - start) / (end - start), 0), 1);
   const act = TURN_MS / speed < SHORT_MS ? 1 : part(0, ACTED);
@@ -60,6 +60,13 @@ export function phaseOf(progress: number, speed: Speed): Phase {
 /** The phase that the turn on the screen is in now. With less motion, a turn is over at once. */
 export const phaseIn = ({ progress, turnSpeed }: Playback, isStill: boolean) =>
   phaseOf(isStill ? 1 : progress, turnSpeed);
+
+/**
+ * Whether to draw what the sensors saw. In the parts that are played through quickly, that would
+ * flicker up to 20 times a second.
+ */
+export const drawsSensors = ({ isPlaying, isSkimming }: Playback, showSensors: boolean) =>
+  showSensors && !(isPlaying && isSkimming);
 
 /** A bot's health partway through a turn. It changes when a hit lands, and again with energy. */
 export function healthAt(

@@ -36,7 +36,9 @@ function isShown({ type }: Effect, { act, hasActed, hasArrived }: Phase): boolea
 
 /**
  * Says when to play what: an effect when it first shows in its turn, so that whatever is heard can be
- * seen at that moment. Effects of one kind come together, and are one sound. The end is heard once the last turn has been played to its end.
+ * seen at that moment. Effects of one kind come together, and are one sound. Parts that are played
+ * through quickly are silent, or their shots and failed moves would run into each other. The end is
+ * heard once the last turn has been played to its end.
  *
  * It gets the log alone and never a trace, so no sound can tell what a script did.
  */
@@ -56,7 +58,8 @@ export function followCues(
     const phase = phaseIn(playback, isStill());
     const shown = view.effects.filter((effect) => isShown(effect, phase));
     const names = new Set(shown.map(({ type }) => type));
-    return [...names].filter((name) => !heard.has(name) && heard.add(name));
+    const news = [...names].filter((name) => !heard.has(name) && heard.add(name));
+    return playback.isSkimming ? [] : news;
   };
   // What is on the screen already isn't news.
   if (wasPlaying) newEffects();
