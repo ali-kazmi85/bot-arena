@@ -1,0 +1,60 @@
+.language,
+.language dl,
+.language dd {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.language dl {
+  gap: 12px;
+}
+
+.language dl > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 4px 10px;
+}
+
+/* With a list of answers, which needs the whole width. */
+.language dl > .long {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.language dt,
+.language dd,
+.note {
+  font-size: var(--text-small);
+}
+
+.language dt {
+  font-weight: 600;
+}
+
+.language code {
+  font: 400 var(--text-small) / 1.5 var(--font-code);
+}
+
+.language ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+}
+
+.note {
+  color: var(--color-text-muted);
+}
+
+.action {
+  color: var(--color-action);
+}
+
+.sensor {
+  color: var(--color-sensor);
+}
+
+.logic {
+  color: var(--color-logic);
+}
