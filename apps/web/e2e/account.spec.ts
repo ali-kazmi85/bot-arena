@@ -311,6 +311,8 @@ test.describe('with a database', () => {
     const widths = [1440, 1280, 1024, 900, 860, 820, 800, 799, 700, 600, 480, 430, 390, 360, 320];
     await open(page, '/replays');
     const check = async (state: string) => {
+      // The account's text can be the first in its font.
+      await page.evaluate(() => document.fonts.ready);
       for (const width of widths) {
         await page.setViewportSize({ width, height: 800 });
         const { right } = await boxOf(header(page));
@@ -347,6 +349,9 @@ test.describe('with a name of', () => {
       for (const path of ['/replays', '/leaderboard', '/workshop?bot=hunter&editor=text']) {
         await page.setViewportSize({ width: 1440, height: 800 });
         await open(page, path);
+        // The name can come after the rest, and be the first text in its font.
+        await button.waitFor();
+        await page.evaluate(() => document.fonts.ready);
         const entry = page.getByRole('button', { name: 'Change display name' });
         const expectBelow = async (state: string) => {
           // A window's new size is laid out at once, but the page hears of it with the next frame,

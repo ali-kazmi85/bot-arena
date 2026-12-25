@@ -1,5 +1,5 @@
 // What the tabs of a browser do when its sign-in ends or changes under them, with the real server.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Request, type Route } from '@playwright/test';
 import {
   changeAccount,
   header,
@@ -52,6 +52,25 @@ async function holdAnswer(page: Page, path: string) {
       await arrived;
     },
   };
+}
+
+/**
+ * Moves the page's clock, which has to stand still, until the page asks who is signed in. Returns the
+ * status of the answer. No time passes until that is there, or the page would give up on it. A
+ * moment between the steps lets the page read the answer before, and the request be heard of here.
+ */
+async function letItAsk(page: Page) {
+  const asked: Request[] = [];
+  const listen = (request: Request) => {
+    if (request.url().endsWith('/api/me')) asked.push(request);
+  };
+  page.on('request', listen);
+  await expect(async () => {
+    if (asked.length === 0) await page.clock.runFor(1_000);
+    expect(asked).not.toEqual([]);
+  }).toPass({ intervals: [50] });
+  page.off('request', listen);
+  return (await asked[0]?.response())?.status();
 }
 
 for (const isTold of [true, false])
@@ -166,14 +185,11 @@ test('while it isn’t known whether signing out worked, the page says so and as
     await route.fetch();
     await route.abort();
   });
-  let asked = 0;
-  const down = async (route: Route) => {
-    asked += 1;
-    await route.fulfill({ status: 500, json: { error: 'internal' } });
-  };
+  const down = (route: Route) => route.fulfill({ status: 500, json: { error: 'internal' } });
   await page.route('**/api/me', down);
   // From here on, only `runFor` lets time pass, so the page asks nothing by itself before that.
   await page.clock.pauseAt(Date.now() + 60_000);
+  let answered = page.waitForResponse('**/api/me');
   await signOut(page, player.name);
   const message = page.getByRole('alert');
   await expect(message).toContainText('you may still be signed in');
@@ -181,21 +197,18 @@ test('while it isn’t known whether signing out worked, the page says so and as
   // The menu would cover it here.
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
   await expect(nameButton(page, player.name)).toBeFocused();
-  await expect.poll(() => asked).toBe(1);
+  expect((await answered).status()).toBe(500);
 
+  answered = page.waitForResponse('**/api/me');
   await page.getByRole('link', { name: 'Replays' }).click();
-  await expect.poll(() => asked).toBe(2);
+  expect((await answered).status()).toBe(500);
   await expect(message).toContainText('you may still be signed in');
   await expect(nameButton(page, player.name)).toBeVisible();
 
   // Nobody touches the page any more.
   await page.unroute('**/api/me', down);
-  expect(asked).toBe(2);
-  // In steps, because the next pause only starts once the page has read the last answer.
-  await expect(async () => {
-    await page.clock.runFor(10_000);
-    await expect(signInButton(page)).toBeVisible({ timeout: 500 });
-  }).toPass();
+  expect(await letItAsk(page)).toBe(401);
+  await expect(signInButton(page)).toBeVisible();
   await expect(message).toHaveCount(0);
   await expect(header(page)).not.toContainText(player.name);
 });
@@ -209,6 +222,8 @@ test('“signed in” doesn’t mean that signing out can’t still happen', asy
   await page.route('**/api/auth/sign-out', (route) =>
     route.fulfill({ status: 500, json: { error: 'internal' } }),
   );
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const answered = page.waitForResponse('**/api/me');
   await signOut(page, player.name);
   const message = page.getByRole('alert');
   await expect(message).toContainText('you may still be signed in');
@@ -216,28 +231,22 @@ test('“signed in” doesn’t mean that signing out can’t still happen', asy
     element.setAttribute('data-first', '');
   });
 
-  const isSignedIn = async () => {
-    const answered = page.waitForResponse('**/api/me');
-    await page.clock.runFor(100_000);
-    expect((await answered).status()).toBe(200);
-  };
-  await isSignedIn();
+  expect((await answered).status()).toBe(200);
+  expect(await letItAsk(page)).toBe(200);
   // Trying again is always possible. This time it's refused.
   await page.route('**/api/auth/sign-out', (route) => route.fulfill({ status: 403 }));
   await signOut(page, player.name);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
   await expect(nameButton(page, player.name)).toBeFocused();
-  await isSignedIn();
+  expect(await letItAsk(page)).toBe(200);
   // Still the same element, so a screen reader has read it out only once.
   await expect(message).toContainText('you may still be signed in');
   await expect(message).toHaveAttribute('data-first');
 
   // Now the database gets to it.
   await endSessions(player.id);
-  await expect(async () => {
-    await page.clock.runFor(10_000);
-    await expect(signInButton(page)).toBeVisible({ timeout: 500 });
-  }).toPass();
+  expect(await letItAsk(page)).toBe(401);
+  await expect(signInButton(page)).toBeVisible();
   await expect(message).toHaveCount(0);
 });
 
