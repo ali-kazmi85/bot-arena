@@ -8,7 +8,7 @@ export function LanguageList({ editor }: { editor: 'blocks' | 'text' }) {
     <div className={styles.language}>
       <dl>
         {language.map(({ code, block, kind, about, inText, answers, after }) => (
-          <div key={code} className={answers && styles.long}>
+          <div key={code} className={answers || !isText ? styles.long : undefined}>
             <dt className={styles[kind]}>{isText ? <code>{code}</code> : block}</dt>
             <dd>
               <p>

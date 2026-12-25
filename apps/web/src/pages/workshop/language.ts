@@ -25,22 +25,22 @@ interface Entry {
   inText?: string;
   /** A sensor's answers, in the order in which they're explained. */
   answers?: Answer[];
-  /** What to know after the answers. */
+  /** What to know after that. */
   after?: string;
 }
 
 const scanAnswers: Record<ScanResult, string> = {
-  enemy: 'The other bot is in view. A shot now would hit it.',
+  enemy: 'A shot now would hit the other bot.',
   wall: 'A wall or the edge of the arena is right in front of your bot.',
   energy: 'There is energy to pick up.',
   empty: 'None of these. A wall can still be 2 or more cells away.',
 };
 
 const radarAnswers: Record<RadarResult, string> = {
-  ahead: 'It’s mostly in front of your bot.',
-  behind: 'It’s mostly behind your bot.',
-  left: 'It’s mostly to your bot’s left.',
-  right: 'It’s mostly to your bot’s right.',
+  ahead: 'Mostly in front of your bot.',
+  behind: 'Mostly behind your bot.',
+  left: 'Mostly to your bot’s left.',
+  right: 'Mostly to your bot’s right.',
 };
 
 /** `values` is in the order of the contract, which for `scan` is also which answer comes first. */
@@ -60,7 +60,7 @@ export const language: readonly Entry[] = [
     block: 'move',
     kind: 'action',
     about:
-      'One cell forward. Your bot stays where it is if a wall or the edge of the arena is in front of it. It also stays if the other bot is there and doesn’t leave, or if both go to the same cell. The turn is still used.',
+      'One cell forward. Your bot stays where it is if a wall, the edge of the arena or a bot that doesn’t leave is in the way. It also stays if both bots go to the same cell. The turn is still used.',
   },
   {
     code: 'turn left',
@@ -73,13 +73,13 @@ export const language: readonly Entry[] = [
     code: 'shoot',
     block: 'shoot',
     kind: 'action',
-    about: `Shoots straight ahead, up to ${REACH} cells. A hit takes 1 health. Walls stop a shot, but energy doesn’t. You never run out of shots.`,
+    about: `Shoots straight ahead, up to ${REACH} cells. A hit takes 1 health. Walls stop a shot, energy doesn’t. Shots never run out.`,
   },
   {
     code: 'scan is',
     block: 'scan is …',
     kind: 'sensor',
-    about: `Looks straight ahead, up to ${REACH} cells, which is as far as a shot reaches. It can’t see past a wall. It gives one answer, the first of these that is true:`,
+    about: `Looks straight ahead, up to ${REACH} cells, as far as a shot reaches, but not past a wall. Gives the first of these answers that is true:`,
     answers: explain(SENSORS.scan, scanAnswers),
   },
   {
@@ -87,17 +87,17 @@ export const language: readonly Entry[] = [
     block: 'radar is …',
     kind: 'sensor',
     about:
-      'Tells which way the other bot is from yours. It works at any distance and through walls. It never tells you about energy.',
+      'Tells which way the other bot is, at any distance and through walls. It says nothing about energy.',
     answers: explain(SENSORS.radar, radarAnswers),
     after:
-      'If the other bot is as far to the side as it is in front or behind, the answer is ahead or behind. “ahead” doesn’t mean that a shot would hit. Ask scan for that.',
+      'If it’s as far to the side as it is in front or behind, the answer is ahead or behind. “ahead” doesn’t mean that a shot would hit. Ask scan for that.',
   },
   {
     code: 'if, else',
     block: 'if, else',
     kind: 'logic',
     about:
-      'Asks a sensor, and does what is inside only if the answer is the one you chose. It goes from top to bottom and does only the first part that fits. “else” is for when none of them did.',
+      'Does what is inside only if the sensor gives the answer you chose. From the top, only the first part that fits is done. “else” is for when none does.',
   },
   {
     code: 'loop 5 { }',
@@ -105,6 +105,7 @@ export const language: readonly Entry[] = [
     kind: 'logic',
     about: `Repeats what is inside, 1 to ${MAX_LOOP_COUNT} times or forever.`,
     inText: 'No number means forever.',
+    after: 'When the script ends, your bot stops for good.',
   },
 ];
 

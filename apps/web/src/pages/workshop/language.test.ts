@@ -65,17 +65,17 @@ function seen({ map, bot }: View): Cell[] {
 
 /** When each sentence about an answer is true. Another wording needs another look here. */
 const truths: Record<string, (view: View) => boolean> = {
-  'The other bot is in view. A shot now would hit it.': (view) =>
+  'A shot now would hit the other bot.': (view) =>
     seen(view).some((cell) => same(cell, view.enemy)),
   'A wall or the edge of the arena is right in front of your bot.': ({ map, bot }) =>
     isBlocked(map, from(bot, 1)),
   'There is energy to pick up.': (view) =>
     seen(view).some((cell) => view.pickups.some((pickup) => same(pickup, cell))),
   'None of these. A wall can still be 2 or more cells away.': () => true,
-  'It’s mostly in front of your bot.': (view) => sides(view).forward > Math.abs(sides(view).right),
-  'It’s mostly behind your bot.': (view) => -sides(view).forward > Math.abs(sides(view).right),
-  'It’s mostly to your bot’s left.': (view) => -sides(view).right > Math.abs(sides(view).forward),
-  'It’s mostly to your bot’s right.': (view) => sides(view).right > Math.abs(sides(view).forward),
+  'Mostly in front of your bot.': (view) => sides(view).forward > Math.abs(sides(view).right),
+  'Mostly behind your bot.': (view) => -sides(view).forward > Math.abs(sides(view).right),
+  'Mostly to your bot’s left.': (view) => -sides(view).right > Math.abs(sides(view).forward),
+  'Mostly to your bot’s right.': (view) => sides(view).right > Math.abs(sides(view).forward),
 };
 
 /** How far the other bot is in front of a bot, and to its right. */
@@ -102,7 +102,7 @@ describe('what the sensors are said to do', () => {
 
   it('scan gives the first answer in the list that is true', () => {
     expect(entry('scan is …').about).toBe(
-      'Looks straight ahead, up to 5 cells, which is as far as a shot reaches. It can’t see past a wall. It gives one answer, the first of these that is true:',
+      'Looks straight ahead, up to 5 cells, as far as a shot reaches, but not past a wall. Gives the first of these answers that is true:',
     );
     const answers = entry('scan is …').answers ?? [];
     const count: Record<string, number> = {};
@@ -129,10 +129,10 @@ describe('what the sensors are said to do', () => {
   it('radar tells the way that the other bot mostly is, through walls and from anywhere', () => {
     const { about, answers = [], after } = entry('radar is …');
     expect(about).toBe(
-      'Tells which way the other bot is from yours. It works at any distance and through walls. It never tells you about energy.',
+      'Tells which way the other bot is, at any distance and through walls. It says nothing about energy.',
     );
     expect(after).toBe(
-      'If the other bot is as far to the side as it is in front or behind, the answer is ahead or behind. “ahead” doesn’t mean that a shot would hit. Ask scan for that.',
+      'If it’s as far to the side as it is in front or behind, the answer is ahead or behind. “ahead” doesn’t mean that a shot would hit. Ask scan for that.',
     );
     const count: Record<string, number> = {};
     let [ties, misses] = [0, 0];
@@ -182,7 +182,7 @@ const seenFrom = ({ map, bot, enemy }: View, facing: Facing) =>
 describe('what the actions are said to do', () => {
   it('a shot goes 5 cells and takes 1 health, and only walls stop it', () => {
     expect(entry('shoot').about).toBe(
-      'Shoots straight ahead, up to 5 cells. A hit takes 1 health. Walls stop a shot, but energy doesn’t. You never run out of shots.',
+      'Shoots straight ahead, up to 5 cells. A hit takes 1 health. Walls stop a shot, energy doesn’t. Shots never run out.',
     );
     let hits = 0;
     for (const view of views(20_000)) {
@@ -205,7 +205,7 @@ describe('what the actions are said to do', () => {
 
   it('a move is one cell forward, unless a wall, the edge or the other bot stops it', () => {
     expect(entry('move').about).toBe(
-      'One cell forward. Your bot stays where it is if a wall or the edge of the arena is in front of it. It also stays if the other bot is there and doesn’t leave, or if both go to the same cell. The turn is still used.',
+      'One cell forward. Your bot stays where it is if a wall, the edge of the arena or a bot that doesn’t leave is in the way. It also stays if both bots go to the same cell. The turn is still used.',
     );
     const random = randomFrom(135);
     const others: Choice[] = [
@@ -334,7 +334,7 @@ describe('what “if” and “loop” are said to do', () => {
 
   it('an “if” does the first part that fits, and “else” only if none did', () => {
     expect(entry('if, else').about).toBe(
-      'Asks a sensor, and does what is inside only if the answer is the one you chose. It goes from top to bottom and does only the first part that fits. “else” is for when none of them did.',
+      'Does what is inside only if the sensor gives the answer you chose. From the top, only the first part that fits is done. “else” is for when none does.',
     );
     const both = 'if scan is enemy { shoot } else if radar is ahead { move } else { move }';
     expect(choices(both, view, 2)).toEqual(['shoot', 'idle']);
@@ -348,10 +348,16 @@ describe('what “if” and “loop” are said to do', () => {
     expect(entry('loop')).toMatchObject({
       about: 'Repeats what is inside, 1 to 99 times or forever.',
       inText: 'No number means forever.',
+      after: 'When the script ends, your bot stops for good.',
     });
     const isRight = (count: string) => parseScript(`loop ${count} { move }`).errors.length === 0;
     expect(['0', '1', '99', '100', ''].map(isRight)).toEqual([false, true, true, false, true]);
     expect(choices('loop 2 { move } shoot', view, 4)).toEqual(['move', 'move', 'shoot', 'idle']);
     expect(new Set(choices('loop { move }', view, MAX_TURNS))).toEqual(new Set(['move']));
+    // Without a loop, or after one that ends, the rest of the match goes on without the bot.
+    for (const text of ['move', 'loop 1 { move }']) {
+      const [first, ...rest] = choices(text, view, MAX_TURNS);
+      expect([first, new Set(rest)]).toEqual(['move', new Set(['idle'])]);
+    }
   });
 });

@@ -16,7 +16,7 @@
   gap: 4px 10px;
 }
 
-/* With a list of answers, which needs the whole width. */
+/* With a list of answers, or in the block editor, whose names are long: these need the width. */
 .language dl > .long {
   grid-template-columns: minmax(0, 1fr);
 }
