@@ -9,6 +9,7 @@ import { accountIsLimited } from '../../account/useAccountRetry.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
 import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
+import { unseen } from '../../ranked/useUnseen.ts';
 import { submit } from '../../ranked/submission.ts';
 import { Button } from '../../ui/Button.tsx';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
@@ -222,6 +223,7 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
       void accountStore.lookAgain();
       if (!isHere.current) return null;
       handover.submitted = result.id;
+      unseen.note(result.id, 0);
       const state: BotLinkState = { script: id };
       // Back leads here and not to Google. The button then says that this script was submitted.
       void navigate(versionLink(result.id), { state });

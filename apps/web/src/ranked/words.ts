@@ -72,14 +72,39 @@ export function headline({ ratingBefore, ratingAfter }: Ranked): string {
   return `${verb} ${ratingText(ratingAfter)}`;
 }
 
+/** Wins, draws and losses of all matches in these series. */
+export function countSeries(series: readonly Series[]): Record<Outcome, number> {
+  const count = { win: 0, draw: 0, loss: 0 };
+  for (const { outcome } of series.flatMap(({ matches }) => matches)) count[outcome] += 1;
+  return count;
+}
+
+/** The first `shown` matches, counted through all series. */
+export function firstMatches(series: readonly Series[], shown: number): Series[] {
+  let left = shown;
+  return series.flatMap((one) => {
+    const matches = one.matches.slice(0, left);
+    left -= matches.length;
+    return matches.length > 0 ? [{ ...one, matches }] : [];
+  });
+}
+
+/** How ranked results are going while they're turned over: only what can be seen already. */
+export function countSoFar(series: readonly Series[], shown: number, total: number): string {
+  const count = countText(countSeries(firstMatches(series, shown)));
+  return `${count} so far. ${total - shown} of ${total} matches left.`;
+}
+
+/** What a screen reader hears after each opponent. Every single match would be too much. */
+export function lastOpponent(series: readonly Series[], shown: number): string {
+  const last = firstMatches(series, shown).findLast(
+    ({ matches }) => matches.length === MATCHES_PER_SERIES,
+  );
+  return last ? `Against ${last.opponent.name}: ${countText(countSeries([last]))}.` : '';
+}
+
 export function summary({ number, active }: Version, ranked: Ranked): string {
-  const { matchesWon, matchesPlayed, ratingBefore, ratingAfter, rank } = ranked;
-  const won =
-    matchesWon === 0
-      ? `none of its ${matchesPlayed}`
-      : matchesWon === matchesPlayed
-        ? `all ${matchesPlayed}`
-        : `${matchesWon} of ${matchesPlayed}`;
+  const { matchesPlayed, ratingBefore, ratingAfter, rank, series } = ranked;
   // The first version starts the rating. Every later one goes on with what the player had.
   const whose = number === 1 ? 'Its' : 'Your';
   const rating =
@@ -88,7 +113,7 @@ export function summary({ number, active }: Version, ranked: Ranked): string {
       : `${whose} rating went from ${ratingText(ratingBefore)} to ${ratingText(ratingAfter)}`;
   // Someone's place can have changed since, but that of an older version surely is history.
   const place = `which ${active ? 'puts' : 'put'} you in ${ordinal(rank)} place`;
-  return `Version ${number} won ${won} matches. ${rating}, ${place}.`;
+  return `Version ${number}: ${countText(countSeries(series))} in ${matchesPlayed} matches. ${rating}, ${place}.`;
 }
 
 /** Why there were fewer matches than usual, or `null` if there weren't. */

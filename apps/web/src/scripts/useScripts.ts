@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { dropOldestMatch, practiceStore, startTests } from '../practice/store.ts';
+import { challenges, dropOldestMatch, practiceStore, startTests } from '../practice/store.ts';
 import { randomId, ScriptStore, type Snapshot } from './store.ts';
 import { openScripts } from './presence.ts';
 import { unsavedWork } from './unsaved.ts';
@@ -15,7 +15,9 @@ export const scriptStore = new ScriptStore(
 unsavedWork.exists = () => {
   const { scripts, removed } = scriptStore.getSnapshot();
   const isUnsaved = scripts.some(({ problem }) => problem !== null) || removed.size > 0;
-  return isUnsaved || practiceStore.hasUnsaved() || startTests.hasUnsaved();
+  return (
+    isUnsaved || practiceStore.hasUnsaved() || startTests.hasUnsaved() || challenges.hasUnsaved()
+  );
 };
 openScripts.exist = () => scriptStore.getSnapshot().scripts.length > 0;
 

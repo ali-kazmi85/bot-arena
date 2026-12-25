@@ -2,7 +2,6 @@ import { MATCHES_PER_SERIES, type Version } from '@bot-arena/contracts';
 import { progressText } from '../../ranked/words.ts';
 import { ScriptName } from '../workshop/ScriptName.tsx';
 import styles from './Results.module.css';
-import { SeriesTable } from './SeriesTable.tsx';
 
 interface Props {
   version: Version;
@@ -11,8 +10,9 @@ interface Props {
   isSlow: boolean;
 }
 
+/** How far a ranking is. Its results are turned over once it's done, so they aren't here yet. */
 export function Progress({ version, ranking, isSlow }: Props) {
-  const { matchesPlayed, matchesTotal, series } = ranking;
+  const { matchesPlayed, matchesTotal } = ranking;
   const text = progressText(matchesPlayed, matchesTotal);
   const opponents = (matchesTotal ?? 0) / MATCHES_PER_SERIES;
   return (
@@ -44,7 +44,6 @@ export function Progress({ version, ranking, isSlow }: Props) {
         You can leave this page. The results will be at this address, on any device where you’re
         signed in.
       </p>
-      {series.length > 0 && <SeriesTable title="Matches so far" series={series} />}
     </>
   );
 }

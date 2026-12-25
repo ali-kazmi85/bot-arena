@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useState, type ComponentProps, type ReactNode } from 'react';
 import { Notice } from '../ui/Notice.tsx';
 import type { Cast } from './cast.ts';
 import { Playback } from './playback.ts';
@@ -15,6 +15,8 @@ interface Props extends Extras {
   log: unknown;
   kind: Kind;
   editLink?: ComponentProps<typeof ReplayPlayer>['editLink'];
+  /** Where to go after it. Shown once the result is. */
+  next?: ReactNode;
   /** Where to open it. Without it, that's shortly before the first hit, or the start if it's hidden. */
   start?: Place | undefined;
   /** Called with each turn that it comes to, so that it can be opened there again. */
@@ -33,7 +35,8 @@ export interface Place {
   seen: number;
 }
 
-type Watching = 'kind' | 'start' | 'onTurn' | 'editLink' | 'isHidden' | 'onReveal' | 'startsItself';
+type Watching =
+  'kind' | 'start' | 'onTurn' | 'editLink' | 'next' | 'isHidden' | 'onReveal' | 'startsItself';
 type LoadedProps = Pick<Props, Watching> & {
   replay: CheckedReplay;
   cast: Cast;

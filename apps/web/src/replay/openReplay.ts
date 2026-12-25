@@ -9,7 +9,7 @@ import {
 } from '@bot-arena/contracts';
 import { mayReveal, type Cast } from './cast.ts';
 import { cellsAhead } from './grid.ts';
-import { builtInScript, ownScript, type ShownScript } from './matchScript.ts';
+import { gameScript, ownScript, type ShownScript } from './matchScript.ts';
 import { scriptFits } from './scriptFits.ts';
 
 /** A checked match. */
@@ -88,10 +88,10 @@ export function openReplay(log: unknown, { cast, traces = {}, script }: Extras):
       if (isOwn) problem = WRONG_TRACE;
       continue;
     }
-    const builtIn = isOwn ? undefined : cast.builtIn?.[bot];
-    const shown = builtIn === undefined ? ownScript(script) : builtInScript(builtIn);
+    const gameBot = isOwn ? undefined : (cast.builtIn?.[bot] ?? cast.rival?.[bot]?.id);
+    const shown = gameBot === undefined ? ownScript(script) : gameScript(gameBot);
     const isRight = shown !== null && scriptFits(shown, trace, checked.data);
-    // Then it isn't that built-in bot, so what it did may be private.
+    // Then it isn't that bot of the game, so what it did may be private.
     if (!isOwn && !isRight) continue;
     replay.traces[bot] = trace;
     if (isRight) replay.scripts[bot] = shown;

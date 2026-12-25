@@ -4,7 +4,15 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from './layout/Layout.tsx';
 import { HomePage } from './pages/home/HomePage.tsx';
 import { SUBMIT_PATH } from './pages/ranked/rankedLink.ts';
-import { loadArena, loadLeaderboard, loadRanked, loadReplays, loadWorkshop } from './screens.ts';
+import { RIVALS_PATH } from './pages/rivals/rivalsLink.ts';
+import {
+  loadArena,
+  loadLeaderboard,
+  loadRanked,
+  loadReplays,
+  loadRivals,
+  loadWorkshop,
+} from './screens.ts';
 import { ButtonLink } from './ui/ButtonLink.tsx';
 import { LoadBoundary } from './ui/LoadBoundary.tsx';
 import { MessagePage } from './ui/MessagePage.tsx';
@@ -12,6 +20,7 @@ import { MessagePage } from './ui/MessagePage.tsx';
 /** Scripts, their editors and replays are most of the app, and the home page needs none of it. */
 const WorkshopPage = lazy(async () => ({ default: (await loadWorkshop()).WorkshopPage }));
 const ReplaysPage = lazy(async () => ({ default: (await loadReplays()).ReplaysPage }));
+const RivalsPage = lazy(async () => ({ default: (await loadRivals()).RivalsPage }));
 const SubmitPage = lazy(async () => ({ default: (await loadRanked()).SubmitPage }));
 const VersionPage = lazy(async () => ({ default: (await loadRanked()).VersionPage }));
 const LeaderboardPage = lazy(async () => ({ default: (await loadLeaderboard()).LeaderboardPage }));
@@ -36,6 +45,14 @@ export function App({ signInError = null }: { signInError?: SignInError | null }
             element={
               <LoadBoundary key="The workshop" name="The workshop">
                 <WorkshopPage />
+              </LoadBoundary>
+            }
+          />
+          <Route
+            path={RIVALS_PATH}
+            element={
+              <LoadBoundary key="The rivals" name="The rivals’ screen">
+                <RivalsPage />
               </LoadBoundary>
             }
           />

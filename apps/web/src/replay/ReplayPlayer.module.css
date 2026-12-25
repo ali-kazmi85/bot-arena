@@ -62,7 +62,8 @@
   gap: 0 16px;
 }
 
-.about button {
+.about button,
+.about a {
   padding: 0;
   border: 0;
   background: none;
@@ -266,6 +267,7 @@
 @media (width < 1000px) {
   /* Big enough for a finger. */
   .about button,
+  .about a,
   .steady {
     min-height: 44px;
   }

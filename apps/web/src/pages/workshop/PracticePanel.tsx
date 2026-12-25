@@ -1,17 +1,23 @@
 import { MAX_TURNS } from '@bot-arena/contracts';
-import { builtInBots, findBuiltInBot } from '@bot-arena/script/bots';
+import { builtInBots } from '@bot-arena/script/bots';
 import { useId, useRef, useState, type MouseEvent } from 'react';
+import { firstOpponent } from '../../practice/firstOpponent.ts';
+import { isUnlocked, ladderOf, nextRival, type Beaten } from '../../practice/rivalProgress.ts';
 import { newSeeds, randomSeed, readSeed } from '../../practice/seed.ts';
-import { FIRST_OPPONENT, type PracticeSetup } from '../../practice/setup.ts';
+import { opponentSchema } from '../../practice/opponents.ts';
+import type { PracticeSetup } from '../../practice/setup.ts';
 import { STARTS } from '../../practice/startTest.ts';
 import { practiceStore, startTests } from '../../practice/store.ts';
-import type { Content, Script } from '../../scripts/content.ts';
+import { useBeaten } from '../../practice/useBeaten.ts';
+import { textOf, type Content, type Script } from '../../scripts/content.ts';
 import { Button } from '../../ui/Button.tsx';
 import styles from './PracticePanel.module.css';
 import { TestResults, useStartTest } from './StartTest.tsx';
 
 interface Props {
   scriptId: string;
+  /** The bot's name. */
+  name: string;
   /** What to start with, if the player came from a match. Read once. */
   initial: PracticeSetup | null;
   /** The script as it is now. */
@@ -22,6 +28,8 @@ interface Props {
   onRun: (setup: PracticeSetup) => void;
   /** Gives the script to test, with its last change. `null` if the player has to see it first. */
   onTest: (setup: PracticeSetup) => Script | null;
+  /** Leads on to the rivals. */
+  onRivals: () => void;
   /** Leads on to submitting the script. */
   onSubmit: () => void;
 }
@@ -31,11 +39,12 @@ const SEED_HINT =
   'Sets where bots and energy start. Keep it for the same start again. Walls never move.';
 
 /** What this script last ran with, or else the last opponent on a new seed. */
-function firstSetup(scriptId: string): PracticeSetup {
+function firstSetup({ scriptId, name, content }: Props, beaten: Beaten): PracticeSetup {
   const match = practiceStore.last(scriptId);
   const test = startTests.last(scriptId);
   const last = test && test.playedAt > (match?.playedAt ?? 0) ? test : match;
-  const { opponent } = last?.match ?? practiceStore.last()?.match ?? { opponent: FIRST_OPPONENT };
+  const { opponent: lastOpponent } = last?.match ?? practiceStore.last()?.match ?? {};
+  const opponent = firstOpponent({ name, text: textOf(content) }, lastOpponent, beaten);
   return { opponent, seed: match?.match.seed ?? randomSeed() };
 }
 
@@ -51,9 +60,13 @@ const onOneClick =
  * starts. Or goes on to ranked play.
  */
 export function PracticePanel(props: Props) {
-  const { scriptId, initial, content, problem, onRun, onTest, onSubmit } = props;
+  const { scriptId, initial, content, problem, onRun, onTest, onRivals, onSubmit } = props;
+  const beaten = useBeaten();
+  const next = nextRival(beaten);
   const id = useId();
-  const [{ opponent, seed: firstSeed }] = useState(() => initial ?? firstSetup(scriptId));
+  const [{ opponent, seed: firstSeed }] = useState(() =>
+    initial && isUnlocked(initial.opponent, beaten) ? initial : firstSetup(props, beaten),
+  );
   const [chosen, setChosen] = useState(opponent);
   const [typed, setTyped] = useState(firstSeed);
   /** Only after a try, so that nothing is called wrong while it's still being typed. */
@@ -97,14 +110,26 @@ export function PracticePanel(props: Props) {
             id={`${id}-opponent`}
             value={chosen}
             onChange={({ currentTarget: { value } }) => {
-              setChosen(findBuiltInBot(value)?.id ?? chosen);
+              setChosen(opponentSchema.safeParse(value).data ?? chosen);
             }}
           >
-            {builtInBots.map((bot) => (
-              <option key={bot.id} value={bot.id}>
-                {bot.name}
-              </option>
-            ))}
+            <optgroup label="Built-in bots">
+              {builtInBots.map((bot) => (
+                <option key={bot.id} value={bot.id}>
+                  {bot.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Rivals">
+              {ladderOf(beaten).map(
+                ({ rival, status }) =>
+                  status !== 'locked' && (
+                    <option key={rival.id} value={rival.id}>
+                      {rival.name}
+                    </option>
+                  ),
+              )}
+            </optgroup>
           </select>
         </div>
         <div className={styles.field}>
@@ -201,6 +226,9 @@ export function PracticePanel(props: Props) {
         <TestResults {...{ shown, isRunning, content }} />
         {problem === null && (
           <div className={styles.submit}>
+            <Button variant="text" onClick={onOneClick(onRivals)}>
+              {next ? `Rivals: ${next.name} is next` : 'Rivals: all beaten'}
+            </Button>
             <Button variant="text" onClick={onSubmit}>
               Submit to ranked play
             </Button>

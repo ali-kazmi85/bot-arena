@@ -37,6 +37,8 @@ interface Props extends Omit<ViewerProps, 'showSensors'> {
   kind: keyof typeof MATCH_KINDS;
   /** What is below the player's own script, in place of the link to one in this browser. */
   editLink?: ((place: EditPlace) => ReactNode) | undefined;
+  /** Where to go after it. */
+  next?: ReactNode;
 }
 
 /** What the keyboard does. Each fits in one line at 1280 pixels, so that the arena keeps its size. */
@@ -72,7 +74,7 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 /** The result, the arena and the controls, with an account of each turn beside them. */
-export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) {
+export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: Props) {
   const turn = useSyncExternalStore(playback.subscribe, () => playback.turn);
   const isPlaying = useSyncExternalStore(playback.subscribe, () => playback.isPlaying);
   const speed = useSyncExternalStore(playback.subscribe, () => playback.speed);
@@ -140,6 +142,7 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
                   {isHidden ? 'Show result' : 'Watch from the beginning'}
                 </button>
               )}
+              {!isHidden && next}
             </div>
           </div>
           <div className={styles.view}>

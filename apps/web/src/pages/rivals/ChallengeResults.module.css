@@ -1,0 +1,46 @@
+.results {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+  color: var(--color-text-muted);
+}
+
+.results h2 {
+  justify-self: start;
+  margin: 0;
+  color: var(--color-text);
+  font: 700 22px/1.3 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+/* It takes the focus when its button goes, but it isn't a control. */
+.results h2:focus-visible {
+  outline: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  min-height: 48px;
+}
+
+.count {
+  max-width: 48em;
+  color: var(--color-text);
+  font-size: var(--text-large);
+}
+
+/* Two rows on a phone, so that a finger hits the right one. */
+@media (width < 560px) {
+  .row ol {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .row li > * {
+    width: auto;
+  }
+}

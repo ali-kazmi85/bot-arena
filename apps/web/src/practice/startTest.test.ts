@@ -314,24 +314,25 @@ describe('stored data that isn’t a test', () => {
 
 describe('the address of a replay', () => {
   const setUp = () => {
-    const { tests, practice } = new FakeBrowser().openTab();
+    const { tests, practice, challenges } = new FakeBrowser().openTab();
     const test = testOf();
     const [testId, alone] = [tests.keep(test), matchOf(test, 0)];
     if (!alone) throw new Error('There is no match.');
     return {
       ...{ test, testId, matchId: practice.add(alone), alone },
-      find: (id: string) => findWatched(id, { practiceStore: practice, startTests: tests }),
+      find: (id: string) =>
+        findWatched(id, { practiceStore: practice, startTests: tests, challenges }),
     };
   };
 
   it('leads to a match that was run alone, or to each of the ten', () => {
     const { test, testId, matchId, alone, find } = setUp();
-    expect(find(matchId)).toMatchObject({ found: { match: alone }, inTest: null });
+    expect(find(matchId)).toMatchObject({ found: { match: alone }, inSet: null });
     for (let index = 0; index < STARTS; index += 1) {
       expect(find(idInTest(testId, index))).toEqual({
         found: { match: matchOf(test, index), problem: null },
-        inTest: { id: testId, test, index },
-        isOfTest: true,
+        inSet: { kind: 'test', id: testId, test, index },
+        isOfSet: true,
       });
     }
   });

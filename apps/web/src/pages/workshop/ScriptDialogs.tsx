@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { practiceStore, startTests } from '../../practice/store.ts';
+import { challenges, practiceStore, startTests } from '../../practice/store.ts';
 import { isNameTaken, nameProblem } from '../../scripts/names.ts';
 import type { SavedScript, UnreadableScript } from '../../scripts/store.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
@@ -70,7 +70,7 @@ interface DeleteProps {
 export function DeleteDialog({ script, onDeleted, onClose }: DeleteProps) {
   const [failed, setFailed] = useState(false);
   const [hasCopies] = useState(() =>
-    [practiceStore, startTests].some((store) => store.hasCopyOf(script.id)),
+    [practiceStore, startTests, challenges].some((store) => store.hasCopyOf(script.id)),
   );
   return (
     <Dialog

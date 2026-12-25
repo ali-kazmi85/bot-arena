@@ -14,13 +14,15 @@ import {
   type EngineVersion,
   type MatchOutput,
 } from '@bot-arena/engine';
-import { builtInPrograms } from '@bot-arena/script';
 import { findBuiltInBot } from '@bot-arena/script/bots';
+import { findRival } from '@bot-arena/script/rivals';
 import { z } from 'zod';
 import type { Cast } from '../replay/cast.ts';
 import { matchScriptSchema } from '../replay/matchScript.ts';
 import { programToRun, type Script } from '../scripts/content.ts';
-import { opponentSchema, type PracticeSetup } from './setup.ts';
+import { opponentName, opponentProgram, opponentSchema } from './opponents.ts';
+import type { Beaten } from './rivalProgress.ts';
+import type { PracticeSetup } from './setup.ts';
 
 /**
  * What is kept of a practice match: what it takes to play it again, and a check that it's still the
@@ -59,7 +61,7 @@ export function playPractice(
 ): MatchOutput | null {
   const program = programToRun(script.content);
   if (!program) return null;
-  const scripts = { A: program, B: builtInPrograms[opponent] };
+  const scripts = { A: program, B: opponentProgram(opponent) };
   return playMatch({ map: arena1, seed, scripts }, engineVersion);
 }
 
@@ -70,7 +72,7 @@ export function playPractice(
  * player can read those too.
  */
 const checksumOf = ({ log, traces }: MatchOutput, opponent: PracticeMatch['opponent']) =>
-  checksum(serializeLog(log) + JSON.stringify([arena1, builtInPrograms[opponent], traces]));
+  checksum(serializeLog(log) + JSON.stringify([arena1, opponentProgram(opponent), traces]));
 
 type Result = EventLog['result'];
 
@@ -108,9 +110,19 @@ export function playAgain(match: PracticeMatch): MatchOutput | null {
   return played && checksumOf(played, match.opponent) === match.checksum ? played : null;
 }
 
-/** Who is who. This is the one place that says which side is the player's and which is built-in. */
-export const castOf = ({ name, opponent }: PracticeMatch): Cast => ({
-  names: { A: name, B: findBuiltInBot(opponent)?.name ?? opponent },
-  you: 'A',
-  builtIn: { B: opponent },
+export const namesOf = ({ name, opponent }: PracticeMatch): Cast['names'] => ({
+  A: name,
+  B: opponentName(opponent),
 });
+
+/**
+ * Who is who. This is the one place that says which side is the player's, which is built-in, and
+ * whether the player may see a rival's script by now.
+ */
+export function castOf(match: PracticeMatch, beaten: Beaten): Cast {
+  const { opponent } = match;
+  const cast = { names: namesOf(match), you: 'A' } as const;
+  const rival = findRival(opponent);
+  if (rival) return { ...cast, rival: { B: { id: rival.id, isBeaten: beaten.has(rival.id) } } };
+  return { ...cast, builtIn: { B: findBuiltInBot(opponent)?.id } };
+}

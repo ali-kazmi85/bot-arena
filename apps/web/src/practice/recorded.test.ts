@@ -15,15 +15,15 @@ const kept = [...recorded.matches, recorded.test];
 function openTab() {
   const browser = new FakeBrowser();
   for (const { key, stored } of kept) browser.data.set(key, stored);
-  const { practice, tests } = browser.openTab();
-  return { practiceStore: practice, startTests: tests };
+  const { practice, tests, challenges } = browser.openTab();
+  return { practiceStore: practice, startTests: tests, challenges };
 }
 
 /** What the replay page and the lists do with a stored match. */
 function watch(match: PracticeMatch | null) {
   const played = match && playAgain(match);
   if (!played) throw new Error('The match can’t be played.');
-  const cast = castOf(match);
+  const cast = castOf(match, new Set());
   const { log, traces } = played;
   const { replay, problem } = openReplay(log, { cast, traces, script: match.script });
   expect(problem).toBeNull();
@@ -68,8 +68,8 @@ it('a test of ten starts from before keeps its ten results, and each opens', () 
   const { match: test } = stores.startTests.find(id);
   expect(test?.starts).toHaveLength(10);
   for (const [index, { outcome, reason, turns }] of test?.starts.entries() ?? []) {
-    const { found, inTest } = findWatched(idInTest(id, index), stores);
-    expect(inTest?.index).toBe(index);
+    const { found, inSet } = findWatched(idInTest(id, index), stores);
+    expect(inSet?.index).toBe(index);
     const { result } = watch(found.match);
     expect({ outcome: outcomeOf(result), reason: result.reason, turns: result.turns }).toEqual({
       ...{ outcome, reason, turns },

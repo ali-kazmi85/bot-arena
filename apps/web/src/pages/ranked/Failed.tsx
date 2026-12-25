@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { accountStore } from '../../account/useAccount.ts';
 import type { Ask, Refusal } from '../../ranked/api.ts';
 import type { VersionWatch } from '../../ranked/versionWatch.ts';
-import { waitText } from '../../ranked/words.ts';
+import { countSeries, countText, waitText } from '../../ranked/words.ts';
 import { Button } from '../../ui/Button.tsx';
 import { ScriptName } from '../workshop/ScriptName.tsx';
 import { ImproveButton } from './ImproveButton.tsx';
@@ -77,6 +77,7 @@ export function Failed({ version, series, watch, ask }: Props) {
       </p>
       {series.length > 0 && (
         <SeriesTable title="Matches so far" series={series}>
+          <p>{countText(countSeries(series))}.</p>
           <p>These are finished, so they already count for your rating.</p>
         </SeriesTable>
       )}
