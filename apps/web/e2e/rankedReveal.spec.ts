@@ -408,7 +408,7 @@ for (const how of ['the wheel', 'a key', 'a swipe', 'a link'] as const) {
     await expect(page.getByRole('row').nth(2)).toBeInViewport({ ratio: 1 });
     await page.mouse.move(200, 400);
     await expect.poll(() => turned(page).count()).toBe(20);
-    // The next opponent is below the window. This is in the middle of the way to it.
+    // The page is on its way to this opponent or, on a slow computer, to the next one.
     const before = await place();
     await page.waitForFunction((from) => scrollY > from + 1, before);
     if (how === 'the wheel') await page.mouse.wheel(0, -5000);
