@@ -20,7 +20,8 @@ import {
   fewOpponents,
   firstMatches,
   headline,
-  lastOpponent,
+  heardSoFar,
+  longestSummary,
   ordinal,
   progressText,
   ratingText,
@@ -40,6 +41,17 @@ const of = (change: Partial<Ranked>, version: Partial<Version> = {}) => {
   const changed = { ...ranking, ...change };
   return `${headline(changed)} / ${summary({ ...example, ...version }, changed)}`;
 };
+
+/** The example's first series, with these results. */
+const letters: Record<string, Outcome> = { W: 'win', D: 'draw', L: 'loss' };
+const seriesOf = (results: string): Series[] =>
+  ranking.series.slice(0, results.length / MATCHES_PER_SERIES).map((one, row) => ({
+    ...one,
+    matches: one.matches.map((match, index) => {
+      const letter = results[row * MATCHES_PER_SERIES + index] ?? '';
+      return { ...match, outcome: letters[letter] ?? 'draw' };
+    }),
+  }));
 
 describe('the results in words', () => {
   it('are the design’s for a climb', () => {
@@ -62,15 +74,6 @@ describe('the results in words', () => {
   });
 
   it('count wins, draws and losses, which add up to the matches', () => {
-    const letters: Record<string, Outcome> = { W: 'win', D: 'draw', L: 'loss' };
-    const seriesOf = (results: string): Series[] =>
-      ranking.series.slice(0, results.length / MATCHES_PER_SERIES).map((one, row) => ({
-        ...one,
-        matches: one.matches.map((match, index) => {
-          const letter = results[row * MATCHES_PER_SERIES + index] ?? '';
-          return { ...match, outcome: letters[letter] ?? 'draw' };
-        }),
-      }));
     const count = (results: string) => {
       const matchesPlayed = results.length;
       return /: (.*?)\. /.exec(of({ series: seriesOf(results), matchesPlayed }))?.[1];
@@ -93,10 +96,39 @@ describe('the results in words', () => {
     expect(countSoFar(series, 0, 20)).toBe(
       '0 wins, 0 draws, 0 losses so far. 20 of 20 matches left.',
     );
-    expect([0, 9, 10, 19].map((shown) => lastOpponent(series, shown))).toEqual([
-      ...['', ''],
-      ...Array<string>(2).fill(`Against ${series[0]?.opponent.name}: 9 wins, 0 draws, 1 loss.`),
-    ]);
+    expect(countSoFar(series, 20, 20)).toBe('9 wins, 2 draws, 9 losses. Your rating comes next…');
+  });
+
+  it('are heard at the start and halfway, for every number of opponents', () => {
+    const results = 'WWWWWWWWWLDDDDDDDDDDLLLLLLLLLLWWWWWWWWWWWWWWWWWWWW';
+    const halves = [
+      null,
+      'After 1 of 2 opponents: 9 wins, 0 draws, 1 loss.',
+      'After 2 of 3 opponents: 9 wins, 10 draws, 1 loss.',
+      'After 2 of 4 opponents: 9 wins, 10 draws, 1 loss.',
+      'After 3 of 5 opponents: 9 wins, 10 draws, 11 losses.',
+    ];
+    for (const [index, half] of halves.entries()) {
+      const count = (index + 1) * 10;
+      const series = seriesOf(results.slice(0, count));
+      const heard = Array.from({ length: count + 1 }, (_, shown) => heardSoFar(series, shown));
+      const start = `Turning over ${count} matches.`;
+      expect([...new Set(heard)]).toEqual(half === null ? [start] : [start, half]);
+      if (half !== null) expect(heard.indexOf(half)).toBe(Math.ceil((index + 1) / 2) * 10);
+    }
+  });
+
+  it('never take more room than what is kept for them', () => {
+    const series = seriesOf(`${'W'.repeat(17)}${'D'.repeat(17)}${'L'.repeat(16)}`);
+    const room = longestSummary({ number: 12 }, 50);
+    const ranked = { status: 'ranked', matchesPlayed: 50, matchesWon: 17, series } as const;
+    const said = { ...ranked, ratingBefore: 1200, ratingAfter: 1198, rank: 1023 };
+    expect(summary({ number: 12, active: true } as Version, said).length).toBeLessThanOrEqual(
+      room.length,
+    );
+    for (let shown = 0; shown <= 50; shown += 1) {
+      expect(countSoFar(series, shown, 50).length).toBeLessThan(room.length);
+    }
   });
 
   it('have the right ending for every rank', () => {

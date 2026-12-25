@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAccount } from '../../account/useAccount.ts';
 import { heldScript } from '../../ranked/heldScript.ts';
+import { useUnseen } from '../../ranked/useUnseen.ts';
 import { hasLostDraft, programToRun, sameContent, type Script } from '../../scripts/content.ts';
 import { nameProblem } from '../../scripts/names.ts';
 import { scriptStore, useScripts } from '../../scripts/useScripts.ts';
@@ -125,6 +126,7 @@ function Submit({ id, script, toEdit }: SubmitProps) {
   );
   const account = useAccount();
   const active = account.kind === 'signed-in' ? account.me.activeVersion : null;
+  const isUnseen = useUnseen().has(active?.id ?? '') && active?.status === 'ranked';
   const { nodes, levels } = measureProgram(program);
 
   return (
@@ -164,7 +166,7 @@ function Submit({ id, script, toEdit }: SubmitProps) {
             <p>It becomes your active ranked bot. Editing later won’t change it.</p>
           </li>
           <li>
-            <strong>It plays up to {MAX_OPPONENTS} close rivals.</strong>
+            <strong>It plays up to {MAX_OPPONENTS} opponents close to your rating.</strong>
             <p>
               {MATCHES_PER_SERIES} matches against each, on seeds picked after your version is
               locked. It usually takes under 30 seconds.
@@ -183,7 +185,9 @@ function Submit({ id, script, toEdit }: SubmitProps) {
           {active && (
             <p>
               Your active bot is <ScriptName name={active.botName} />, version {active.number}.{' '}
-              <Link to={versionLink(active.id)}>See how it did</Link>
+              <Link to={versionLink(active.id)}>
+                {isUnseen ? 'Turn over its results' : 'See how it did'}
+              </Link>
             </p>
           )}
         </div>

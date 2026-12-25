@@ -223,7 +223,7 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
       void accountStore.lookAgain();
       if (!isHere.current) return null;
       handover.submitted = result.id;
-      unseen.note(result.id, 0);
+      unseen.start(result.id, 0);
       const state: BotLinkState = { script: id };
       // Back leads here and not to Google. The button then says that this script was submitted.
       void navigate(versionLink(result.id), { state });

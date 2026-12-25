@@ -2,7 +2,7 @@
 // keeps secret until then.
 import { expect, test, type Page } from '@playwright/test';
 import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
-import type { Outcome, Version } from '../../../packages/contracts/src/index.ts';
+import type { MatchList, Me, Outcome, Version } from '../../../packages/contracts/src/index.ts';
 import { pretend } from './accounts.ts';
 import { put } from './challenges.ts';
 import { textScript } from './practicePage.ts';
@@ -49,7 +49,7 @@ function endsWith(from: number, outcome: Outcome, end: Partial<typeof ranking>):
 }
 const energy = { byEnergy: true as const };
 
-for (const from of [0, 9, 10, 37, 49]) {
+for (const from of [0, 9, 10, 37, 49, 50]) {
   test(`with ${from} matches turned over, the page tells nothing of the others`, async ({
     page,
   }) => {
@@ -105,21 +105,30 @@ test('a ranking that ends is turned over by opponent, with the rating and the pl
   await expect(heading(page)).toHaveText('The results of Hunter');
   await expect(page).toHaveTitle('Ranked results · Bot Arena');
 
-  const heard = new Set<string>();
+  // A pause for the last square, before the rating.
+  const heard: { text: string; at: number }[] = [];
+  let waited = 0;
+  let last = 0;
   let counted = '';
   while ((await showAll(page).count()) > 0) {
-    heard.add(await spoken(page).innerText());
+    const text = await spoken(page).innerText();
+    if (heard.at(-1)?.text !== text) heard.push({ text, at: waited });
+    waited += 110;
+    if ((await turned(page).count()) < 50) last = waited;
     counted = await main(page).locator('h1 + p').innerText();
     const before = await turned(page).count();
     await page.clock.runFor(110);
     expect((await turned(page).count()) - before).toBeLessThanOrEqual(1);
   }
-  expect(counted).toMatch(/ so far\. 1 of 50 matches left\.$/);
-  const names = ranking.series.map(({ opponent }) => opponent.name);
-  // The last opponent is said together with how it ended.
-  expect(
-    [...heard].filter((text) => text.startsWith('Against')).map((text) => text.split(/[ :]/)[1]),
-  ).toEqual(names.slice(0, -1));
+  expect(counted).toBe('28 wins, 6 draws, 16 losses. Your rating comes next…');
+  expect(waited - last).toBeGreaterThan(1000);
+  // Slow enough for speech.
+  expect(heard.map(({ text }) => text)).toEqual([
+    'Turning over 50 matches.',
+    'After 3 of 5 opponents: 16 wins, 3 draws, 11 losses.',
+  ]);
+  expect(heard[1]?.at).toBeGreaterThan(3000);
+  expect(waited - (heard[1]?.at ?? 0)).toBeGreaterThan(3000);
   await expect(heading(page)).toHaveText('Hunter climbed to 1220');
   await expect(spoken(page)).toHaveText('The ranking is done. Hunter climbed to 1220.');
   await expect(main(page)).toContainText('28 wins, 6 draws, 16 losses in 50 matches');
@@ -264,4 +273,247 @@ test('a ranking that stopped counts what it has, and only the rest is new after 
   await runUntil(page, async () => (await showAll(page).count()) > 0);
   expect(await turned(page).count()).toBeGreaterThanOrEqual(played.length);
   expect(await turned(page).count()).toBeLessThan(played.length + 5);
+});
+
+test('nothing moves at the end, whatever the name is and however long the texts are', async ({
+  page,
+}) => {
+  const long = { ratingBefore: 1200, ratingAfter: 1187, rank: 1021 };
+  let version: Version = ranked;
+  await pretend(page, { version: () => version });
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 720],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const botName of ['Hunter', 'A bot with a longer name', 'W'.repeat(40)]) {
+      version = { ...endsWith(37, 'win', long), botName };
+      await put(page, marker(0));
+      await openStill(page, address);
+      // From the top of the page, wherever the window is.
+      const places = () =>
+        page.evaluate(() =>
+          ['table', 'tbody li > *', 'tr:last-child li:last-child > *'].flatMap((name) => {
+            const box = document.querySelector(name)?.getBoundingClientRect();
+            const { x = NaN, y = NaN, width = NaN } = box ?? {};
+            return [x, y + scrollY, width].map(Math.round);
+          }),
+        );
+      const before = await places();
+      await put(page, marker(49));
+      await openStill(page, address);
+      expect(await places(), `${botName} at ${width}, before the last`).toEqual(before);
+      await runUntil(page, async () => (await showAll(page).count()) === 0);
+      await expect(main(page)).toContainText('Energy decided');
+      expect(await places(), `${botName} at ${width}, at the end`).toEqual(before);
+      await page.evaluate(() => {
+        scrollTo({ top: 0, behavior: 'instant' });
+      });
+      expect(await layoutProblems(page)).toEqual([]);
+    }
+  }
+});
+
+test('on a phone, the page follows the opponents, and then shows the rating', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pretend(page, { version: () => ranked });
+  await put(page, marker(0));
+  await openStill(page, address);
+  for (let opponent = 1; opponent <= 5; opponent += 1) {
+    await runUntil(page, async () => (await turned(page).count()) > (opponent - 1) * 10);
+    await expect(page.getByRole('row').nth(opponent)).toBeInViewport({ ratio: 1 });
+  }
+  await expect(heading(page)).not.toBeInViewport();
+  await runUntil(page, async () => (await showAll(page).count()) === 0);
+  await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  await expect(heading(page)).toBeInViewport({ ratio: 1 });
+
+  // After a reload, it goes to the opponent that it's at.
+  await put(page, marker(32));
+  await openStill(page, address);
+  await expect(page.getByRole('row').nth(4)).toBeInViewport({ ratio: 1 });
+  // A player who looks elsewhere is left alone.
+  await page.evaluate(() => {
+    scrollTo({ top: 0, behavior: 'instant' });
+  });
+  await expect(page.getByRole('row').nth(4)).not.toBeInViewport();
+  await runUntil(page, async () => (await turned(page).count()) > 41);
+  await expect(page.getByRole('row').nth(5)).not.toBeInViewport();
+  // The last pixels of the scrolling before can still come after that.
+  expect(await page.evaluate(() => scrollY)).toBeLessThan(5);
+});
+
+/** The player's list, with the matches of this version and an older one that they've seen. */
+async function serveMatches(page: Page, version: () => Version, me: Me) {
+  const older = {
+    ...ranked.ranking.series[0]?.matches[0],
+    id: '00000000-0000-4000-8000-00000000abcd',
+  };
+  await page.route('**/api/matches?*', (route) => {
+    const { series } = version().ranking;
+    const rows = series.flatMap(({ opponent, matches }) =>
+      matches.map((match) => ({ ...match, opponent })),
+    );
+    const list = {
+      matches: [...rows.reverse().slice(0, 19), { ...rows[0], ...older }].map((row, index) => ({
+        ...{ id: row.id, opponent: row.opponent, outcome: row.outcome, bot: 'A' },
+        playedAt: new Date(Date.UTC(2026, 11, 22, 12) - index * 1000).toISOString(),
+        ...(row.outcome === 'draw'
+          ? { reason: 'turn-limit', turns: 200 }
+          : { reason: 'destroyed', turns: row.outcome === 'win' ? 20 : 30 }),
+      })),
+      more: false,
+    } as MatchList;
+    const isTheirs = new URL(route.request().url()).searchParams.get('player') === me.id;
+    return route.fulfill({ json: isTheirs ? list : { matches: [], more: false } });
+  });
+}
+const player = apiExamples.getMe.success.find(({ activeVersion }) => activeVersion) as Me;
+const owner: Me = {
+  ...player,
+  activeVersion: { id: ranked.id, number: 1, botName: 'Hunter', status: 'ranked' },
+};
+const rows = (page: Page) =>
+  page
+    .getByRole('table', { name: 'Ranked matches' })
+    .getByRole('row')
+    .filter({
+      has: page.getByRole('cell'),
+    });
+const hidden = (page: Page) => rows(page).filter({ hasText: 'Not turned over yet' });
+
+for (const [path, shown] of [
+  ['/replays', 0],
+  ['/replays', 45],
+  ['/workshop/submit?script=a', 20],
+] as const) {
+  test(`${path} tells nothing of a reveal at match ${shown}`, async ({ page }) => {
+    let version = ranked;
+    await pretend(page, { version: () => version, me: owner });
+    await serveMatches(page, () => version, owner);
+    await store(page, { a: textScript('Hunter', 'loop { shoot }') });
+    const pages: string[] = [];
+    for (const [outcome, end] of [
+      ['win', { ratingAfter: 1290, rank: 1 }],
+      ['loss', { ratingAfter: 1100, rank: 31 }],
+      ['draw', { ratingAfter: ranking.ratingBefore, rank: 12 }],
+    ] as const) {
+      version = endsWith(shown, outcome, end);
+      await put(page, marker(shown));
+      await openStill(page, path);
+      const link = page
+        .getByRole('main')
+        .getByRole('link', { name: /^Turn over/ })
+        .first();
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', address);
+      if (path === '/replays') await expect(hidden(page)).toHaveCount(Math.min(19, 50 - shown));
+      expect(await layoutProblems(page)).toEqual([]);
+      pages.push(await everything(page));
+    }
+    expect(pages[1]).toBe(pages[0]);
+    expect(pages[2]).toBe(pages[0]);
+  });
+}
+
+test('the Replays page has the results as soon as they’re turned over, here or elsewhere', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pretend(page, { version: () => ranked, me: owner });
+  await serveMatches(page, () => ranked, owner);
+  await put(page, marker(45));
+  await openStill(page, '/replays');
+  await expect(rows(page)).toHaveCount(20);
+  await expect(hidden(page)).toHaveCount(5);
+  // The older version's match, and those that were turned over.
+  await expect(rows(page).last()).toContainText('Win on turn 20');
+  await expect(rows(page).nth(5)).toContainText(/(Win|Draw|Loss) /);
+  expect(await layoutProblems(page)).toEqual([]);
+  // Another window goes on with it.
+  const elsewhere = await page.context().newPage();
+  await elsewhere.goto('/fonts/barlow-OFL.txt');
+  const set = (value: string | null) =>
+    elsewhere.evaluate(
+      ([key, text]) => {
+        if (text === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, text);
+      },
+      [UNSEEN, value] as const,
+    );
+  await set(marker(48)[UNSEEN]);
+  await expect(hidden(page)).toHaveCount(2);
+  await hidden(page).first().getByRole('link', { name: 'Turn over' }).click();
+  await arrive(page, 'The results of');
+  await showAll(page).click();
+  await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  await page.goBack();
+  await arrive(page, 'Replays');
+  await runUntil(page, async () => (await rows(page).count()) > 0);
+  await expect(hidden(page)).toHaveCount(0);
+  await elsewhere.close();
+  // Another browser has no note of them, so they're all there.
+  await put(page, {});
+  await page.evaluate(() => {
+    localStorage.clear();
+  });
+  await openStill(page, '/replays');
+  await expect(rows(page)).toHaveCount(20);
+  await expect(hidden(page)).toHaveCount(0);
+});
+
+test('results are neither told nor hidden for good if the server can’t say whose they are', async ({
+  page,
+}) => {
+  let answer: { status: number; json: object } | null = {
+    status: 500,
+    json: { error: 'internal' },
+  };
+  await pretend(page, { me: owner });
+  await serveMatches(page, () => ranked, owner);
+  await page.route('**/api/versions/*', (route) =>
+    route.fulfill(answer ?? { status: 200, json: ranked }),
+  );
+  await put(page, marker(0));
+  await open(page, '/replays');
+  await expect(main(page).getByRole('alert')).toContainText('so your list can’t be shown');
+  await expect(main(page)).not.toContainText(/on turn/);
+  answer = null;
+  await main(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(hidden(page)).toHaveCount(19);
+  // The note is of whoever used this browser before.
+  answer = { status: 404, json: { error: 'not-found' } };
+  await open(page, '/replays');
+  await expect(rows(page)).toHaveCount(20);
+  await expect(hidden(page)).toHaveCount(0);
+  await expect(main(page).getByRole('link', { name: /^Turn over/ })).toHaveCount(0);
+});
+
+test('“Show all” in one window isn’t undone by another that is still turning over', async ({
+  page,
+}) => {
+  await pretend(page, { version: () => ranked });
+  await put(page, marker(20));
+  // It doesn't hear of the other window in time.
+  await page.addInitScript(() => {
+    window.addEventListener(
+      'storage',
+      (event) => {
+        event.stopImmediatePropagation();
+      },
+      true,
+    );
+  });
+  await openStill(page, address);
+  await expect(turned(page)).toHaveCount(20);
+  const other = await page.context().newPage();
+  await other.goto('/fonts/barlow-OFL.txt');
+  await other.evaluate((key) => {
+    localStorage.removeItem(key);
+  }, UNSEEN);
+  await other.close();
+  await page.clock.runFor(600);
+  await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  expect(await stored(page)).not.toHaveProperty(UNSEEN);
 });

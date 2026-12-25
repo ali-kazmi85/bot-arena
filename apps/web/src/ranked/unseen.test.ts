@@ -21,19 +21,36 @@ it('remembers how much was seen, also after a reload, and never goes back', () =
   const { openTab, state } = setUp();
   const tab = openTab();
   expect(tab.shownOf('a')).toBeUndefined();
-  tab.note('a', 0);
+  tab.start('a', 0);
   expect(openTab().shownOf('a')).toBe(0);
   openTab().note('a', 12);
   tab.note('a', 5);
+  tab.start('a', 5);
   expect(tab.shownOf('a')).toBe(12);
+  expect(tab.all()).toEqual([{ id: 'a', shown: 12 }]);
   tab.finish('a');
   expect(openTab().shownOf('a')).toBeUndefined();
   expect(state.data.size).toBe(0);
 });
 
+it('stays finished if another window was still turning them over', () => {
+  const { openTab, state } = setUp();
+  const [first, second] = [openTab(), openTab()];
+  first.start('a', 3);
+  first.start('b', 0);
+  first.finish('a');
+  // The second window's next square was already on its way.
+  second.note('a', 4);
+  expect(first.shownOf('a')).toBeUndefined();
+  expect(first.all()).toEqual([{ id: 'b', shown: 0 }]);
+  first.finish('b');
+  second.note('b', 1);
+  expect(state.data.size).toBe(0);
+});
+
 it('remembers the last five versions', () => {
   const tab = setUp().openTab();
-  for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) tab.note(id, 1);
+  for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) tab.start(id, 1);
   expect(['a', 'b', 'f'].map((id) => tab.shownOf(id))).toEqual([undefined, 1, 1]);
 });
 
@@ -43,7 +60,7 @@ it('goes on in memory if storage fails', () => {
   const listener = vi.fn();
   const stop = tab.subscribe(listener);
   state.fails = true;
-  tab.note('a', 0);
+  tab.start('a', 0);
   tab.note('a', 3);
   expect(tab.shownOf('a')).toBe(3);
   expect(listener).toHaveBeenCalledTimes(2);
@@ -76,7 +93,8 @@ describe('data that can’t be read', () => {
     state.data.set(UNSEEN_KEY, raw);
     const tab = openTab();
     expect(tab.shownOf('a')).toBeUndefined();
-    tab.note('a', 2);
+    expect(tab.all()).toEqual([]);
+    tab.start('a', 2);
     expect(openTab().shownOf('a')).toBe(2);
   });
 

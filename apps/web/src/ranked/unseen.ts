@@ -40,11 +40,27 @@ export class Unseen {
     return this.#versions().find((version) => version.id === id)?.shown;
   }
 
-  /** Notes that the player has seen this many. It never goes back, since another tab can be ahead. */
-  note(id: string, shown: number): void {
+  /** Every version with something left to see. */
+  all(): readonly Shown[] {
+    return this.#versions();
+  }
+
+  /** Notes that the results of a version are still to be seen, from this many on. */
+  start(id: string, shown: number): void {
     const others = this.#versions().filter((version) => version.id !== id);
+    // It never goes back, since another tab can be ahead.
     const most = Math.max(shown, this.shownOf(id) ?? 0);
     this.#write([{ id, shown: most }, ...others].slice(0, KEPT));
+  }
+
+  /**
+   * Notes that the player has seen this many. It does nothing for a version that isn't here: another
+   * window may just have shown them all.
+   */
+  note(id: string, shown: number): void {
+    if (this.shownOf(id) !== undefined) this.start(id, shown);
+    // This window may not have heard of that yet.
+    else this.#tell();
   }
 
   /** Notes that the player has seen them all. */
@@ -79,6 +95,10 @@ export class Unseen {
     } catch {
       this.#unsaved = versions;
     }
+    this.#tell();
+  }
+
+  #tell(): void {
     for (const listener of [...this.#listeners]) listener();
   }
 }

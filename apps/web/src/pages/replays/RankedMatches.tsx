@@ -1,10 +1,12 @@
 import { idSchema, type MatchSummary, type Me } from '@bot-arena/contracts';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { accountStore } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
 import { askAs } from '../../ranked/askAs.ts';
+import { faceDownIn, loadMatches, type FaceDown } from '../../ranked/faceDown.ts';
 import { useLoader } from '../../ranked/useLoader.ts';
+import { unseen, useUnseen } from '../../ranked/useUnseen.ts';
 import { dateText, resultText } from '../../ranked/words.ts';
 import { LoadProblem } from '../../ui/LoadProblem.tsx';
 import { PageLink } from '../../ui/PageLink.tsx';
@@ -37,14 +39,16 @@ export function RankedMatches({ me, before }: Props) {
 function List({ me, before }: Props) {
   const [load] = useState(() => {
     const askForPlayer = askAs(ask, accountStore.hold(), () => void accountStore.look());
-    return (page: string, signal: AbortSignal) =>
-      askForPlayer('listMatches', {
-        query: { player: me.id, ...(page !== NEWEST && { before: page }) },
-        signal,
-      });
+    return (page: string, signal: AbortSignal) => {
+      const query = { player: me.id, ...(page !== NEWEST && { before: page }) };
+      return loadMatches(askForPlayer, query, () => unseen.all().map(({ id }) => id), signal);
+    };
   });
   const { shown, isCurrent, refusal, isAsking, retry } = useLoader(before ?? NEWEST, load);
 
+  const seen = useUnseen();
+  const versions = shown?.value.versions;
+  const columns = useMemo(() => columnsFor(faceDownIn(versions ?? [], seen)), [versions, seen]);
   useScrollBack(isCurrent);
 
   if (refusal) return <LoadProblem name="Your list" {...{ refusal, isAsking }} onRetry={retry} />;
@@ -116,7 +120,8 @@ const Nothing = ({ message, children }: { message: string; children: ReactNode }
   </div>
 );
 
-const columns: readonly Column<MatchSummary>[] = [
+/** `faceDown` has the matches whose results the player has still to turn over. */
+const columnsFor = (faceDown: FaceDown): readonly Column<MatchSummary>[] => [
   {
     name: 'Opponent',
     kind: 'name',
@@ -127,19 +132,35 @@ const columns: readonly Column<MatchSummary>[] = [
       </>
     ),
   },
-  { name: 'Result', kind: 'text', cell: (match) => resultText(match.outcome, match) },
+  {
+    name: 'Result',
+    kind: 'text',
+    cell: (match) =>
+      faceDown.has(match.id) ? 'Not turned over yet' : resultText(match.outcome, match),
+  },
   { name: 'Played', kind: 'text', cell: ({ playedAt }) => dateText(Date.parse(playedAt)) },
   {
     name: 'Replay',
     kind: 'link',
-    cell: (match) => (
-      <Link to={rankedReplayLink(match.id)}>
-        Watch
-        <Spoken>
-          {' '}
-          the match against {match.opponent.name}, {resultText(match.outcome, match)}
-        </Spoken>
-      </Link>
-    ),
+    cell: (match) => {
+      const versionId = faceDown.get(match.id);
+      if (versionId !== undefined) {
+        return (
+          <Link to={versionLink(versionId)}>
+            Turn over
+            <Spoken> the results, with the match against {match.opponent.name}</Spoken>
+          </Link>
+        );
+      }
+      return (
+        <Link to={rankedReplayLink(match.id)}>
+          Watch
+          <Spoken>
+            {' '}
+            the match against {match.opponent.name}, {resultText(match.outcome, match)}
+          </Spoken>
+        </Link>
+      );
+    },
   },
 ];
