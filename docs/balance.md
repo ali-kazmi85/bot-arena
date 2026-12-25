@@ -173,7 +173,7 @@ This is what `pnpm match tournament` prints. A test fails if the bots, seeds, ma
 
 ## Before and after
 
-All on the same 2,000 seeds (list `000000`). The first two rows can't be printed by the command any more, because it plays with the current engine and all 13 bots. They come from the same code with engine 1.0.0, which is still in the repository, or with only the first ten bots.
+All on the same 2,000 seeds (list `000000`). The command prints only the last row, because it plays with the current engine and all 13 bots. The others come from the same code, played with engine 1.0.0, which is still in the repository, or with only the first ten bots.
 
 | Rule | Bots | Guard's share | Draws | Guard clearly beaten by | Leader |
 | --- | --- | --: | --: | --- | --- |
