@@ -37,6 +37,19 @@ async function runMatch(page: Page) {
   await expectReplay(page, '000004');
 }
 
+/** It has been on the screen for longer than it takes to start by itself. */
+async function expectNoStart(page: Page) {
+  await expect(counter(page)).toHaveText('Start');
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }),
+  );
+  await expect(counter(page)).toHaveText('Start');
+  await expect(view(page, 'Play')).toBeVisible();
+}
+
 test('a match that was just run tells nothing, not even for a moment, until it’s over', async ({
   page,
 }) => {
@@ -92,16 +105,7 @@ test('a reload keeps the secret and waits, and one after the result shows it', a
   await expect(counter(page)).toHaveText('Turn 2');
   await page.reload();
   await expect(heading(page)).toHaveText(HIDDEN);
-  await expect(counter(page)).toHaveText('Start');
-  await expect(view(page, 'Play')).toBeVisible();
-  // It has been on the screen for longer than it takes to start by itself.
-  await page.evaluate(
-    () =>
-      new Promise((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
-      }),
-  );
-  await expect(counter(page)).toHaveText('Start');
+  await expectNoStart(page);
   await result(page).click();
   await expect(heading(page)).toHaveText(LOST);
   await page.reload();
@@ -127,6 +131,13 @@ test('Back and Forward keep the secret, the turn and the markers, until it has b
   await expect(markers).toHaveCount(2);
   // It doesn't start again by itself.
   await expect(view(page, 'Play')).toBeVisible();
+  // Not even if it was left at the start.
+  await timeline(page).fill('0');
+  await edit(page).click();
+  await expect(run(page)).toBeVisible();
+  await page.goBack();
+  await expect(heading(page)).toHaveText(HIDDEN);
+  await expectNoStart(page);
   await page.keyboard.press('End');
   await expect(heading(page)).toHaveText(LOST);
   await page.goBack();

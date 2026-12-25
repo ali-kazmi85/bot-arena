@@ -217,33 +217,35 @@ for (const [name, { log, heading: said }] of ends) {
   });
 }
 
-test('a hit and a pickup are told when they can be seen, not when their turn begins', async ({
-  page,
-}) => {
-  const { log } = futures['a win'] ?? { log: null };
-  await show(page, { log, isHidden: true });
-  const account = part(page, 'account');
-  await goTo(page, 2);
-  await button(page, 'Play').click();
-  await page.clock.runFor(100);
-  await expect(counter(page)).toHaveText('Turn 3');
-  await expect(account).toHaveText('');
-  await expect(arena(page)).toHaveAccessibleName(/Sentry: .* health 3 of 3/);
-  await expect(part(page, 'health-B')).toContainText('3/3');
-  await expect(markers(page)).toHaveCount(0);
-  await page.clock.runFor(200);
-  await expect(account).toHaveText('You shot Sentry for 1 damage.');
-  await expect(part(page, 'health-B')).toContainText('2/3');
-  await page.clock.runFor(600);
-  await expect(arena(page)).toHaveAccessibleName(/Sentry: .* health 2 of 3/);
-  await expect(markers(page)).toHaveAccessibleName('Turn 3: You hit Sentry');
-  await button(page, 'Pause').click();
-  await button(page, 'Play').click();
-  await page.clock.runFor(300);
-  await expect(account).toHaveText('You moved east.');
-  await page.clock.runFor(200);
-  await expect(account).toContainText('You picked up energy');
-});
+for (const view of VIEWS) {
+  test(`a hit and a pickup are told when they can be seen, not when their turn begins, in the ${view}`, async ({
+    page,
+  }) => {
+    const { log } = futures['a win'] ?? { log: null };
+    await show(page, { log, isHidden: true }, { view });
+    const account = part(page, 'account');
+    await goTo(page, 2);
+    await button(page, 'Play').click();
+    await page.clock.runFor(100);
+    await expect(counter(page)).toHaveText('Turn 3');
+    await expect(account).toHaveText('');
+    await expect(arena(page)).toHaveAccessibleName(/Sentry: .* health 3 of 3/);
+    await expect(part(page, 'health-B')).toContainText('3/3');
+    await expect(markers(page)).toHaveCount(0);
+    await page.clock.runFor(200);
+    await expect(account).toHaveText('You shot Sentry for 1 damage.');
+    await expect(part(page, 'health-B')).toContainText('2/3');
+    await page.clock.runFor(600);
+    await expect(arena(page)).toHaveAccessibleName(/Sentry: .* health 2 of 3/);
+    await expect(markers(page)).toHaveAccessibleName('Turn 3: You hit Sentry');
+    await button(page, 'Pause').click();
+    await button(page, 'Play').click();
+    await page.clock.runFor(300);
+    await expect(account).toHaveText('You moved east.');
+    await page.clock.runFor(200);
+    await expect(account).toContainText('You picked up energy');
+  });
+}
 
 test('the script doesn’t tell that its bot is about to be destroyed', async ({ page }) => {
   const typed = 'loop { turn left turn right }';
