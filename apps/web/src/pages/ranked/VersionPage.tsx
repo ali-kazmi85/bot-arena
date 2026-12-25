@@ -40,9 +40,10 @@ function Waiting({ account }: { account: Extract<Account, { kind: 'loading' | 'u
   if (account.kind === 'unavailable' && last !== account) setLast(account);
   const failures = useRef(0);
   useEffect(() => {
-    if (account.kind !== 'unavailable') return;
+    // If it asked to wait, the store goes on by itself.
+    if (account.kind !== 'unavailable' || account.retryAfter !== undefined) return;
     const isHidden = document.visibilityState === 'hidden';
-    const pause = pauseAfter(failures.current, account.retryAfter, isHidden);
+    const pause = pauseAfter(failures.current, undefined, isHidden);
     failures.current += 1;
     const timer = setTimeout(() => void accountStore.look(), pause);
     return () => {

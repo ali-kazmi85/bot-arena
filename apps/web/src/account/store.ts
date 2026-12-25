@@ -1,4 +1,6 @@
 import type { ApiErrorCode, Me } from '@bot-arena/contracts';
+import type { Clock } from '../ranked/clock.ts';
+import { askedPause, pauseAfter } from '../ranked/pauses.ts';
 import { retryAfterOf } from '../retryAfter.ts';
 
 export type Account =
@@ -7,7 +9,10 @@ export type Account =
   /** The server hasn't said yet who is signed in. */
   | { kind: 'loading' }
   | { kind: 'signed-in'; me: Me }
-  /** Someone may be signed in, but the server can't be reached or can't say. It may ask to wait, in seconds. */
+  /**
+   * Someone may be signed in, but the server can't be reached or can't say. If it asked to wait, in
+   * seconds, the store asks again by itself after that.
+   */
   | { kind: 'unavailable'; retryAfter?: number };
 
 /**
@@ -19,17 +24,17 @@ export type NameResult =
   | 'name-taken'
   | 'name-reserved'
   | 'invalid-request'
+  | 'rate-limited'
   | 'signed-out'
   | 'other-player'
   | 'failed';
 
 /** What the store needs from the browser. */
-export interface AccountPage {
+export interface AccountPage extends Clock {
   /** Rejects if there is no answer. */
   fetch: (path: string, init?: RequestInit) => Promise<Response>;
   /** Everything a page can read of its cookies. */
   cookies: () => string;
-  now: () => number;
 }
 
 /** After this many milliseconds, coming back to the tab asks the server again. */
@@ -58,6 +63,11 @@ export class AccountStore {
   /** The sign-in that `account` is about. The server gives each one a random number. */
   private session: string | null;
   private asking: Promise<void> | undefined;
+  /** The server asked not to be asked before this time. */
+  private notBefore = -Infinity;
+  /** How many answers in a row asked to wait. */
+  private limited = 0;
+  private stopWaiting: (() => void) | undefined;
   /** Goes up with every change, so that an answer from before it is dropped. */
   private change = 0;
 
@@ -88,6 +98,8 @@ export class AccountStore {
     }
     if (session === null) return;
     if (this.account.kind !== 'signed-in' || this.page.now() - this.askedAt >= FRESH_TIME) {
+      // It looks again by itself then.
+      if (this.page.now() < this.notBefore) return;
       // The first look and the browser's own events come together.
       const asking = (this.asking ??= this.ask().finally(() => {
         if (this.asking === asking) this.asking = undefined;
@@ -150,7 +162,10 @@ export class AccountStore {
         return 'saved';
       }
       if (refusal === 'signed-out') this.set({ kind: 'signed-out' });
-      const known = ['name-taken', 'name-reserved', 'invalid-request', 'signed-out'] as const;
+      const known = [
+        ...(['name-taken', 'name-reserved', 'invalid-request'] as const),
+        ...(['rate-limited', 'signed-out'] as const),
+      ];
       return known.find((code) => code === refusal) ?? 'failed';
     } catch {
       if (isStill()) return 'failed';
@@ -164,11 +179,15 @@ export class AccountStore {
   }
 
   private async ask(): Promise<void> {
-    if (this.account.kind !== 'signed-in') this.set({ kind: 'loading' });
+    this.stopWaiting?.();
+    // While the server asks to wait, that stays on the screen.
+    const isLimited = this.account.kind === 'unavailable' && this.account.retryAfter !== undefined;
+    if (this.account.kind !== 'signed-in' && !isLimited) this.set({ kind: 'loading' });
     const { change } = this;
     const isStill = this.hold();
     this.askedAt = this.page.now();
     const account = await this.whoIsSignedIn();
+    this.waitAsAsked(account);
     // Signed out or changed the name in the meantime.
     if (change !== this.change) return;
     // It can be about someone who isn't signed in any more.
@@ -179,6 +198,19 @@ export class AccountStore {
       return;
     }
     this.set(account);
+  }
+
+  /** An answer about an earlier sign-in counts too: it's the same browser that asks too often. */
+  private waitAsAsked(account: Account): void {
+    if (account.kind !== 'unavailable' || account.retryAfter === undefined) {
+      this.limited = 0;
+      return;
+    }
+    this.notBefore = this.page.now() + askedPause(account.retryAfter);
+    const pause = pauseAfter(this.limited, account.retryAfter, this.page.isHidden());
+    this.limited += 1;
+    this.stopWaiting?.();
+    this.stopWaiting = this.page.wait(pause, () => void this.look());
   }
 
   private async whoIsSignedIn(): Promise<Account> {
@@ -204,7 +236,11 @@ export class AccountStore {
 
   private set(account: Account): void {
     this.change += 1;
-    if (account.kind === this.account.kind && account.kind !== 'signed-in') return;
+    const { account: last } = this;
+    if (account.kind === last.kind && account.kind !== 'signed-in') {
+      if (account.kind !== 'unavailable' || last.kind !== 'unavailable') return;
+      if (account.retryAfter === last.retryAfter) return;
+    }
     this.account = account;
     for (const listener of this.listeners) listener();
   }

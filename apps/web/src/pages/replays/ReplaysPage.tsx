@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router';
 import { SignInLink } from '../../account/SignInLink.tsx';
 import { useAccount } from '../../account/useAccount.ts';
-import { useAccountRetry } from '../../account/useAccountRetry.ts';
+import { accountIsLimited, useAccountRetry } from '../../account/useAccountRetry.ts';
 import { RetryButton } from '../../ui/RetryButton.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { PracticeMatches } from './PracticeMatches.tsx';
@@ -17,7 +17,7 @@ export function ReplaysPage() {
   const [search] = useSearchParams();
   const before = search.get('before');
   const account = useAccount();
-  const { isUnavailable, isAsking, onRetry } = useAccountRetry();
+  const { isUnavailable, isLimited, isAsking, onRetry } = useAccountRetry();
   const isOlder = before !== null && account.kind === 'signed-in';
   return (
     <div className={styles.page}>
@@ -37,7 +37,8 @@ export function ReplaysPage() {
             <SignInLink>Sign in with Google</SignInLink>
           </div>
         )}
-        {isUnavailable && (
+        {isLimited && <p role="status">{accountIsLimited}</p>}
+        {isUnavailable && !isLimited && (
           <div className={styles.way}>
             <p>Your account can’t be reached, so your ranked matches can’t be listed right now.</p>
             <RetryButton variant="secondary" {...{ isAsking, onRetry }} />

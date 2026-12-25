@@ -3,7 +3,7 @@
 import { once } from 'node:events';
 import { globSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import type { RequestListener, Server } from 'node:http';
+import type { IncomingMessage, RequestListener, Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { localAddress } from '@bot-arena/api/local-address';
@@ -69,6 +69,18 @@ function answerFor(path: string, routes: Route[], found: Map<string, RequestList
   return sendStatus(404);
 }
 
+/** Writes the visitor's address over whatever the client sent, as Vercel does. */
+function setVisitor(request: IncomingMessage): void {
+  const name = 'x-forwarded-for';
+  const address = request.socket.remoteAddress ?? '';
+  const { rawHeaders } = request;
+  const others = rawHeaders.filter(
+    (_, index) => rawHeaders[index - (index % 2)]?.toLowerCase() !== name,
+  );
+  request.rawHeaders = [...others, name, address];
+  request.headers[name] = address;
+}
+
 /** Port 0 picks a free one. */
 export async function serveBuild(folder: string, port: number): Promise<Server> {
   const { routes } = readJson(join(folder, 'config.json')) as { routes: Route[] };
@@ -76,6 +88,7 @@ export async function serveBuild(folder: string, port: number): Promise<Server> 
   const server = createServer((request, response) => {
     const path = (request.url ?? '/').replace(/\?.*$/, '');
     const answer = answerFor(path, routes, found);
+    setVisitor(request);
     answer(request, response);
   });
   await once(server.listen(port, '127.0.0.1'), 'listening');

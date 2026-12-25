@@ -4,7 +4,7 @@ import { useLocation, useParams } from 'react-router';
 import { SignInLink } from '../../account/SignInLink.tsx';
 import type { Account } from '../../account/store.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
-import { useAccountRetry } from '../../account/useAccountRetry.ts';
+import { accountIsLimited, useAccountRetry } from '../../account/useAccountRetry.ts';
 import { ask, type Refusal, type WatchedMatch } from '../../ranked/api.ts';
 import { askAs } from '../../ranked/askAs.ts';
 import { useLoader } from '../../ranked/useLoader.ts';
@@ -124,7 +124,14 @@ function Refused({ refusal: { error, retryAfter }, isAsking, onRetry }: RefusedP
  * doesn't tell the next person at this computer who was there before.
  */
 function AccountNotice({ account, hadSession }: { account: Account; hadSession: boolean }) {
-  const { isUnavailable, isAsking, onRetry } = useAccountRetry();
+  const { isUnavailable, isLimited, isAsking, onRetry } = useAccountRetry();
+  if (isLimited) {
+    return (
+      <Notice
+        message={`${accountIsLimited} If you played in this match, your script and what its sensors saw come with it.`}
+      />
+    );
+  }
   if (isUnavailable) {
     return (
       <Notice message="Your account can’t be reached. If you played in this match, your script and what its sensors saw are missing.">

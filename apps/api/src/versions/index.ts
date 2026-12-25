@@ -10,7 +10,7 @@ import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { Database } from '../database/client.ts';
 import { check, limitBody, readJson, sendError } from '../http.ts';
 import type { Read } from '../http.ts';
-import { createRateLimit } from '../rateLimit.ts';
+import { createRateLimit, sendRateLimited } from '../rateLimit.ts';
 import type { SignedIn } from '../signIn/index.ts';
 import { readVersion } from './read.ts';
 import { retry } from './retry.ts';
@@ -44,8 +44,10 @@ export function addVersions(
   }
 
   const limitTries = createRateLimit(MAX_TRIES, 60, clock);
-  const brake: MiddlewareHandler<SignedIn> = async (c, next) =>
-    limitTries(c, c.get('playerId')) ?? next();
+  const brake: MiddlewareHandler<SignedIn> = async (c, next) => {
+    const wait = limitTries(c.get('playerId'));
+    return wait === undefined ? next() : sendRateLimited(c, wait);
+  };
 
   app.post(path, signedIn, brake, limitBody, async (c) => {
     const body = await readSubmission(c);

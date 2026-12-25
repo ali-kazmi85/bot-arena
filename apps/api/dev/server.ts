@@ -34,6 +34,8 @@ const apps = new Map(
       commit: process.env['COMMIT_SHA'],
       database,
       signIn: google.settingsFor(site),
+      // Every tab and every test of a run comes from this machine.
+      visitorLimits: 'none',
     }),
   ]),
 );

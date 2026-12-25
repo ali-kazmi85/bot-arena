@@ -68,7 +68,10 @@ export function AccountMenu({
       </span>
       {account.kind === 'signed-out' && <SignInLink>Sign in</SignInLink>}
       {account.kind === 'loading' && <span className={styles.note}>Loading your account…</span>}
-      {account.kind === 'unavailable' && (
+      {account.kind === 'unavailable' && account.retryAfter !== undefined && (
+        <span className={styles.note}>Your account comes in a moment</span>
+      )}
+      {account.kind === 'unavailable' && account.retryAfter === undefined && (
         <>
           <span className={styles.note}>Your account can’t be reached</span>
           <Button variant="outline" onClick={() => void accountStore.look()}>

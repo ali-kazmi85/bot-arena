@@ -7,8 +7,9 @@ import type { Database } from './database/client.ts';
 import { matches, players, series } from './database/schema.ts';
 import { check, queryOf } from './http.ts';
 import { isOpponent, isPlayer, latestSeries } from './matches/finished.ts';
-import { createLimit } from './ranking/limit.ts';
+import { createLine } from './ranking/limit.ts';
 import { isOnLadder, placeOf } from './ranking/order.ts';
+import { sendRateLimited } from './rateLimit.ts';
 
 type Db = Database['db'];
 
@@ -17,15 +18,21 @@ type Db = Database['db'];
  * can ask for, and this leaves connections for everyone else.
  */
 const CONNECTIONS = 2;
+/** How many requests can wait for that. More than one visitor can have open, and about a second. */
+export const MAX_WAITING = 200;
+/** How long to wait when too many do, in seconds. */
+const RETRY_AFTER = 5;
 
 export function addLeaderboard(app: Hono, db: Db | undefined): void {
-  const limit = createLimit(CONNECTIONS).first;
+  const inLine = createLine(CONNECTIONS, MAX_WAITING);
   app.get(endpoints.getLeaderboard.path, async (c) => {
     const query = check(c, 'query', endpoints.getLeaderboard.query, queryOf(c));
     if ('refusal' in query) return query.refusal;
     const { page = 1, pageSize = DEFAULT_PAGE_SIZE } = query.value;
     if (!db) return c.json({ page, pageSize, total: 0, entries: [] } satisfies Leaderboard);
-    return c.json(await limit(() => readPage(db, page, pageSize)));
+    const board = await inLine(() => readPage(db, page, pageSize), c.req.raw.signal);
+    // Nobody hears the answer to one that is gone.
+    return typeof board === 'string' ? sendRateLimited(c, RETRY_AFTER) : c.json(board);
   });
 }
 
