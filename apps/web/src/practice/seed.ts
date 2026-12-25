@@ -2,6 +2,9 @@ import { seedSchema } from '@bot-arena/contracts';
 
 const SEED_LENGTH = 6;
 
+/** The button that runs a match from a random start. */
+export const NEW_START = 'Run match, new start';
+
 /**
  * Reads a seed as a player types or pastes it. Spaces around it and capital letters can only mean
  * one seed, so they're accepted. For anything else, `problem` says what is wrong.
@@ -11,7 +14,7 @@ export function readSeed(typed: string): { seed: string } | { problem: string } 
   const seed = text.toLowerCase();
   // Checked as typed too, since a few foreign letters turn into plain ones in lower case.
   if (seedSchema.safeParse(seed).success && /^[\da-f]+$/i.test(text)) return { seed };
-  if (text === '') return { problem: 'Type a seed, or press New start to play from a new one.' };
+  if (text === '') return { problem: `Type a seed, or press “${NEW_START}”.` };
   const characters = Array.from(text);
   const wrong = characters.find((character) => !/^[\da-f]$/i.test(character));
   if (wrong !== undefined) {

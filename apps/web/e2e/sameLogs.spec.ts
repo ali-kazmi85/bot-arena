@@ -86,7 +86,7 @@ for (const editor of ['blocks', 'text']) {
     await open(page, `/workshop?bot=hunter&editor=${editor}`);
     await page.getByRole('textbox', { name: 'Seed' }).fill('00beef');
     await page.getByRole('combobox', { name: 'Opponent' }).selectOption('Charger');
-    await page.getByRole('button', { name: 'Run match' }).click();
+    await page.getByRole('button', { name: 'Run match', exact: true }).click();
     await expect(page.getByText('Practice match, seed 00beef')).toBeVisible();
     const kept = Object.entries(await stored(page)).find(([key]) => key.startsWith(MATCH_PREFIX));
     const { match } = JSON.parse(kept?.[1] ?? '') as { match: PracticeMatch };

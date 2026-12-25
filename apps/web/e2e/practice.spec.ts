@@ -342,7 +342,7 @@ test('a bad seed is explained when it’s tried, until it’s right', async ({ p
   await expect(panel(page).getByText(hint)).toBeVisible();
   const only = 'A seed has only the digits 0 to 9 and the letters a to f, not';
   for (const [typed, reason] of [
-    ['', 'Type a seed, or press New start to play from a new one.'],
+    ['', 'Type a seed, or press “Run match, new start”.'],
     ['8f3a2', 'A seed has exactly 6 digits or letters, but this one has 5.'],
     ['8f3a2c0', 'A seed has exactly 6 digits or letters, but this one has 7.'],
     ['8f3a2g', `${only} “g”.`],
@@ -369,7 +369,9 @@ test('a bad seed is explained when it’s tried, until it’s right', async ({ p
   await expectReplay(page, '8f3a2c');
 });
 
-test('“Same start” plays the last start again, and “New start” another one', async ({ page }) => {
+test('“Same start” plays the last start again, and “Run match, new start” another one', async ({
+  page,
+}) => {
   await store(page, { a: textScript('Mine', 'move'), b: textScript('Other', 'shoot') });
   await open(page, '/workshop?script=a');
   // There is no start to play again yet.
@@ -380,8 +382,11 @@ test('“Same start” plays the last start again, and “New start” another o
   await run(page).click();
   await expectReplay(page, '0000aa');
 
+  // “Run match” plays that start again already.
   await edit(page).click();
-  await same(page).click();
+  await expect(seed(page)).toHaveValue('0000aa');
+  await expect(same(page)).toHaveCount(0);
+  await run(page).click();
   await expectReplay(page, '0000aa');
   expect(await matchesIn(page)).toHaveLength(2);
 
@@ -905,6 +910,7 @@ test.describe('by keyboard and touch', () => {
     await expectReplay(page, chosen);
     await page.getByRole('button', { name: 'Step forward' }).tap();
     await edit(page).tap();
+    await seed(page).fill('0000aa');
     await same(page).tap();
     await expectReplay(page, chosen);
     await edit(page).tap();

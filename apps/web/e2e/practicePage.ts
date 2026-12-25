@@ -40,11 +40,12 @@ export const blockScript = (
 };
 
 export const panel = (page: Page) => page.getByRole('form', { name: 'Practice match' });
-export const run = (page: Page) => panel(page).getByRole('button', { name: 'Run match' });
+export const run = (page: Page) =>
+  panel(page).getByRole('button', { name: 'Run match', exact: true });
 export const seed = (page: Page) => panel(page).getByRole('textbox', { name: 'Seed' });
 export const same = (page: Page) => panel(page).getByRole('button', { name: 'Same start' });
 export const fresh = (page: Page) =>
-  panel(page).getByRole('button', { name: 'New start', exact: true });
+  panel(page).getByRole('button', { name: 'Run match, new start' });
 export const startTest = (page: Page) =>
   panel(page).getByRole('button', { name: 'Test 10 starts' });
 export const opponent = (page: Page) => panel(page).getByRole('combobox', { name: 'Opponent' });

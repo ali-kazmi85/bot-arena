@@ -3,7 +3,7 @@ import { builtInBots } from '@bot-arena/script/bots';
 import { useId, useRef, useState, type MouseEvent } from 'react';
 import { firstOpponent } from '../../practice/firstOpponent.ts';
 import { isUnlocked, ladderOf, nextRival, type Beaten } from '../../practice/rivalProgress.ts';
-import { newSeeds, randomSeed, readSeed } from '../../practice/seed.ts';
+import { NEW_START, newSeeds, randomSeed, readSeed } from '../../practice/seed.ts';
 import { opponentSchema } from '../../practice/opponents.ts';
 import type { PracticeSetup } from '../../practice/setup.ts';
 import { STARTS } from '../../practice/startTest.ts';
@@ -78,6 +78,8 @@ export function PracticePanel(props: Props) {
   const { shown, isRunning, run: runTest } = useStartTest(scriptId);
   const field = useRef<HTMLInputElement>(null);
   const read = readSeed(typed);
+  /** What “Run match” would play already doesn't need a button of its own. */
+  const otherStart = 'seed' in read && read.seed === sameSeed ? undefined : sameSeed;
   const seedProblem = showsProblem && 'problem' in read ? read.problem : null;
 
   const isStuck = problem !== null;
@@ -174,14 +176,14 @@ export function PracticePanel(props: Props) {
         <p className={styles.problem} id={`${id}-problem`}>
           {problem}
         </p>
-        <div className={styles.pair}>
-          {sameSeed !== undefined && (
+        <div className={styles.starts}>
+          {otherStart !== undefined && (
             <Button
               variant="secondary"
               aria-disabled={isStuck}
               aria-describedby={`${id}-problem`}
               onClick={onOneClick(() => {
-                runFrom(sameSeed);
+                runFrom(otherStart);
               })}
             >
               Same start
@@ -196,7 +198,7 @@ export function PracticePanel(props: Props) {
               for (const seed of newSeeds(1, others)) runFrom(seed);
             })}
           >
-            New start
+            {NEW_START}
           </Button>
         </div>
         <div className={styles.pair}>

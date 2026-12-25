@@ -91,10 +91,11 @@ test('a match that was just run tells nothing, not even for a moment, until it�
   await expect(page).toHaveTitle('Mine against Sentry · Bot Arena');
 });
 
-test('“Same start” and “New start” hide the result too', async ({ page }) => {
+test('“Same start” and “Run match, new start” hide the result too', async ({ page }) => {
   await runMatch(page);
   for (const button of [same(page), fresh(page)]) {
     await edit(page).click();
+    await seed(page).fill('0000aa');
     await button.click();
     await expect(heading(page)).toHaveText(HIDDEN);
     await expect(view(page, 'Pause')).toBeVisible();

@@ -264,7 +264,7 @@ test.describe('with a database', () => {
     await again.click();
     await expect(header(page).getByText('Loading your account…')).toBeVisible();
     await page.getByRole('link', { name: 'Build with blocks' }).click();
-    await expect(page.getByRole('button', { name: 'Run match' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run match', exact: true })).toBeVisible();
     goOn();
     await expect(header(page).getByRole('button', { name: 'Choose a name' })).toBeVisible();
 
@@ -341,7 +341,7 @@ test('a visitor makes no request to the API, and practice needs none', async ({ 
   page.on('request', (request) => requests.push(new URL(request.url()).pathname));
   await open(page, '/workshop?bot=hunter&editor=text');
   await showAgain(page);
-  await page.getByRole('button', { name: 'Run match' }).click();
+  await page.getByRole('button', { name: 'Run match', exact: true }).click();
   await expect(page).toHaveURL(/\/replays\/practice\//);
   await expect(signInButton(page)).toBeVisible();
   expect(requests.filter((path) => path.startsWith('/api'))).toEqual([]);
