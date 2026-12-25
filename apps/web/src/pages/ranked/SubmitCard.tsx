@@ -36,9 +36,13 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
   const who = account.kind === 'signed-in' ? account.me.id : account.kind;
   /** The server asked to wait, and the account comes by itself after that. */
   const isLimited = account.kind === 'unavailable' && account.retryAfter !== undefined;
-  /** It's only about whoever was signed in when it came up. */
+  /**
+   * It's only about whoever was signed in when it came up. It doesn't come back with them, because
+   * its buttons belong to a form that is gone by then.
+   */
   const [said, setSaid] = useState<{ message: ReactNode; who: string } | null>(null);
-  const message = said?.who === who ? said.message : null;
+  if (said && said.who !== who) setSaid(null);
+  const message = said?.message ?? null;
   const setMessage = (next: ReactNode) => {
     const now = accountStore.getSnapshot();
     setSaid({ message: next, who: now.kind === 'signed-in' ? now.me.id : now.kind });

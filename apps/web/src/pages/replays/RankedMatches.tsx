@@ -44,9 +44,13 @@ export function RankedMatches({ me, before }: Props) {
 function List({ me, before }: Props) {
   const [load] = useState(() => {
     const askForPlayer = askAs(ask, accountStore.hold(), () => void accountStore.look());
-    return (page: string, signal: AbortSignal) => {
+    return async (page: string, signal: AbortSignal) => {
       const query = { player: me.id, ...(page !== NEWEST && { before: page }) };
-      return loadMatches(askForPlayer, query, () => unseen.all().map(({ id }) => id), signal);
+      const unseenIds = () => unseen.all().map(({ id }) => id);
+      const answer = await loadMatches(askForPlayer, query, unseenIds, signal);
+      // The session ended on the server. Once the account knows, the way to sign in is here instead.
+      if (answer.refusal?.error === 'signed-out') await accountStore.lookAgain();
+      return answer;
     };
   });
   const { shown, isCurrent, refusal, isAsking, retry } = useLoader(before ?? NEWEST, load);
