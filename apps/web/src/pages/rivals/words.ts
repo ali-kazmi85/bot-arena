@@ -36,32 +36,43 @@ const sides: Partial<Record<RivalId, RadarResult>> = { patrol: 'ahead', collecto
 
 /**
  * What a script needs besides the rival's hint, or `null` (`docs/balance.md` has the measurements).
- * - Beside another command, the hint's change isn't enough, because the bot does both. So it's about
- *   a script like Sentry, which has no place for it yet, or one that has it as an `if` of its own.
+ * It says nothing when in doubt, because the wrong advice makes a good bot worse.
+ * - A script that walks or turns in an `else` needs the hint's change as an `else if` before that.
+ *   It's told so if it has the change as an `if` of its own, or if it never walks, like Sentry.
  * - One that asks radar only what is ahead, like Charger, turns the long way round.
  */
 export function extraHint(rival: RivalId, program: Program | null): string | null {
   const side = sides[rival];
   if (!program || side === undefined) return null;
   const lists = [...listsIn(program.body)];
+  const all = lists.flat();
   const asks = (statement: Statement, way: RadarResult) =>
     statement.type === 'if' &&
     statement.branches.some(
       ({ condition }) => condition.sensor === 'radar' && condition.value === way,
     );
-  const all = lists.flat();
-  const has = (way: RadarResult) => all.some((statement) => asks(statement, way));
-  const isBeside = lists.some(
-    (list) => list.length > 1 && list.some((statement) => asks(statement, side)),
+  const walks = all.some(({ type }) => type === 'move');
+  const isAlone = all.some(
+    (one) => asks(one, side) && one.type === 'if' && one.branches.length === 1 && !one.else,
   );
-  // Hunter asks for every other side, so its last branch is the place for what is ahead.
-  const isMissing = all.some(({ type }) => type === 'if') && !has(side) && !has('left');
-  if (isBeside || isMissing) {
-    return 'Make it an “else if” in your bot’s script, so that it does only that.';
+  const actsAnyway = all.some(
+    (one) =>
+      one.type === 'if' &&
+      !asks(one, side) &&
+      one.else?.some(({ type }) => type === 'move' || type === 'turn'),
+  );
+  // Collector's hint is for a bot that already shoots at what is ahead. It makes others worse.
+  const isReady = side === 'ahead' || all.some((one) => asks(one, 'ahead'));
+  if (isReady && actsAnyway && (isAlone || !walks)) {
+    return 'Put this in an “else if”, not in an “if” of its own, so that your bot does only this.';
   }
-  const isOneSided = has('ahead') && !has('left') && !has('right');
-  return rival === 'patrol' && isOneSided && all.some(({ type }) => type === 'move')
-    ? 'Your bot looks for it only by turning one way. Have it turn left when radar says left, too.'
+  // Beside another turn, asking doesn't help, because the bot does both.
+  const looks = (way: RadarResult) =>
+    lists.some(
+      (list) => list.every(({ type }) => type !== 'turn') && list.some((one) => asks(one, way)),
+    );
+  return rival === 'patrol' && walks && looks('ahead') && !looks('left') && !looks('right')
+    ? 'Your bot looks for it only by turning one way. Have it turn left instead when radar says left.'
     : null;
 }
 

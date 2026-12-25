@@ -117,7 +117,11 @@ describe('a challenge', () => {
       const { program } = parseScript(text);
       if (!program) throw new Error(`Not a script: ${text}`);
       const said = extraHint(rival, program);
-      return said === null ? 'nothing' : /turn left when radar/.test(said) ? 'left' : 'else if';
+      return said === null
+        ? 'nothing'
+        : /turn left instead when radar/.test(said)
+          ? 'left'
+          : 'else if';
     };
     const [charger, sentry, hunter] = builtInBots.map(({ text }) => text) as [
       string,
@@ -132,16 +136,28 @@ describe('a challenge', () => {
     ];
     const waiting = hunter.replace(/move(?=\s+\}\s+\}$)/, 'shoot');
     const watchful = sentry.replace('} else {', '} else if radar is ahead { shoot } else {');
+    const noLastMove = waiting.replace(/shoot(?=\s+\}\s+\}$)/, '');
+    const hinted = charger.replace(/ahead \{\s+move/, 'ahead { shoot');
+    const inElse = (text: string, block: string) =>
+      text.replace(/turn right(?=\s+\}\s+\}$)/, `${block} turn right`);
+    const turnLeft = 'if radar is left { turn left }';
+    const all = (rival: 'patrol' | 'collector', texts: string[], says: string) =>
+      texts.map((text) => [rival, text, says] as const);
     for (const [rival, text, says] of [
       ['patrol', hunter, 'nothing'],
       ['patrol', waiting, 'nothing'],
       ['patrol', sentry, 'else if'],
       ['patrol', watchful, 'nothing'],
       ['patrol', charger, 'left'],
-      ...[hunter, sentry, charger].flatMap((text) =>
-        beside(text, ahead).map((script) => ['patrol', script, 'else if'] as const),
-      ),
-      ['patrol', sentry.replace('turn right', `${ahead} turn right`), 'else if'],
+      ...all('patrol', [...beside(hunter, ahead), ...beside(sentry, ahead)], 'else if'),
+      ['patrol', inElse(sentry, ahead), 'else if'],
+      ...all('patrol', beside(charger, ahead), 'left'),
+      ['patrol', hinted, 'left'],
+      ['patrol', inElse(hinted, turnLeft), 'left'],
+      // These do well as they are, and the advice would make some of them worse.
+      ...all('patrol', [...beside(noLastMove, ahead), ...beside(hinted, turnLeft)], 'nothing'),
+      ...all('collector', beside(waiting, left), 'nothing'),
+      ['collector', sentry, 'nothing'],
       [
         'patrol',
         sentry.replace('turn right', `${ahead.slice(0, -1)}} else { turn right }`),
@@ -150,7 +166,7 @@ describe('a challenge', () => {
       ['collector', waiting, 'nothing'],
       ['collector', watchful, 'else if'],
       ['collector', watchful.replace('} else {', `} else ${left} else {`), 'nothing'],
-      ...beside(watchful, left).map((script) => ['collector', script, 'else if'] as const),
+      ...all('collector', beside(watchful, left), 'else if'),
       ['prowler', sentry, 'nothing'],
       // Wherever the conditions are, and with nothing to add an “else if” to.
       ['patrol', `loop { loop 2 { ${ahead} else { move } } }`, 'left'],

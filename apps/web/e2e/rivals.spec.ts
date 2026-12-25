@@ -689,9 +689,9 @@ test('a bot like Charger or Sentry is told what else it needs', async ({ page })
   const [charger, sentry, hunter] = builtInBots.map(({ text }) => text) as [string, string, string];
   const alone = sentry.replace(/\}$/, '  if radar is ahead {\n    shoot\n  }\n}');
   for (const [text, says] of [
-    [charger, 'Have it turn left when radar says left, too.'],
-    [sentry, 'Make it an “else if” in your bot’s script'],
-    [alone, 'Make it an “else if” in your bot’s script'],
+    [charger, 'Have it turn left instead when radar says left.'],
+    [sentry, 'Put this in an “else if”, not in an “if” of its own'],
+    [alone, 'Put this in an “else if”, not in an “if” of its own'],
     [hunter, null],
   ] as const) {
     await store(page, { a: textScript('Mine', text) });
@@ -704,6 +704,15 @@ test('a bot like Charger or Sentry is told what else it needs', async ({ page })
     await expect(hints.nth(1)).toHaveText(`Hint: ${rivals[1].hint}`);
     expect(await layoutProblems(page)).toEqual([]);
   }
+  // Nor for one that is beaten.
+  await store(page, { a: textScript('Mine', sentry) });
+  await put(page, { [PROGRESS_KEY]: progress('patrol') });
+  await open(page, RIVALS);
+  const beaten = cards(page).first();
+  await expect(beaten).toContainText('Beaten');
+  await expect(beaten.locator('p').filter({ hasText: 'Hint:' })).toHaveText(
+    `Hint: ${rivals[0].hint}`,
+  );
 });
 
 test('a player who scrolls during a reveal isn’t pulled back', async ({ page }) => {

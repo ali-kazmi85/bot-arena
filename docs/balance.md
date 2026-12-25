@@ -269,7 +269,7 @@ Each hint names one change (#139). These are the chances of reaching the target 
 | Sentry | Not what it says: an `if` of its own, and the bot still turns | 0% to 12% |
 | Charger | Not what it says: an `if` of its own, and the bot still walks | 0% |
 
-An `if` of its own is an easy mistake, since the bot does shoot when radar says ahead. So the page adds a sentence about `else if` for a script that has such an `if`, and for one like Sentry, which has no place for the change yet. Among all of Charger's possible changes of one command, one condition or one branch, none passes more than about a third of the time. So for a script like it, which asks radar only what is ahead, the page adds a sentence about turning left.
+An `if` of its own is an easy mistake, since the bot does shoot when radar says ahead. So an open rival's card has a sentence about `else if` for a script that has such an `if` and an `else` that walks or turns, and for one like Sentry, which never walks. Among all of Charger's possible changes of one command, one condition or one branch, none passes more than about a third of the time. So for a script like it, which asks radar only what is ahead, the page adds a sentence about turning left. It stays if the script turns left only just before turning right, inside the `else`, which passes 0% to 2%.
 
 **Collector: “When radar says it’s on your left, take one step first and then turn left.”** The first hint needed a loop inside the script. This was found by playing every change of one command, condition or branch to the bots that beat Patrol.
 
@@ -281,7 +281,7 @@ An `if` of its own is an easy mistake, since the bot does shoot when radar says 
 | Turning Charger | 18% | 77% |
 | Watchful Sentry, with a new `else if` | 4% | 65% |
 
-- **As an `if` of its own**, it's 84% to 86% for Waiting Hunter and 76% to 78% for Turning Charger, but 28% to 33% for Watchful Sentry, which then turns right again. The sentence about `else if` is there for that one too.
+- **As an `if` of its own**, it's 84% to 86% for Waiting Hunter and 76% to 78% for Turning Charger, but 28% to 33% for Watchful Sentry, which then turns right again. The sentence about `else if` is there for that one too. It isn't there for the other two: a second `else if` for the left would never run, and Waiting Hunter would fall back to about 15%. It isn't there for an unedited Sentry either, which falls from 25% to 6% without Patrol's change.
 - **With the step after the turn**, which the hint rules out, it's 48% for Waiting Hunter and 34% for Watchful Sentry.
 - **With a step before turning right too**, it's 49% to 77%.
 
