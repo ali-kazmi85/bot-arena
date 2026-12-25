@@ -331,6 +331,12 @@ test('the bin and the button work by touch', async ({ page }) => {
   const client = await page.context().newCDPSession(page);
   const touch = (type: string, ...touchPoints: { x: number; y: number }[]) =>
     client.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints });
+  /** Whether the page kept the browser from scrolling, for each move of a finger until now. */
+  const kept = await page.evaluateHandle(() => {
+    const moves: boolean[] = [];
+    window.addEventListener('touchmove', (event) => moves.push(event.defaultPrevented));
+    return moves;
+  });
   const { x, y } = await boxOf(blocks(page, 'scan').locator('> .blocklyPath').first());
   await touch('touchStart', { x: x + 24, y: y + 12 });
   for (const at of [40, 80, 120]) await touch('touchMove', { x: x + 24 + at, y: y + at });
@@ -338,6 +344,8 @@ test('the bin and the button work by touch', async ({ page }) => {
   for (const at of [400, 200, 80]) await touch('touchMove', { x: at, y: 300 });
   await expect(bin(page)).toHaveText('Let go to delete it');
   await touch('touchEnd');
+  // Or the browser, except on a Mac, would use up the next tap to stop scrolling.
+  expect(new Set(await kept.jsonValue())).toEqual(new Set([true]));
   await expect(bin(page)).toHaveCount(0);
   await expect(problems(page)).toHaveCount(0);
   await undo(page).tap();
@@ -347,6 +355,13 @@ test('the bin and the button work by touch', async ({ page }) => {
   await undo(page).tap();
   await expect(items(page)).toHaveCount(1);
   await expectText(page, SCRIPT);
+  // Beside the blocks, a finger scrolls as usual.
+  await kept.evaluate((moves) => moves.splice(0));
+  const title = await boxOf(page.getByRole('heading', { level: 1 }));
+  await touch('touchStart', { x: title.x + 5, y: title.y + 5 });
+  await touch('touchMove', { x: title.x + 5, y: title.y + 80 });
+  await touch('touchEnd');
+  expect(new Set(await kept.jsonValue())).toEqual(new Set([false]));
 });
 
 for (const [width, height] of [
@@ -365,8 +380,9 @@ for (const [width, height] of [
       y: 400 + index * 80,
       condition: scan,
     }));
+    // They have one name, since the line with it can wrap.
     await store(page, {
-      none: blockScript('None'),
+      none: blockScript('Mine'),
       one: scriptWith({ x: 36, y: 400, condition: scan }),
       many: scriptWith(...many),
     });

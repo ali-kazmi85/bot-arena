@@ -53,9 +53,18 @@ const HOLE = 50;
 /** Between a block and what the page shows over the workspace, in pixels of the window. */
 const CLEAR = 16;
 
+/**
+ * To the browser, a finger that drags a block scrolls. If it lifts while moving, the browser would
+ * go on scrolling, and use the next tap, such as on “Undo”, only to stop that.
+ */
+const keepFromScrolling = (event: Event): void => {
+  if (event.cancelable) event.preventDefault();
+};
+
 /** The block editor in an element of the page, without anything around it. */
 export class BlocksEditor {
   private readonly workspace: Blockly.WorkspaceSvg;
+  private readonly container: Element;
   private readonly listeners: Listeners;
   private readonly resizes: ResizeObserver;
   /** The last finished version of the script, which is saved beside a draft. */
@@ -78,6 +87,7 @@ export class BlocksEditor {
     listeners: Listeners,
     earlier?: BlocksHistory,
   ) {
+    this.container = container;
     this.listeners = listeners;
     this.side = side;
     this.program = content.program;
@@ -134,6 +144,7 @@ export class BlocksEditor {
       Blockly.svgResize(this.workspace);
     });
     this.resizes.observe(container);
+    container.addEventListener('touchmove', keepFromScrolling, { passive: false });
     window.addEventListener('pagehide', this.passOn);
   }
 
@@ -211,6 +222,7 @@ export class BlocksEditor {
     const now = this.workspace.isDragging() ? null : this.workspace;
     const left = { content: this.content, steps: stepsOf(this.told, now) };
     this.resizes.disconnect();
+    this.container.removeEventListener('touchmove', keepFromScrolling);
     Blockly.dialog.setConfirm();
     this.workspace.dispose();
     return left;
