@@ -8,6 +8,8 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { Layout } from '../../src/layout/Layout.tsx';
 import { WorkshopPage } from '../../src/pages/workshop/WorkshopPage.tsx';
 import { Replay } from '../../src/replay/Replay.tsx';
+import type { SoundName } from '../../src/replay/sound/cues.ts';
+import { Mixer } from '../../src/replay/sound/mixer.ts';
 import { lastChoice } from '../../src/replay/useViewerChoice.ts';
 import '../../src/styles/global.css';
 import { drawnArena } from './drawnArena.ts';
@@ -56,6 +58,13 @@ const replay = {
     render(null);
   },
   arena: drawnArena,
+  /** What comes out of the browser's own audio if these sounds start together, sample by sample. */
+  mix: async (names: SoundName[], volume: number) => {
+    const context = new OfflineAudioContext(1, 48_000, 48_000);
+    const mixer = new Mixer(context, volume);
+    for (const name of names) mixer.play(name);
+    return [...(await context.startRendering()).getChannelData(0)];
+  },
 };
 Object.assign(window, { replay });
 export type ReplayPage = typeof replay;

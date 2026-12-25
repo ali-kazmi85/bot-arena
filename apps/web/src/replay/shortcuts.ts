@@ -15,6 +15,9 @@ const PRESSED_BY_SPACE =
 /** Around the player's own list and its label. Other lists on the page keep their keys. */
 const SPEED = '[data-replay-speed]';
 
+/** The volume keeps every key but Space and Escape, which mean nothing to a slider. */
+const VOLUME = '[data-replay-volume]';
+
 /** Whether a list is open. Old browsers that can't tell get `false`. */
 const isOpen = (list: HTMLSelectElement) =>
   CSS.supports('selector(:open)') && list.matches(':open');
@@ -58,6 +61,7 @@ export function useShortcuts(playback: Playback, camera: CameraModel) {
         return;
       }
       if (element?.closest(OWN_KEYS)) return;
+      if (key !== ' ' && element?.closest(VOLUME)) return;
       if (event.shiftKey) {
         const step = ORBIT_KEYS.get(key as 'ArrowUp');
         if (!step || camera.name !== 'orbit') return;
