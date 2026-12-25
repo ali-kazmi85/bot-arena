@@ -283,8 +283,8 @@ describe('the account', () => {
       expect(store.getSnapshot()).toEqual({ kind: 'unavailable', retryAfter: 20 });
       // Coming back to the tab, or a button, doesn't ask sooner.
       pass(19_999);
-      await store.look();
-      await store.lookAgain();
+      void store.look();
+      void store.lookAgain();
       expect(waiting).toEqual([]);
       pass(1);
       expect(waiting).toHaveLength(1);
@@ -310,7 +310,7 @@ describe('the account', () => {
       await next().answer(...limited, 60);
       expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
       pass(59_999);
-      await store.look();
+      void store.look();
       expect(waiting).toEqual([]);
       pass(1);
       await next().answer(200, other);
@@ -331,7 +331,7 @@ describe('the account', () => {
       pass(5_000);
       await next().answer(...limited, 5);
       page.cookie = 'bot-arena-signed-in=third';
-      await store.look();
+      void store.look();
       expect(store.getSnapshot()).toEqual({ kind: 'loading' });
       expect(waiting).toEqual([]);
       pass(5_000);

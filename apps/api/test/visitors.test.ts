@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout } from 'node:timers/promises';
 import { arena1, leaderboardSchema, matchSchema } from '@bot-arena/contracts';
 import { ENGINE_VERSION, playMatch, serializeLog } from '@bot-arena/engine';
 import { builtInPrograms } from '@bot-arena/script';
@@ -83,6 +84,13 @@ it('one client with 500 open requests leaves room for another visitor’s replay
   expect((await ask(wanted, '203.0.113.7')).status).toBe(200);
 });
 
+/** Fails if the answer has to wait for the database, which stands still. */
+const atOnce = (answer: Promise<Response>) =>
+  Promise.race([
+    answer,
+    setTimeout(5_000).then(() => Promise.reject(new Error('This request had to wait.'))),
+  ]);
+
 /** Lets no page of the leaderboard be read until it's called again. */
 async function holdLeaderboard({ url }: TestDatabase): Promise<() => Promise<void>> {
   const client = await connect(url);
@@ -102,14 +110,14 @@ it('the leaderboard has a line that ends, and one visitor can’t fill it', asyn
   const waiting = Array.from({ length: MAX_WAITING + 2 }, (_, index) =>
     ask(index, index < MAX_WAITING - 8 ? null : leaving.signal),
   );
-  const refused = await ask(0);
+  const refused = await atOnce(ask(0));
   expect(refused.status).toBe(429);
   expect(await refused.json()).toEqual({ error: 'rate-limited' });
   expect(refused.headers.get('retry-after')).toBe('5');
 
   leaving.abort();
   const inTheirPlace = Array.from({ length: 10 }, (_, index) => ask(index));
-  expect((await ask(0)).status).toBe(429);
+  expect((await atOnce(ask(0))).status).toBe(429);
   await goOn();
   for (const response of await Promise.all([...waiting.slice(0, -10), ...inTheirPlace])) {
     expect(response.status).toBe(200);

@@ -31,6 +31,8 @@ it('runs so many at once, and a worker’s steps before all that wait', async ()
 
 describe('a line', () => {
   const stay = () => new AbortController().signal;
+  /** What is said at once, or else that it's waiting. */
+  const atOnce = <T>(said: Promise<T>) => Promise.race([said, setImmediate('waiting' as const)]);
 
   it('refuses whoever comes when it is full, and takes the others in order', async () => {
     const inLine = createLine(2, 3);
@@ -44,7 +46,7 @@ describe('a line', () => {
         return index;
       }, stay()),
     );
-    expect(await inLine(() => Promise.resolve(9), stay())).toBe('full');
+    expect(await atOnce(inLine(() => Promise.resolve(9), stay()))).toBe('full');
     expect(started).toEqual([0, 1]);
     for (const { resolve } of gates) resolve(undefined);
     const results = await Promise.allSettled(all);
@@ -85,7 +87,7 @@ describe('a line', () => {
       // As many as at the start can run at once and wait, and no more.
       const { promise: gate, resolve } = Promise.withResolvers<undefined>();
       const last = Array.from({ length: free + places }, () => inLine(() => gate, stay()));
-      expect(await inLine(() => gate, stay())).toBe('full');
+      expect(await atOnce(inLine(() => gate, stay()))).toBe('full');
       resolve(undefined);
       expect(new Set(await Promise.all(last))).toEqual(new Set([undefined]));
     }
@@ -98,9 +100,9 @@ describe('a line', () => {
     const leaving = new AbortController();
     const run = vi.fn(() => Promise.resolve());
     const left = inLine(run, leaving.signal);
-    expect(await inLine(run, stay())).toBe('full');
+    expect(await atOnce(inLine(run, stay()))).toBe('full');
     leaving.abort();
-    expect(await left).toBe('gone');
+    expect(await atOnce(left)).toBe('gone');
     const next = inLine(() => Promise.resolve('next'), stay());
     resolve(undefined);
     await first;
