@@ -227,20 +227,27 @@ export class BlocksEditor {
     this.listeners.onDrag(drag);
   }
 
-  /** Scrolls a part of the workspace up from under what the page shows over it. */
+  /** Scrolls a part of the workspace out from under what the page shows over it. */
   private uncover({ top, bottom, left, right }: Blockly.utils.Rect): void {
     const { Coordinate, svgMath } = Blockly.utils;
     const at = (x: number, y: number) =>
       svgMath.wsToScreenCoordinates(this.workspace, new Coordinate(x, y));
-    const [start, end] = [at(left, top), at(right, bottom)];
     const area = this.workspace.getInjectionDiv().getBoundingClientRect();
+    const palette = this.workspace.getMetricsManager().getAbsoluteMetrics().left;
     for (const cover of this.side.children) {
+      const [start, end] = [at(left, top), at(right, bottom)];
       const box = cover.getBoundingClientRect();
       if (end.x < box.left || start.x > box.right || end.y < box.top || start.y > box.bottom)
         continue;
-      // The top of something that is too tall is what counts.
-      const up = Math.min(end.y + CLEAR - box.top, start.y - CLEAR - area.top);
-      if (up > 0) this.workspace.scroll(this.workspace.scrollX, this.workspace.scrollY - up);
+      const { scrollX, scrollY } = this.workspace;
+      if (end.y - start.y + 2 * CLEAR <= box.top - area.top) {
+        this.workspace.scroll(scrollX, scrollY - (end.y + CLEAR - box.top));
+        continue;
+      }
+      // There is no room above it, so go left, as far as the start of the block stays in view.
+      const room = start.x - CLEAR - area.left - palette;
+      const across = Math.min(end.x + CLEAR - box.left, room);
+      if (across > 0) this.workspace.scroll(scrollX - across, scrollY);
     }
   }
 

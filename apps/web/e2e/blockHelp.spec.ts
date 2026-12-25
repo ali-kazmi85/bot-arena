@@ -116,3 +116,32 @@ test('on a phone, it opens below the blocks, where it can be read', async ({ pag
   await close(page).tap();
   await expect(help(page)).toHaveCount(0);
 });
+
+test.describe('without a touch screen, where the palette is narrower', () => {
+  test.use({ hasTouch: false });
+
+  test('with it open, a block that the keyboard goes to comes out from under it', async ({
+    page,
+  }) => {
+    await open(page, ADDRESS);
+    await button(page).click();
+    /** Whether nothing is over the left and right ends of the first line of the “if”. */
+    const ends = () =>
+      workspace(page)
+        .locator('.if.blocklyDraggable > .blocklyPath')
+        .first()
+        .evaluate((path) => {
+          const { left, right, top } = path.getBoundingClientRect();
+          return [left + 6, right - 6].map((x) => {
+            const seen = document.elementFromPoint(x, top + 24);
+            return seen?.closest('.blocklyDraggable') === path.parentElement;
+          });
+        });
+    await drawnAll(page);
+    expect(await ends()).toEqual([true, false]);
+    await workspace(page).locator('.shoot > .blocklyPath').first().click();
+    await page.keyboard.press('ArrowUp');
+    await expect(workspace(page).locator('.if.blocklySelected')).toHaveCount(1);
+    await expect.poll(ends).toEqual([true, true]);
+  });
+});
