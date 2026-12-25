@@ -1,11 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { browserClock } from '../ranked/clock.ts';
 import { AccountStore, type Account } from './store.ts';
 
 /** The one store of this tab. */
 export const accountStore = new AccountStore({
   fetch: (path, init) => window.fetch(path, init),
   cookies: () => document.cookie,
-  now: () => performance.now(),
+  ...browserClock,
 });
 
 export const useAccount = (): Account =>

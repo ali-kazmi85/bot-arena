@@ -5,6 +5,7 @@ import { displayNameProblem, nameRefusals } from '../../account/displayName.ts';
 import { NameRules } from '../../account/NameRules.tsx';
 import { SignInLink } from '../../account/SignInLink.tsx';
 import { signInIsMissing } from '../../account/signInState.ts';
+import { accountIsLimited } from '../../account/useAccountRetry.ts';
 import { accountStore, useAccount } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
 import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
@@ -32,6 +33,8 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
   const account = useAccount();
   const card = useRef<HTMLDivElement>(null);
   const who = account.kind === 'signed-in' ? account.me.id : account.kind;
+  /** The server asked to wait, and the account comes by itself after that. */
+  const isLimited = account.kind === 'unavailable' && account.retryAfter !== undefined;
   /** It's only about whoever was signed in when it came up. */
   const [said, setSaid] = useState<{ message: ReactNode; who: string } | null>(null);
   const message = said?.who === who ? said.message : null;
@@ -100,11 +103,19 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
     const isLoading = account.kind === 'loading';
     body = (
       <>
-        <h2>{isLoading ? 'Loading your account…' : 'Your account can’t be reached'}</h2>
+        <h2>
+          {isLoading
+            ? 'Loading your account…'
+            : isLimited
+              ? 'Your account comes in a moment'
+              : 'Your account can’t be reached'}
+        </h2>
         <p>
           {isLoading
             ? 'This takes a moment.'
-            : 'Check your connection, then try again. Your script is still here.'}
+            : isLimited
+              ? `${accountIsLimited} Your script is still here.`
+              : 'Check your connection, then try again. Your script is still here.'}
         </p>
         {/* What takes its place submits, so it isn't the button that gets the player there. */}
         <Button variant="main" aria-disabled>
@@ -125,18 +136,20 @@ export function SubmitCard({ id, botName, program, toEdit }: Props) {
           Keep editing
         </Edit>
       )}
-      {program && (account.kind === 'unavailable' || (hasAsked && account.kind === 'loading')) && (
-        <Button
-          variant="secondary"
-          aria-disabled={account.kind === 'loading'}
-          onClick={() => {
-            setHasAsked(true);
-            void accountStore.look();
-          }}
-        >
-          Try again
-        </Button>
-      )}
+      {program &&
+        !isLimited &&
+        (account.kind === 'unavailable' || (hasAsked && account.kind === 'loading')) && (
+          <Button
+            variant="secondary"
+            aria-disabled={account.kind === 'loading'}
+            onClick={() => {
+              setHasAsked(true);
+              void accountStore.look();
+            }}
+          >
+            Try again
+          </Button>
+        )}
     </div>
   );
 }

@@ -113,8 +113,11 @@ describe('the account', () => {
 
   /** A page whose requests wait until the test answers them. */
   function openPage(cookie = 'bot-arena-signed-in=1') {
-    const waiting: { path: string; answer: (status: number, body?: unknown) => Promise<void> }[] =
-      [];
+    const waiting: {
+      path: string;
+      answer: (status: number, body?: unknown, retryAfter?: number) => Promise<void>;
+    }[] = [];
+    const timers = new Map<() => void, number>();
     const page = {
       cookie,
       time: 0,
@@ -122,9 +125,11 @@ describe('the account', () => {
         new Promise<Response>((resolve, reject) => {
           waiting.push({
             path,
-            answer: async (status, body = {}) => {
+            answer: async (status, body = {}, retryAfter) => {
+              const headers = { ...(retryAfter && { 'retry-after': String(retryAfter) }) };
+              const text = status === 204 ? null : JSON.stringify(body);
               if (status === 0) reject(new TypeError('offline'));
-              else resolve(new Response(status === 204 ? null : JSON.stringify(body), { status }));
+              else resolve(new Response(text, { status, headers }));
               // The store may have to load the contracts first.
               await new Promise((done) => setTimeout(done, 50));
             },
@@ -135,7 +140,21 @@ describe('the account', () => {
       fetch: page.fetch,
       cookies: () => page.cookie,
       now: () => page.time,
+      isHidden: () => false,
+      wait: (milliseconds, done) => {
+        timers.set(done, page.time + milliseconds);
+        return () => timers.delete(done);
+      },
     });
+    /** Lets time pass, and everything happen that waits for it. */
+    const pass = (milliseconds: number) => {
+      page.time += milliseconds;
+      for (const [done, at] of timers) {
+        if (at > page.time) continue;
+        timers.delete(done);
+        done();
+      }
+    };
     const seen: Account['kind'][] = [];
     store.subscribe(() => seen.push(store.getSnapshot().kind));
     const next = () => {
@@ -143,7 +162,7 @@ describe('the account', () => {
       if (!request) throw new Error('Nothing was asked');
       return request;
     };
-    return { page, store, seen, waiting, next };
+    return { page, store, seen, waiting, next, timers, pass };
   }
 
   it('is nobody’s without the server’s cookie, and nothing is asked', async () => {
@@ -252,6 +271,89 @@ describe('the account', () => {
       await next().answer(200, me);
       expect(seen).toEqual(['unavailable', 'loading', 'signed-in']);
     }
+  });
+
+  describe('when the server gets too many requests', () => {
+    const limited = [429, { error: 'rate-limited' }] as const;
+
+    it('waits as long as it was asked to, and then goes on by itself', async () => {
+      const { store, seen, waiting, next, timers, pass } = openPage();
+      void store.look();
+      await next().answer(...limited, 20);
+      expect(store.getSnapshot()).toEqual({ kind: 'unavailable', retryAfter: 20 });
+      // Coming back to the tab, or a button, doesn't ask sooner.
+      pass(19_999);
+      await store.look();
+      await store.lookAgain();
+      expect(waiting).toEqual([]);
+      pass(1);
+      expect(waiting).toHaveLength(1);
+      await next().answer(...limited, 1);
+      expect(store.getSnapshot()).toEqual({ kind: 'unavailable', retryAfter: 1 });
+      // Less and less often, whatever it says.
+      pass(1_999);
+      expect(waiting).toEqual([]);
+      pass(1);
+      await next().answer(200, me);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+      // It never said that it was loading, which would have blinked.
+      expect(seen).toEqual(['unavailable', 'unavailable', 'signed-in']);
+      expect(timers.size).toBe(0);
+    });
+
+    it('a signed-in player stays signed in', async () => {
+      const { store, seen, waiting, next, pass } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      pass(FRESH_TIME);
+      void store.look();
+      await next().answer(...limited, 60);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+      pass(59_999);
+      await store.look();
+      expect(waiting).toEqual([]);
+      pass(1);
+      await next().answer(200, other);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+      expect(new Set(seen)).toEqual(new Set(['signed-in']));
+    });
+
+    it('someone who signs in meanwhile comes after the wait, and nobody asks once signed out', async () => {
+      const { page, store, waiting, next, pass, timers } = openPage('bot-arena-signed-in=first');
+      void store.look();
+      const early = next();
+      page.cookie = 'bot-arena-signed-in=second';
+      void store.look();
+      await next().answer(...limited, 5);
+      // About the one before, and it doesn't end the wait.
+      await early.answer(200, me);
+      expect(waiting).toEqual([]);
+      pass(5_000);
+      await next().answer(...limited, 5);
+      page.cookie = 'bot-arena-signed-in=third';
+      await store.look();
+      expect(store.getSnapshot()).toEqual({ kind: 'loading' });
+      expect(waiting).toEqual([]);
+      pass(5_000);
+      await next().answer(...limited, 5);
+      page.cookie = '';
+      pass(60_000);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+      expect(waiting).toEqual([]);
+      expect(timers.size).toBe(0);
+    });
+
+    it('and then can’t be reached, a button works again', async () => {
+      const { store, next, pass } = openPage();
+      void store.look();
+      await next().answer(...limited, 5);
+      pass(5_000);
+      await next().answer(0);
+      expect(store.getSnapshot()).toEqual({ kind: 'unavailable' });
+      void store.look();
+      await next().answer(200, me);
+      expect(store.getSnapshot().kind).toBe('signed-in');
+    });
   });
 
   it('ignores an answer from before the player signed out or changed the name', async () => {
@@ -396,7 +498,7 @@ describe('the account', () => {
       [409, { error: 'name-reserved' }, 'name-reserved', 'signed-in'],
       [400, { error: 'invalid-request', issues: [] }, 'invalid-request', 'signed-in'],
       [401, { error: 'signed-out' }, 'signed-out', 'signed-out'],
-      [429, { error: 'rate-limited' }, 'failed', 'signed-in'],
+      [429, { error: 'rate-limited' }, 'rate-limited', 'signed-in'],
       [500, { error: 'internal' }, 'failed', 'signed-in'],
       [502, null, 'failed', 'signed-in'],
       [200, { name: 1 }, 'failed', 'signed-in'],

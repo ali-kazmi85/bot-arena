@@ -40,5 +40,5 @@ export function SignInNotice({ error, onClose }: { error: SignInError; onClose: 
 }
 
 export const SignOutNotice = () => (
-  <Notice message="You couldn’t be signed out, so you’re still signed in. Check your connection and try again." />
+  <Notice message="You couldn’t be signed out, so you’re still signed in. Check your connection, and try again in a minute." />
 );

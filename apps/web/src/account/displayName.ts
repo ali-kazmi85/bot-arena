@@ -20,5 +20,7 @@ export const nameRefusals: Record<
   'name-taken': (name) => `“${name}” is already taken. Try another name.`,
   'name-reserved': (name) => `“${name}” belongs to a built-in bot. Try another name.`,
   'invalid-request': () => 'This name can’t be used. Try another one.',
+  'rate-limited': () =>
+    'The server is getting too many requests right now, so the name wasn’t saved. Wait about a minute, then try again.',
   failed: () => 'The name couldn’t be saved. Check your connection and try again.',
 };
