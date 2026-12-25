@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { AccountMenu } from '../account/AccountMenu.tsx';
 import { SignInNotice, SignOutNotice } from '../account/AccountNotices.tsx';
+import { accountStore } from '../account/useAccount.ts';
 import styles from './Layout.module.css';
 
 /** The header, and the current screen below it. */
@@ -13,8 +14,6 @@ export function Layout({ signInError = null }: { signInError?: SignInError | nul
   const shown = useRef(address);
   /** The screen that the player came back to from Google, until they close the message or go on. */
   const [troubled, setTroubled] = useState(signInError && address);
-  /** Whether the browser still has the sign-in that couldn't be ended. */
-  const [stuck, setStuck] = useState<{ isStill: () => boolean } | null>(null);
 
   // A new page load moves focus to the top of the page, but a route change doesn't: focus would be
   // lost with the link that was followed, and a screen reader would stay silent.
@@ -24,6 +23,7 @@ export function Layout({ signInError = null }: { signInError?: SignInError | nul
     shown.current = address;
     // An editor that opened at once may have put the player at a line already.
     if (!main.current?.contains(document.activeElement)) main.current?.focus();
+    if (accountStore.getSignOutTrouble() === 'unknown') void accountStore.look();
   }, [address]);
 
   return (
@@ -41,13 +41,9 @@ export function Layout({ signInError = null }: { signInError?: SignInError | nul
           <NavLink to="/replays">Replays</NavLink>
           <NavLink to="/leaderboard">Leaderboard</NavLink>
         </nav>
-        <AccountMenu
-          onSignOutFailed={(isStill) => {
-            setStuck(isStill && { isStill });
-          }}
-        />
+        <AccountMenu />
       </header>
-      {stuck && <SignOutNotice isStill={stuck.isStill} />}
+      <SignOutNotice />
       {signInError && troubled === address && (
         <SignInNotice
           error={signInError}

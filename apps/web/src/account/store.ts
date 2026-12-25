@@ -29,6 +29,12 @@ export type NameResult =
   | 'other-player'
   | 'failed';
 
+/**
+ * Why signing out didn't work. `unknown` if the server may have done it all the same, and `failed`
+ * once it has said that it didn't: the player is still signed in.
+ */
+export type SignOutTrouble = 'unknown' | 'failed';
+
 /** What the store needs from the browser. */
 export interface AccountPage extends Clock {
   /** Rejects if there is no answer. */
@@ -37,6 +43,8 @@ export interface AccountPage extends Clock {
   cookies: () => string;
   /** Changes one of them, as `document.cookie` does. */
   setCookie: (cookie: string) => void;
+  /** From 0 up to 1. */
+  random: () => number;
 }
 
 /** Random for each sign-in, and gone when nobody is signed in. The server sets it. */
@@ -46,6 +54,14 @@ const HINT = 'bot-arena-signed-in';
 export const FRESH_TIME = 60_000;
 /** How long the server can take, in milliseconds. */
 const TIMEOUT = 15_000;
+
+/**
+ * The pauses while it isn't known whether signing out worked, in milliseconds. They double from the
+ * first to the longest, and each gets up to half as much on top, so that players who were hit by
+ * the same outage don't all ask at once.
+ */
+const FIRST_PAUSE = 5_000;
+const LONGEST_PAUSE = 60_000;
 
 /** Only for signed-in players, so that visitors don't download the contracts for the header. */
 const readMe = async (response: Response): Promise<Me> => {
@@ -73,6 +89,9 @@ export class AccountStore {
   /** How many answers in a row asked to wait. */
   private limited = 0;
   private stopWaiting: (() => void) | undefined;
+  private signOutTrouble: SignOutTrouble | null = null;
+  /** How often the server was asked since signing out went wrong. */
+  private tries = 0;
   /** Goes up with every change, so that an answer from before it is dropped. */
   private change = 0;
 
@@ -83,6 +102,9 @@ export class AccountStore {
   }
 
   readonly getSnapshot = (): Account => this.account;
+
+  /** `null` if nothing went wrong, or it no longer matters. */
+  readonly getSignOutTrouble = (): SignOutTrouble | null => this.signOutTrouble;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -99,15 +121,20 @@ export class AccountStore {
     if (session !== this.session) {
       this.session = session;
       this.asking = undefined;
+      this.signOutTrouble = null;
       this.set({ kind: session === null ? 'signed-out' : 'loading' });
     }
     if (session === null) return;
-    if (this.account.kind !== 'signed-in' || this.page.now() - this.askedAt >= FRESH_TIME) {
+    const isKnown = this.account.kind === 'signed-in' && this.signOutTrouble !== 'unknown';
+    if (!isKnown || this.page.now() - this.askedAt >= FRESH_TIME) {
       // It looks again by itself then.
       if (this.page.now() < this.notBefore) return;
       // The first look and the browser's own events come together.
       const asking = (this.asking ??= this.ask().finally(() => {
-        if (this.asking === asking) this.asking = undefined;
+        if (this.asking !== asking) return;
+        this.asking = undefined;
+        this.keepAsking();
+        this.tries += 1;
       }));
       await asking;
       // A newer request can have taken its place, and only that one's answer counts.
@@ -136,8 +163,10 @@ export class AccountStore {
     return () => this.sessionNow() === session;
   };
 
-  /** Returns whether it worked. If not, the player is still signed in. */
+  /** Returns whether it worked. If not, `getSignOutTrouble` says what is known. */
   readonly signOut = async (): Promise<boolean> => {
+    this.setSignOutTrouble(null);
+    this.tries = 0;
     const isStill = this.hold();
     // Never signs out someone who isn't on the screen.
     const response = isStill() ? await this.send('/api/auth/sign-out', { method: 'POST' }) : null;
@@ -148,8 +177,15 @@ export class AccountStore {
     }
     // Nothing else is the API's own answer that it worked, such as the page of a proxy.
     if (response?.status !== 204) {
-      // It can have worked all the same, if only the answer got lost.
-      if (!response || response.status >= 500) void this.lookAgain();
+      // A refusal, such as after too many requests, comes before anything is done. In any other case
+      // it can have worked all the same, now or later, such as when only the answer got lost.
+      const isRefused = response && response.status >= 400 && response.status < 500;
+      this.setSignOutTrouble(isRefused ? 'failed' : 'unknown');
+      if (!isRefused) {
+        // For when the server asked not to be asked yet. Otherwise, asking now replaces it.
+        this.keepAsking();
+        void this.lookAgain();
+      }
       return false;
     }
     this.end({ kind: 'signed-out' });
@@ -191,6 +227,31 @@ export class AccountStore {
     }
   };
 
+  private setSignOutTrouble(trouble: SignOutTrouble | null): void {
+    if (trouble === this.signOutTrouble) return;
+    this.signOutTrouble = trouble;
+    for (const listener of this.listeners) listener();
+  }
+
+  /**
+   * Asks again after a pause, for as long as it isn't known whether signing out worked. On a shared
+   * computer, the name and the message have to go by themselves once it did. A hidden tab asks
+   * nothing until it's shown.
+   */
+  private keepAsking(): void {
+    if (this.signOutTrouble !== 'unknown') return;
+    const growing = Math.min(FIRST_PAUSE * 2 ** this.tries, LONGEST_PAUSE);
+    const pause = Math.max(
+      growing * (1 + this.page.random() / 2),
+      this.notBefore - this.page.now(),
+    );
+    this.stopWaiting?.();
+    this.stopWaiting = this.page.wait(pause, () => {
+      if (this.page.isHidden()) this.keepAsking();
+      else void this.look();
+    });
+  }
+
   private sessionNow(): string | null {
     const cookie = this.page.cookies().split('; ');
     return cookie.find((one) => one.startsWith(`${HINT}=`))?.slice(HINT.length + 1) || null;
@@ -205,6 +266,7 @@ export class AccountStore {
     this.page.setCookie(`${HINT}=; Max-Age=0; Path=/; SameSite=Lax`);
     // Also if the browser kept the cookie, so that it isn't taken for a new sign-in.
     this.session = this.sessionNow();
+    this.signOutTrouble = null;
     this.set(account);
   }
 
@@ -227,6 +289,7 @@ export class AccountStore {
       this.askedAt = -Infinity;
       return;
     }
+    if (account.kind === 'signed-in' && this.signOutTrouble) this.signOutTrouble = 'failed';
     if (account.kind === 'signed-out') this.end(account);
     else this.set(account);
   }

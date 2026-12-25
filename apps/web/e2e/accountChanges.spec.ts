@@ -1,5 +1,5 @@
 // What the tabs of a browser do when its sign-in ends or changes under them, with the real server.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   changeAccount,
   header,
@@ -145,6 +145,47 @@ test('signing out that worked, though its answer got lost, is noticed', async ({
   await expect(signInButton(page)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(main(page)).toContainText('You’re signed out.');
+});
+
+test('while it isn’t known whether signing out worked, the page says so and asks until it is', async ({
+  page,
+}) => {
+  const player = await addEntrant();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.install();
+  await open(page, '/leaderboard');
+  await signIn(page, player.account);
+  // The server does it, but its answer gets lost, and then it's away.
+  await page.route('**/api/auth/sign-out', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  let asked = 0;
+  const down = async (route: Route) => {
+    asked += 1;
+    await route.fulfill({ status: 500, json: { error: 'internal' } });
+  };
+  await page.route('**/api/me', down);
+  await signOut(page, player.name);
+  const message = page.getByRole('alert');
+  await expect(message).toContainText('you may still be signed in');
+  await expect(message).not.toContainText('you’re still signed in');
+  // The menu would cover it here.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
+  await expect(nameButton(page, player.name)).toBeFocused();
+  await expect.poll(() => asked).toBe(1);
+
+  await page.getByRole('link', { name: 'Replays' }).click();
+  await expect.poll(() => asked).toBe(2);
+  await expect(message).toContainText('you may still be signed in');
+  await expect(nameButton(page, player.name)).toBeVisible();
+
+  // Nobody touches the page any more.
+  await page.unroute('**/api/me', down);
+  await page.clock.runFor(60_000);
+  await expect(signInButton(page)).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await expect(header(page)).not.toContainText(player.name);
 });
 
 for (const isTold of [true, false])

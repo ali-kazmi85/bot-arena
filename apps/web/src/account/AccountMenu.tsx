@@ -19,12 +19,7 @@ function spoken(account: Account): string {
 }
 
 /** The end of the header: who is signed in, and what they can do about it. */
-export function AccountMenu({
-  onSignOutFailed,
-}: {
-  /** With the sign-in that it's about, or `null` when the player tries again. */
-  onSignOutFailed: (isStill: (() => boolean) | null) => void;
-}) {
+export function AccountMenu() {
   useAccountUpdates();
   const account = useAccount();
   const [isNaming, setIsNaming] = useState(false);
@@ -71,9 +66,10 @@ export function AccountMenu({
   const signOut = async () => {
     if (isLeaving) return;
     setIsLeaving(true);
-    onSignOutFailed(null);
-    const isStill = accountStore.hold();
-    if (!(await accountStore.signOut())) onSignOutFailed(isStill);
+    // On a phone, the menu would cover the message about it. The focus goes back to the name.
+    if (!(await accountStore.signOut())) {
+      area.current?.querySelector<HTMLElement>('[popover]')?.hidePopover();
+    }
     setIsLeaving(false);
   };
   const signOutButton = (

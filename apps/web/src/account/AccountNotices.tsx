@@ -4,7 +4,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { SignInLink } from './SignInLink.tsx';
 import { askSignInState, signInIsMissing } from './signInState.ts';
-import { useAccount } from './useAccount.ts';
+import { useAccount, useSignOutTrouble } from './useAccount.ts';
 
 /** Says why signing in didn't work, to a player who just came back from trying. */
 export function SignInNotice({ error, onClose }: { error: SignInError; onClose: () => void }) {
@@ -39,11 +39,15 @@ export function SignInNotice({ error, onClose }: { error: SignInError; onClose: 
   );
 }
 
-/** `isStill` is about the sign-in that couldn't be ended. Another tab can have ended it since. */
-export function SignOutNotice({ isStill }: { isStill: () => boolean }) {
-  const { kind } = useAccount();
-  if (kind === 'signed-out' || !isStill()) return null;
-  return (
-    <Notice message="You couldn’t be signed out, so you’re still signed in. Check your connection, and try again in a minute." />
-  );
+const signOutMessages = {
+  unknown:
+    'The server didn’t confirm that you’re signed out, so you may still be signed in. Check your connection, and try again before you leave this device.',
+  failed:
+    'You couldn’t be signed out, so you’re still signed in. Check your connection, and try again in a minute.',
+};
+
+/** Says what is known after signing out went wrong, until the player is signed out. */
+export function SignOutNotice() {
+  const trouble = useSignOutTrouble();
+  return trouble && <Notice message={signOutMessages[trouble]} />;
 }
