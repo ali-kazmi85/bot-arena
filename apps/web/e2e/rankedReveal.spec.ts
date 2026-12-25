@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
 import type { MatchList, Me, Outcome, Version } from '../../../packages/contracts/src/index.ts';
-import { pretend } from './accounts.ts';
+import { pretend, pretendSession } from './accounts.ts';
 import { put } from './challenges.ts';
 import { textScript } from './practicePage.ts';
 import { arrive, layoutProblems, open, openStill, runUntil, store, stored } from './page.ts';
@@ -329,20 +329,88 @@ test('on a phone, the page follows the opponents, and then shows the rating', as
   await expect(heading(page)).toHaveText('Hunter climbed to 1220');
   await expect(heading(page)).toBeInViewport({ ratio: 1 });
 
-  // After a reload, it goes to the opponent that it's at.
+  // After a reload, it goes to the opponent that it's at, and on from there.
   await put(page, marker(32));
   await openStill(page, address);
   await expect(page.getByRole('row').nth(4)).toBeInViewport({ ratio: 1 });
-  // A player who looks elsewhere is left alone.
-  await page.evaluate(() => {
-    scrollTo({ top: 0, behavior: 'instant' });
-  });
-  await expect(page.getByRole('row').nth(4)).not.toBeInViewport();
-  await runUntil(page, async () => (await turned(page).count()) > 41);
-  await expect(page.getByRole('row').nth(5)).not.toBeInViewport();
-  // The last pixels of the scrolling before can still come after that.
-  expect(await page.evaluate(() => scrollY)).toBeLessThan(5);
+  await page.reload();
+  await runUntil(page, async () => (await turned(page).count()) > 40);
+  await expect(page.getByRole('row').nth(5)).toBeInViewport({ ratio: 1 });
 });
+
+for (const [where, delta] of [
+  ['to the top', -5000],
+  ['down', 5000],
+] as const) {
+  test(`once the player scrolls ${where}, a reveal leaves the page where it is`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pretend(page, { version: () => ranked });
+    await put(page, marker(9));
+    await openStill(page, address);
+    await runUntil(page, async () => (await turned(page).count()) > 13);
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, delta);
+    const end = delta < 0 ? heading(page) : page.getByRole('row').nth(5);
+    await expect(end).toBeInViewport({ ratio: 1 });
+    const place = () => page.evaluate(() => scrollY);
+    // The wheel has done all of its scrolling by then.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const last = document.documentElement.scrollHeight - innerHeight;
+          return scrollY === 0 || Math.abs(last - scrollY) < 1;
+        }),
+      )
+      .toBe(true);
+    const before = await place();
+    for (const count of [21, 31, 41]) {
+      await runUntil(page, async () => (await turned(page).count()) >= count);
+      expect(await place()).toBe(before);
+    }
+    await runUntil(page, async () => (await showAll(page).count()) === 0);
+    await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+    // Long enough for a smooth scroll to have started, if there were one.
+    await page.waitForTimeout(500);
+    await expect(end).toBeInViewport({ ratio: 1 });
+    expect(await place()).toBe(before);
+  });
+}
+
+for (const who of ['the same player', 'someone else'] as const) {
+  test(`leaving before a submission is answered, with ${who} signed in then`, async ({ page }) => {
+    const isSame = who === 'the same player';
+    await pretend(page, { version: () => ranked, me: owner });
+    await serveMatches(page, () => ranked, owner);
+    const held = Promise.withResolvers<undefined>();
+    let answered = 0;
+    await page.route('**/api/versions', async (route) => {
+      await held.promise;
+      await route.fulfill({ status: 201, json: { ...waiting, id: ranked.id } });
+      answered += 1;
+    });
+    await store(page, { a: textScript('Mine', 'loop { shoot }') });
+    await open(page, '/workshop/submit?script=a');
+    const sent = page.waitForRequest((request) => request.method() === 'POST');
+    await page.getByRole('button', { name: 'Submit to ranked play' }).click();
+    await sent;
+    await page.getByRole('link', { name: 'Replays' }).click();
+    await expect(heading(page)).toHaveText('Replays');
+    if (!isSame) await pretendSession(page, 'y');
+    const response = page.waitForResponse((one) => one.request().method() === 'POST');
+    held.resolve(undefined);
+    await (await response).finished();
+    await expect.poll(() => answered).toBe(1);
+    if (isSame) {
+      await expect.poll(() => stored(page)).toHaveProperty(UNSEEN, marker(0)[UNSEEN]);
+    }
+    await page.getByRole('link', { name: 'Replays' }).click();
+    await expect(rows(page)).toHaveCount(20);
+    await expect(hidden(page)).toHaveCount(isSame ? 19 : 0);
+    if (!isSame) expect(await stored(page)).not.toHaveProperty(UNSEEN);
+  });
+}
 
 /** The player's list, with the matches of this version and an older one that they've seen. */
 async function serveMatches(page: Page, version: () => Version, me: Me) {

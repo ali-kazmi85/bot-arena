@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button.tsx';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { Marks } from '../../ui/Marks.tsx';
 import { useFocusAfter } from '../../ui/useFocusAfter.ts';
+import { useGuidedScroll } from '../../ui/useGuidedScroll.ts';
 import { useReveal } from '../../ui/useReveal.ts';
 import { submitLink } from '../ranked/rankedLink.ts';
 import { StartMarks } from '../replays/StartMarks.tsx';
@@ -60,16 +61,14 @@ export function ChallengeResults({ playing, last, beaten, scriptId, onShow }: Pr
   const [opened, setOpened] = useState({ id: last?.id, shown });
   if (opened.id !== last?.id) setOpened({ id: last?.id, shown });
 
-  // They can be below the end of the window.
+  const go = useGuidedScroll(isHidden);
+  const wasHidden = useRef(false);
   useEffect(() => {
-    if (isHidden) area.current?.scrollIntoView({ block: 'nearest' });
-  }, [isHidden]);
-  // The last words are longer. This does nothing if they're in the window.
-  const wasHidden = useRef(isHidden);
-  useEffect(() => {
-    if (wasHidden.current && !isHidden) count.current?.scrollIntoView({ block: 'nearest' });
+    // They can be below the end of the window, and so can the last words, which are longer.
+    const to = isHidden ? area.current : wasHidden.current ? count.current : null;
     wasHidden.current = isHidden;
-  }, [isHidden]);
+    if (to) go(to, 'instant');
+  }, [isHidden, go]);
   // Back from one of the matches, to the mark that led there.
   useEffect(() => {
     const index = followed.get(key);

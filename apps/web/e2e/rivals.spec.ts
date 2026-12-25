@@ -685,17 +685,39 @@ test('a screen reader has time for each sentence, and always hears the result', 
   await expect(heard(page)).toContainText('So close!');
 });
 
-test('a bot like Charger is told what else it needs', async ({ page }) => {
-  const extra = cards(page).first().getByText('Have it turn left when radar says left, too.');
-  for (const [text, isTold] of [
-    [builtInBots[0].text, true],
-    [builtInBots[2].text, false],
+test('a bot like Charger or Sentry is told what else it needs', async ({ page }) => {
+  const [charger, sentry, hunter] = builtInBots.map(({ text }) => text) as [string, string, string];
+  const alone = sentry.replace(/\}$/, '  if radar is ahead {\n    shoot\n  }\n}');
+  for (const [text, says] of [
+    [charger, 'Have it turn left when radar says left, too.'],
+    [sentry, 'Make it an “else if” in your bot’s script'],
+    [alone, 'Make it an “else if” in your bot’s script'],
+    [hunter, null],
   ] as const) {
     await store(page, { a: textScript('Mine', text) });
     await open(page, RIVALS);
-    await expect(extra).toHaveCount(isTold ? 1 : 0);
+    const hints = cards(page).locator('p').filter({ hasText: 'Hint:' });
+    await expect(hints).toHaveCount(3);
+    if (says === null) await expect(hints.first()).toHaveText(`Hint: ${rivals[0].hint}`);
+    else await expect(hints.first()).toContainText(says);
+    // Not for a rival that is still locked.
+    await expect(hints.nth(1)).toHaveText(`Hint: ${rivals[1].hint}`);
     expect(await layoutProblems(page)).toEqual([]);
   }
+});
+
+test('a player who scrolls during a reveal isn’t pulled back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWith(page, { [key]: challenge('LLLWWWWWWL', 0) });
+  await expect(squares(page).last()).toBeInViewport({ ratio: 1 });
+  await page.clock.runFor(1000);
+  await page.mouse.move(200, 400);
+  await page.mouse.wheel(0, -5000);
+  await expect(heading(page)).toBeInViewport({ ratio: 1 });
+  for (let step = 0; step < 16; step += 1) await page.clock.runFor(500);
+  await expect(count(page)).toContainText('So close!');
+  await expect(heading(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
 test('it fits at every width, before, during and after a challenge', async ({ page }) => {
