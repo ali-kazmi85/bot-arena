@@ -238,7 +238,7 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   await view(page, '2D grid').click();
   await page.reload();
   await expect(canvas(page)).toHaveCount(1);
-  await expect(page.getByText(/^Turn \d+ of 27$/)).not.toHaveText('Turn 6 of 27');
+  await expect(page.getByText('Turn 21 of 27', { exact: true })).toBeVisible();
 });
 
 test('a replay doesn’t show the 2D grid first if the 3D arena is there in a moment', async ({

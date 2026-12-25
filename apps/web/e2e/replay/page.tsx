@@ -58,7 +58,11 @@ const replay = {
     if (view) lastChoice.is3D = view === '3D arena';
     steadySetting.save(isSteady);
     // It's kept in memory, so storage has only what the player did.
-    localStorage.removeItem('bot-arena:steady-speed');
+    try {
+      localStorage.removeItem('bot-arena:steady-speed');
+    } catch {
+      // A test has blocked it.
+    }
     render(match);
   },
   close: () => {

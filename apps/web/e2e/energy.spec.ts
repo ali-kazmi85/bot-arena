@@ -12,6 +12,7 @@ import {
   run,
   seed,
   startTest,
+  stopAndShow,
   test,
   textScript,
   timeline,
@@ -77,6 +78,9 @@ for (const { story, name, opponentName, id, turn, before, now, why, moment } of 
     await opponent(page).selectOption(opponentName);
     await run(page).click();
     await expectReplay(page, match.seed);
+    await expect(heading(page)).toHaveText(`${name} against ${opponentName}`);
+    await expect(page.getByRole('main')).not.toContainText(/more energy|less energy|equal energy/);
+    await stopAndShow(page);
     for (const kind of ['2D grid', '3D arena']) {
       await view(page, kind).click();
       await expect(heading(page)).toHaveText(now);
