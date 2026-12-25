@@ -7,47 +7,8 @@
   font: 700 var(--text-large) / 1.3 var(--font-display);
 }
 
-.reference dl {
-  display: grid;
-  gap: 9px;
-  margin: 0 0 9px;
-}
-
-.reference dl > div {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  gap: 10px;
-}
-
-.reference dd {
-  margin: 0;
-}
-
-.reference dd,
-.reference p {
-  font-size: var(--text-small);
-}
-
-.reference p {
+.reference > p {
+  margin-top: 8px;
   color: var(--color-text-muted);
-}
-
-.reference p + p {
-  margin-top: 9px;
-}
-
-.reference code {
-  font: 400 var(--text-small) / 1.5 var(--font-code);
-}
-
-.action {
-  color: var(--color-action);
-}
-
-.sensor {
-  color: var(--color-sensor);
-}
-
-.logic {
-  color: var(--color-logic);
+  font-size: var(--text-small);
 }

@@ -274,7 +274,7 @@ test('if two tabs change a script, the player hears where their version is, and 
   await elsewhere(page, { [id]: textScript('Sentry', '# theirs') });
   await expect(page.getByText('# theirs')).toBeVisible();
   const alerts = page.getByRole('alert');
-  const panel = page.getByRole('complementary').getByRole('listitem');
+  const panel = page.getByRole('navigation', { name: 'Your scripts' }).getByRole('listitem');
   await expect(alerts).toHaveCount(2);
   await expect(alerts.first()).toContainText('so your changes aren’t being saved');
   await expect(alerts.last()).toContainText('Yours is a separate script now, but it isn’t saved.');

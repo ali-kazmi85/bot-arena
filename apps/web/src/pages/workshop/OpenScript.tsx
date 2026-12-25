@@ -193,7 +193,6 @@ export function OpenScript({ id, script, saved }: Props) {
       }
       panel={
         <>
-          {content.type === 'blocks' && <ScriptText text={view?.text ?? textOf(content)} />}
           <PracticePanel
             scriptId={id}
             name={name}
@@ -205,7 +204,11 @@ export function OpenScript({ id, script, saved }: Props) {
             onRivals={goToRivals}
             onSubmit={goToSubmit}
           />
-          {content.type === 'text' && <LanguageReference />}
+          {content.type === 'blocks' ? (
+            <ScriptText text={view?.text ?? textOf(content)} />
+          ) : (
+            <LanguageReference />
+          )}
           <ScriptPanel openId={id} />
         </>
       }

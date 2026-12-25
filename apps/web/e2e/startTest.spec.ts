@@ -116,12 +116,13 @@ test('ten starts are played, counted and watched, and lead back to the results',
   await marks(page).nth(9).click();
   await expect(page.getByText(`seed ${seedOf(results[9] ?? '')}`)).toBeVisible();
   await expect(page.getByRole('main')).toBeFocused();
-  // “Edit line” leads to the script, where the ten results and the same start are.
+  // “Edit line” leads to the script, where the ten results are, and “Run match” has that start.
   await timeline(page).fill('3');
   await edit(page).click();
   await expect(seed(page)).toHaveValue(seedOf(results[9] ?? ''));
   expect(await names(page)).toEqual(results);
-  await same(page).click();
+  await expect(same(page)).toHaveCount(0);
+  await run(page).click();
   await expect(page.getByText(`seed ${seedOf(results[9] ?? '')}`)).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
 });
