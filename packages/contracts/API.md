@@ -60,6 +60,7 @@ What the web app and the server send each other. The schemas in [`src/api`](src/
 - A version is `ranking`, then `ranked` or `failed`. While it's `ranking`, poll `GET /api/versions/:id`. **(new)**
 - A series counts, and its matches become public, when all 10 are finished. A failed run keeps the series it finished, and a retry continues from there. **(new)**
 - `matchesPlayed` never exceeds `matchesTotal`, and covers at least the finished series. An opponent has one series in a run, and a match is in one series. The schema refuses anything else. **(new)**
+- A match in a series has `byEnergy` if its winner won because it took more energy, on equal health. A match in a player's list says the same with its `reason`. **(new)**
 - Only the active version can be retried. A retry doesn't use up one of the day's 10 submissions, and a failed run doesn't stop the player from submitting a new version. **(new)**
 - Ratings are sent as whole numbers and changes to one decimal, but the server keeps the fraction. `opponentRating` is from before the series. `ratingAfter` and `rank` are from when the run finished. **(new)**
 

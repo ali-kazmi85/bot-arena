@@ -1,0 +1,56 @@
+{
+  "scripts": {
+    "A": {
+      "astVersion": 1,
+      "body": [
+        { "id": 1, "type": "move" },
+        { "id": 2, "type": "turn", "direction": "left" },
+        { "id": 3, "type": "move" },
+        { "id": 4, "type": "turn", "direction": "left" },
+        { "id": 5, "type": "shoot" },
+        { "id": 6, "type": "shoot" },
+        { "id": 7, "type": "shoot" }
+      ]
+    },
+    "B": {
+      "astVersion": 1,
+      "body": [
+        { "id": 1, "type": "move" },
+        { "id": 2, "type": "shoot" },
+        { "id": 3, "type": "turn", "direction": "left" },
+        { "id": 4, "type": "turn", "direction": "left" },
+        { "id": 5, "type": "shoot" },
+        { "id": 6, "type": "shoot" },
+        { "id": 7, "type": "shoot" }
+      ]
+    }
+  },
+  "traces": {
+    "A": {
+      "traceVersion": 1,
+      "bot": "A",
+      "turns": [
+        { "turn": 1, "steps": [{ "node": 1 }] },
+        { "turn": 2, "steps": [{ "node": 2 }] },
+        { "turn": 3, "steps": [{ "node": 3 }] },
+        { "turn": 4, "steps": [{ "node": 4 }] },
+        { "turn": 5, "steps": [{ "node": 5 }] },
+        { "turn": 6, "steps": [{ "node": 6 }] },
+        { "turn": 7, "steps": [{ "node": 7 }] }
+      ]
+    },
+    "B": {
+      "traceVersion": 1,
+      "bot": "B",
+      "turns": [
+        { "turn": 1, "steps": [{ "node": 1 }] },
+        { "turn": 2, "steps": [{ "node": 2 }] },
+        { "turn": 3, "steps": [{ "node": 3 }] },
+        { "turn": 4, "steps": [{ "node": 4 }] },
+        { "turn": 5, "steps": [{ "node": 5 }] },
+        { "turn": 6, "steps": [{ "node": 6 }] },
+        { "turn": 7, "steps": [{ "node": 7 }] }
+      ]
+    }
+  }
+}

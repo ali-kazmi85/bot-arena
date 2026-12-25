@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { arena1 } from '@bot-arena/contracts';
 import type { Program } from '@bot-arena/contracts';
-import { playMatch, serializeLog } from '@bot-arena/engine';
+import { isEngineVersion, playMatch, serializeLog } from '@bot-arena/engine';
 import { builtInPrograms } from '@bot-arena/script';
 import { aliasedTable, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import { expect } from 'vitest';
@@ -111,11 +111,12 @@ export async function audit(db: Db, start = new Map<string, number>()): Promise<
     expect(new Set(played.map(({ seed }) => seed)).size).toBe(10);
     expect(played.map(({ playerBot }) => playerBot).join('')).toBe('ABABABABAB');
     let points = 0;
-    for (const { seed, playerBot, winner, reason, turns, logHash } of played) {
-      const { log } = playMatch({
-        ...{ map: arena1, seed },
-        scripts: playerBot === 'A' ? { A: own, B: other } : { A: other, B: own },
-      });
+    const [version = ''] = new Set(played.map(({ engineVersion }) => engineVersion));
+    if (!isEngineVersion(version)) throw new Error('There is no such engine.');
+    for (const { seed, playerBot, winner, reason, turns, logHash, engineVersion } of played) {
+      expect(engineVersion).toBe(version);
+      const scripts = playerBot === 'A' ? { A: own, B: other } : { A: other, B: own };
+      const { log } = playMatch({ map: arena1, seed, scripts }, version);
       expect(log.result).toEqual({ winner, reason, turns });
       expect(createHash('sha256').update(serializeLog(log)).digest('hex')).toBe(logHash);
       points += winner === playerBot ? 1 : winner === null ? 0.5 : 0;

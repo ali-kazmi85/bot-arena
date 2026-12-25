@@ -1,6 +1,6 @@
 import type { BotId, Cell, EventLog, Facing, MatchState } from '@bot-arena/contracts';
 import { describe, expect, it } from 'vitest';
-import { playMatch } from '../src/index.ts';
+import { playMatch, serializeLog } from '../src/index.ts';
 import { generatedMatches } from './generated.ts';
 import { checkMatch, picture } from './replay.ts';
 
@@ -15,6 +15,13 @@ const kinds = [
   ...['move into a cell the other bot leaves', 'idle instruction-limit', 'idle script-ended'],
   ...['destroyed, won by A', 'destroyed, won by B', 'destroyed, won by nobody'],
   ...['turn-limit, won by A', 'turn-limit, won by B', 'turn-limit, won by nobody'],
+  ...['turn-limit-energy, won by A', 'turn-limit-energy, won by B'],
+  'turn-limit, drawn after equal energy',
+];
+/** Few of these random scripts are destroyed together. */
+const rareKinds = [
+  ...['destroyed-energy, won by A', 'destroyed-energy, won by B'],
+  'destroyed, drawn after equal energy',
 ];
 
 const behind: Record<Facing, Facing> = {
@@ -57,6 +64,7 @@ describe('1,000 generated matches', { timeout: 60_000 }, () => {
       counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     expect(kinds.filter((kind) => (counts.get(kind) ?? 0) < 5)).toEqual([]);
+    expect(rareKinds.filter((kind) => !counts.has(kind))).toEqual([]);
   });
 
   // On the same turn: match.test.ts has the one case where the shot comes a turn later.
@@ -77,6 +85,29 @@ describe('1,000 generated matches', { timeout: 60_000 }, () => {
     );
     expect(misses).toEqual([]);
     expect(shots).toBeGreaterThan(1_000);
+  });
+
+  it('went the same in version 1.0.0, except that energy broke no ties', () => {
+    const ending = { 'destroyed-energy': 'destroyed', 'turn-limit-energy': 'turn-limit' } as const;
+    let ties = 0;
+    const changed = matches.filter(({ input, output: { log, traces } }) => {
+      const old = JSON.parse(serializeLog(log)) as EventLog;
+      Object.assign(old, { logVersion: 1, engineVersion: '1.0.0' });
+      const { reason } = log.result;
+      if (reason === 'destroyed-energy' || reason === 'turn-limit-energy') {
+        ties += 1;
+        const drawn = { winner: null, reason: ending[reason] };
+        Object.assign(old.result, drawn);
+        Object.assign(old.turns.at(-1)?.events.at(-1) ?? {}, drawn);
+      }
+      const before = playMatch(input, '1.0.0');
+      return (
+        serializeLog(before.log) !== serializeLog(old) ||
+        JSON.stringify(before.traces) !== JSON.stringify(traces)
+      );
+    });
+    expect(changed).toEqual([]);
+    expect(ties).toBeGreaterThan(100);
   });
 
   it('swap the winner, and rotate every state, when the scripts are swapped', () => {

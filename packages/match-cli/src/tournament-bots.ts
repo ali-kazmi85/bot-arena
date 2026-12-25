@@ -243,6 +243,120 @@ loop {
   }
 }`,
   },
+  {
+    name: 'Hoarder',
+    strategy:
+      'Made for energy as the tie-break: looks for energy on every side at first, then guards.',
+    text: `loop 4 {
+  loop 4 {
+    if scan is enemy {
+      shoot
+    } else if scan is energy {
+      loop 5 {
+        if scan is enemy {
+          shoot
+        } else if scan is energy {
+          move
+        }
+      }
+    } else {
+      turn right
+    }
+  }
+  if scan is wall {
+    turn right
+  }
+  loop 2 {
+    if scan is enemy {
+      shoot
+    } else if scan is wall {
+      turn left
+    } else {
+      move
+    }
+  }
+}
+loop {
+  if scan is enemy {
+    shoot
+  } else if radar is left {
+    turn left
+  } else if radar is right {
+    turn right
+  } else if radar is behind {
+    turn right
+  } else {
+    shoot
+  }
+}`,
+  },
+  {
+    name: 'Magpie',
+    strategy: 'Made for the same: guards, but looks for energy every few turns and takes a step.',
+    text: `loop {
+  loop 4 {
+    if scan is enemy {
+      shoot
+    } else if scan is energy {
+      loop 5 {
+        if scan is enemy {
+          shoot
+        } else if scan is energy {
+          move
+        }
+      }
+    } else {
+      turn left
+    }
+  }
+  loop 14 {
+    if scan is enemy {
+      shoot
+    } else if radar is left {
+      turn left
+    } else if radar is right {
+      turn right
+    } else if radar is behind {
+      turn right
+    } else {
+      shoot
+    }
+  }
+  if scan is enemy {
+    shoot
+  } else if scan is wall {
+    turn right
+  } else {
+    move
+  }
+}`,
+  },
+  {
+    name: 'Dodger',
+    strategy:
+      'Made to beat Hoarder: never stops looking for energy, and turns away from the enemy.',
+    text: `loop {
+  if scan is enemy {
+    shoot
+  } else if scan is energy {
+    move
+  } else if radar is ahead {
+    turn left
+  } else if scan is wall {
+    turn left
+  } else {
+    move
+    turn left
+    if scan is enemy {
+      shoot
+    } else if scan is energy {
+      move
+    } else {
+      turn right
+    }
+  }
+}`,
+  },
 ];
 
 /** Every bot in the balance tournament. Changing one means playing docs/balance.md again. */

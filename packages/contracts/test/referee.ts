@@ -149,6 +149,7 @@ export function checkMatch({ log, scripts, traces }: MatchFixture) {
     });
   const running = both((id, index) => start(scripts[id], index));
 
+  const taken = { A: 0, B: 0 };
   let turn = 0;
   let result: MatchFixture['log']['result'] | undefined;
   while (!result) {
@@ -221,9 +222,16 @@ export function checkMatch({ log, scripts, traces }: MatchFixture) {
     });
 
     const [a, b] = bots.map(({ health }) => health) as [number, number];
+    each((bot) => {
+      if (events.some((event) => event.type === 'pickup' && event.bot === bot.id))
+        taken[bot.id] += 1;
+    });
     if (a === 0 || b === 0 || turn === 200) {
-      const winner = a === b ? null : a > b ? 'A' : 'B';
-      const reason = a === 0 || b === 0 ? 'destroyed' : 'turn-limit';
+      const ending = a === 0 || b === 0 ? 'destroyed' : 'turn-limit';
+      const byEnergy = log.logVersion === 2 && a === b && taken.A !== taken.B;
+      const [mine, theirs] = byEnergy ? [taken.A, taken.B] : [a, b];
+      const winner = mine === theirs ? null : mine > theirs ? 'A' : 'B';
+      const reason = byEnergy ? (`${ending}-energy` as const) : ending;
       events.push({ type: 'match-end', winner, reason });
       result = { winner, reason, turns: turn };
     }

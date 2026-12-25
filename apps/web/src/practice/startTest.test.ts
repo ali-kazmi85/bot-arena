@@ -177,6 +177,10 @@ describe('in storage', () => {
     tests.keep(testOf(text('move')));
     const last = tests.keep(testOf(text('move # again')));
     expect(tests.before(last)?.script.content).toEqual(text('move'));
+    // One by the rules of another version says nothing about what the script's change did.
+    const byOldRules = { ...testOf(text('shoot'), { id: 'c' }), engineVersion: '1.0.0' };
+    tests.keep(byOldRules);
+    expect(tests.before(tests.keep(testOf(hunter, { id: 'c' })))).toBeNull();
   });
 
   it('tests make way for matches and scripts, and never push one out', () => {
@@ -265,6 +269,12 @@ describe('stored data that isn’t a test', () => {
     ['a seed in capitals', inFirst('seed', '00000A')],
     ['a seed that isn’t ASCII', inFirst('seed', '00000é')],
     ['an outcome that there isn’t', inFirst('outcome', 'won')],
+    [
+      'a draw that energy decided',
+      change((_, starts) =>
+        Object.assign(starts[0] ?? {}, { outcome: 'draw', reason: 'destroyed-energy' }),
+      ),
+    ],
     ['more turns than there are', inFirst('turns', 201)],
     ['half a turn', inFirst('turns', 1.5)],
     ['turns below zero', inFirst('turns', -1)],
@@ -276,6 +286,14 @@ describe('stored data that isn’t a test', () => {
     expect(
       write(change((test) => (test['name'] = 'é🤖'.repeat(20)))(good())).last(),
     ).not.toBeNull();
+  });
+
+  it('can have a start that energy decided', () => {
+    for (const outcome of ['win', 'loss']) {
+      const won = { outcome, reason: 'destroyed-energy' };
+      const record = change((_, starts) => Object.assign(starts[0] ?? {}, won))(good());
+      expect(write(record).find('x').match?.starts[0]).toMatchObject(won);
+    }
   });
 
   it.each(cases)('is called damaged: %s', (_, damage) => {

@@ -77,12 +77,14 @@ describe('pinned matches', () => {
   // If one of these fails, the same inputs no longer give the same log. From the first production
   // ranked match, that needs a new engine version (ADR-004), not an updated file.
   it.each([
-    ['won by A', '2aa62a', charger],
-    ['won by B', '46cc27', sentry],
-    ['drawn', '3bb56e', sentry],
-  ])('%s', async (name, seed, opponent) => {
+    ['won by A', '2aa62a', charger, '1.0.0'],
+    ['won by B', '46cc27', sentry, '1.0.0'],
+    ['drawn', '3bb56e', sentry, '1.0.0'],
+    ['destroyed energy', '0c25c5', charger, '1.1.0'],
+    ['turn limit energy', '007bbc', sentry, '1.1.0'],
+  ] as const)('%s', async (name, seed, opponent, version) => {
     const scripts = { A: hunter, B: opponent };
-    const { log, traces } = playMatch({ map: arena1, seed, scripts });
+    const { log, traces } = playMatch({ map: arena1, seed, scripts }, version);
     expect(checkMatch({ log, traces }, scripts).problems).toEqual([]);
     const lines = [serializeLog(log), canonicalJson(traces.A), canonicalJson(traces.B)];
     await expect(lines.join('\n') + '\n').toMatchFileSnapshot(

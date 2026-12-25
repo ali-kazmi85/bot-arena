@@ -6,7 +6,14 @@ import {
   type EventLog,
   type Outcome,
 } from '@bot-arena/contracts';
-import { ENGINE_VERSION, playMatch, serializeLog, type MatchOutput } from '@bot-arena/engine';
+import {
+  ENGINE_VERSION,
+  isEngineVersion,
+  playMatch,
+  serializeLog,
+  type EngineVersion,
+  type MatchOutput,
+} from '@bot-arena/engine';
 import { builtInPrograms } from '@bot-arena/script';
 import { findBuiltInBot } from '@bot-arena/script/bots';
 import { z } from 'zod';
@@ -46,14 +53,14 @@ export function checksum(ascii: string): string {
 }
 
 /** Plays a match, always the same way. `null` if the player's script can't run. */
-export function playPractice({ seed, opponent, script }: Sides): MatchOutput | null {
+export function playPractice(
+  { seed, opponent, script }: Sides,
+  engineVersion: EngineVersion = ENGINE_VERSION,
+): MatchOutput | null {
   const program = programToRun(script.content);
   if (!program) return null;
-  return playMatch({
-    map: arena1,
-    seed,
-    scripts: { A: program, B: builtInPrograms[opponent] },
-  });
+  const scripts = { A: program, B: builtInPrograms[opponent] };
+  return playMatch({ map: arena1, seed, scripts }, engineVersion);
 }
 
 /**
@@ -91,9 +98,13 @@ const outcomes = { A: 'win', B: 'loss', none: 'draw' } as const;
 export const outcomeOf = ({ winner }: Pick<Result, 'winner'>): Outcome =>
   outcomes[winner ?? 'none'];
 
-/** Plays a stored match again. `null` if the replay would no longer show what the player saw. */
+/**
+ * Plays a stored match again, as the engine that it was played with. `null` if the replay would no
+ * longer show what the player saw.
+ */
 export function playAgain(match: PracticeMatch): MatchOutput | null {
-  const played = playPractice(match);
+  if (!isEngineVersion(match.engineVersion)) return null;
+  const played = playPractice(match, match.engineVersion);
   return played && checksumOf(played, match.opponent) === match.checksum ? played : null;
 }
 

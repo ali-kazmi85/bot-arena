@@ -15,7 +15,7 @@ const publicWords = [
   ...['shot', 'hit', 'turn', 'move', 'move-failed', 'pickup', 'idle', 'match-end'],
   // `wall` is why a move failed, which anyone can see. It isn't what a scan returned.
   ...['wall', 'same-cell', 'swap', 'occupied', 'instruction-limit', 'script-ended'],
-  ...['destroyed', 'turn-limit'],
+  ...['destroyed', 'turn-limit', 'destroyed-energy', 'turn-limit-energy'],
 ].sort();
 
 type Json = Record<string, unknown>;
@@ -54,7 +54,7 @@ it.each(fixtureFiles.filter((file) => file.endsWith('.log.json')))(
     const { engineVersion, seed } = objects[0] ?? {};
     const strings = objects.flatMap((o) => Object.values(o)).filter((v) => typeof v === 'string');
 
-    expect(engineVersion).toBe('1.0.0');
+    expect(['1.0.0', '1.1.0']).toContain(engineVersion);
     expect(seed).toMatch(/^[0-9a-f]{6}$/);
     const allowed = new Set<unknown>([...publicWords, engineVersion, seed]);
     expect(strings.filter((value) => !allowed.has(value))).toEqual([]);

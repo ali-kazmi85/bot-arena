@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { programSchema } from '../ast.ts';
 import { botIdSchema } from '../grid.ts';
-import { endReasonSchema, eventLogSchema, turnNumberSchema } from '../log.ts';
+import { endReasonSchema, eventLogSchema, isWonByEnergy, turnNumberSchema } from '../log.ts';
 import { traceSchema } from '../trace.ts';
 import {
   botNameSchema,
@@ -21,16 +21,21 @@ export const matchesQuerySchema = z.strictObject({
 });
 
 /** One of a player's ranked matches, from that player's side. */
-export const matchSummarySchema = z.strictObject({
-  id: idSchema,
-  playedAt: timestampSchema,
-  /** Which bot in the match was the player's. */
-  bot: botIdSchema,
-  opponent: playerSchema,
-  outcome: outcomeSchema,
-  reason: endReasonSchema,
-  turns: turnNumberSchema,
-});
+export const matchSummarySchema = z
+  .strictObject({
+    id: idSchema,
+    playedAt: timestampSchema,
+    /** Which bot in the match was the player's. */
+    bot: botIdSchema,
+    opponent: playerSchema,
+    outcome: outcomeSchema,
+    reason: endReasonSchema,
+    turns: turnNumberSchema,
+  })
+  .refine(({ outcome, reason }) => !(isWonByEnergy(reason) && outcome === 'draw'), {
+    path: ['reason'],
+    error: 'Energy can’t have decided a draw.',
+  });
 export type MatchSummary = z.infer<typeof matchSummarySchema>;
 
 /** Newest first. It's empty for a player without ranked matches, and for an unknown one. */

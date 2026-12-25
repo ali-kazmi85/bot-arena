@@ -29,8 +29,8 @@ function change<T extends object, K extends keyof T>(part: T, key: K, value: T[K
   });
 }
 const changeOutput = (edit: (output: MatchOutput) => void) => {
-  engine.mockImplementation((input) => {
-    const output = structuredClone(enginePlays(input));
+  engine.mockImplementation((...input) => {
+    const output = structuredClone(enginePlays(...input));
     edit(output);
     return output;
   });

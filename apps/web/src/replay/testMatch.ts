@@ -1,5 +1,6 @@
 import {
   eventLogSchema,
+  isWonByEnergy,
   type BotId,
   type EventLog,
   type MatchEvent,
@@ -32,6 +33,7 @@ export function testLog(
     winner: null,
     reason: 'turn-limit',
   },
+  logVersion: EventLog['logVersion'] = isWonByEnergy(reason) ? 2 : 1,
 ): EventLog {
   const state = (a: Place, b: Place, left: MatchState['pickups']): MatchState => ({
     bots: [
@@ -50,8 +52,8 @@ export function testLog(
     return { turn: index + 1, events: [...events, ...end], state: state(a, b, left) };
   });
   return eventLogSchema.parse({
-    logVersion: 1,
-    engineVersion: '1.0.0',
+    logVersion,
+    engineVersion: logVersion === 1 ? '1.0.0' : '1.1.0',
     mapId: 'arena-1',
     seed: '8f3a2c',
     initialState,

@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import { eventLogSchema, programSchema, traceSchema } from '../src/index.ts';
+import energyEqualLog from './energy-equal.log.json' with { type: 'json' };
+import energyEqualPrivate from './energy-equal.private.json' with { type: 'json' };
+import energyMutualDestructionLog from './energy-mutual-destruction.log.json' with { type: 'json' };
+import energyMutualDestructionPrivate from './energy-mutual-destruction.private.json' with { type: 'json' };
+import energyTurnLimitLog from './energy-turn-limit.log.json' with { type: 'json' };
+import energyTurnLimitPrivate from './energy-turn-limit.private.json' with { type: 'json' };
 import fullMatchLog from './full-match.log.json' with { type: 'json' };
 import fullMatchPrivate from './full-match.private.json' with { type: 'json' };
 import instructionLimitLog from './instruction-limit.log.json' with { type: 'json' };
@@ -27,7 +33,8 @@ export type MatchFixture = ReturnType<typeof fixture>;
 
 /**
  * Whole matches that follow RULES.md on every turn. Their setups were chosen by hand, so an
- * engine won't reach the same starting positions from their seeds.
+ * engine won't reach the same starting positions from their seeds. The first six are from log
+ * version 1, from before energy broke ties.
  */
 export const matchFixtures = {
   /** The PRD's example match, played to its end. Bot B runs the PRD's Hunter script. */
@@ -42,4 +49,10 @@ export const matchFixtures = {
   'turn-limit-draw': fixture(turnLimitDrawLog, turnLimitDrawPrivate),
   /** Bot A moves as its 100th instruction, idles at the limit, then reaches its end. */
   'instruction-limit': fixture(instructionLimitLog, instructionLimitPrivate),
+  /** Both bots are destroyed on the same turn, and bot A wins because it took more energy. */
+  'energy-mutual-destruction': fixture(energyMutualDestructionLog, energyMutualDestructionPrivate),
+  /** Equal health after turn 200, and bot B wins with the energy it takes on that turn. */
+  'energy-turn-limit': fixture(energyTurnLimitLog, energyTurnLimitPrivate),
+  /** A draw: both bots are destroyed on the same turn, and each took one pickup. */
+  'energy-equal': fixture(energyEqualLog, energyEqualPrivate),
 } satisfies Record<string, MatchFixture>;

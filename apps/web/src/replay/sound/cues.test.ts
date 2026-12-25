@@ -1,4 +1,4 @@
-import type { BotId, EventLog } from '@bot-arena/contracts';
+import type { BotId, EndReason, EventLog } from '@bot-arena/contracts';
 import { playMatch } from '@bot-arena/engine';
 import { describe, expect, it } from 'vitest';
 import { matchFixtures } from '../../../../../packages/contracts/fixtures/index.ts';
@@ -146,10 +146,14 @@ describe('the end', () => {
   const still = {
     events: [{ type: 'turn' as const, bot: 'A' as const, facing: 'north' as const }],
   };
-  const ended = (winner: BotId | null, you: BotId | undefined) => {
+  const ended = (
+    winner: BotId | null,
+    you: BotId | undefined,
+    reason: EndReason = winner ? 'destroyed' : 'turn-limit',
+  ) => {
     const log = testLog({ A: at(0, 0), B: at(5, 5) }, [still, still], {
       winner,
-      reason: winner ? 'destroyed' : 'turn-limit',
+      reason,
     });
     // Not through `Options`, where nobody would be bot A.
     const heard: SoundName[] = [];
@@ -179,6 +183,11 @@ describe('the end', () => {
     [null, undefined, 'end'],
   ] as const)('if %s wins and the viewer is %s, is “%s”', (winner, you, sound) => {
     expect(ended(winner, you)).toEqual([sound]);
+    // The same for a winner that took more energy, though both bots may be destroyed.
+    if (winner === null) return;
+    for (const reason of ['destroyed-energy', 'turn-limit-energy'] as const) {
+      expect(ended(winner, you, reason)).toEqual([sound]);
+    }
   });
 
   it('isn’t given away by a jump, a step or a pause at the last turn', () => {

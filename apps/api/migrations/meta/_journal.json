@@ -36,6 +36,13 @@
       "when": 1798094047851,
       "tag": "0004_match_history",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798169410644,
+      "tag": "0005_energy_tie_break",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import {
+  isWonByEnergy,
   MATCHES_PER_SERIES,
   MAX_OPPONENTS,
   type EventLog,
@@ -36,9 +37,24 @@ export const outcomes = {
   loss: { letter: 'L', word: 'Loss' },
 } as const satisfies Record<Outcome, { letter: string; word: string }>;
 
-/** How a match went, as in “Win on turn 25”. */
+/** What follows a result that energy decided. That is never a draw. */
+export const energyText: Record<Outcome, string> = {
+  win: ', with more energy',
+  draw: '',
+  loss: ', with less energy',
+};
+
+/** How a match went, as in “Win on turn 25” or “Loss at the turn limit, with less energy”. */
 export function resultText(outcome: Outcome, { reason, turns }: Pick<Result, 'reason' | 'turns'>) {
-  return `${outcomes[outcome].word} ${reason === 'turn-limit' ? 'at the turn limit' : `on turn ${turns}`}`;
+  const isDestroyed = reason === 'destroyed' || reason === 'destroyed-energy';
+  const when = isDestroyed ? `on turn ${turns}` : 'at the turn limit';
+  return `${outcomes[outcome].word} ${when}${isWonByEnergy(reason) ? energyText[outcome] : ''}`;
+}
+
+/** Says of several matches how many of them energy decided, or `null` if it decided none. */
+export function energyNote(count: number): string | null {
+  if (count === 0) return null;
+  return `Energy decided ${count} of these: both bots had equal health, and the one that had taken more energy won.`;
 }
 
 /** As in “7 wins, 1 draw, 2 losses”. */

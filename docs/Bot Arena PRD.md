@@ -48,7 +48,7 @@ Two bots fight on a 12x12 grid until one is destroyed or 200 turns pass.
 | Starting positions | Random from the match seed; the second bot’s position and facing are the first’s rotated 180° |
 | Starting sight | Neither bot starts in the other’s line of fire |
 | Health | 3 points per bot, which is also the maximum |
-| Energy pickups | 4 per match, in rotated pairs from the seed; each restores 1 health and does not respawn |
+| Energy pickups | 4 per match, in rotated pairs from the seed; each restores 1 health, counts if health is equal at the end, and does not respawn |
 | Shot | 1 damage, range 5 cells straight ahead, blocked by walls, passes over pickups |
 
 ### How a turn resolves
@@ -71,8 +71,10 @@ Both bots choose an action from the same start-of-turn state. The engine then ap
 
 ### Winning
 
-- A bot at 0 health loses. If both reach 0 on the same turn, the match is a draw.
-- After turn 200, the bot with more health wins. Equal health is a draw.
+- A bot at 0 health loses.
+- After turn 200, the bot with more health wins.
+- On equal health, the bot that took more energy wins. This applies after turn 200, and also if both bots reach 0 on the same turn. Every pickup a bot took in the match counts, even at full health.
+- If both took the same amount of energy, the match is a draw.
 
 ## Scripting language
 
@@ -287,7 +289,7 @@ Node IDs are assigned in reading order, so equivalent block and text scripts pro
 }
 ```
 
-This example shows only the first turn. Storing the full state each turn lets viewers jump to any point directly. Stage 1 defines the full list of event types, including shots, hits, failed moves, pickups and idle turns.
+This example shows only the first turn. It is in the first format. Matches played since energy breaks ties have `logVersion` 2, whose `reason` also says when energy decided the match. Storing the full state each turn lets viewers jump to any point directly. Stage 1 defines the full list of event types, including shots, hits, failed moves, pickups and idle turns.
 
 The engine also produces a separate trace for each bot, listing the AST nodes run and sensor results per turn. The server returns a trace only to that bot’s owner.
 

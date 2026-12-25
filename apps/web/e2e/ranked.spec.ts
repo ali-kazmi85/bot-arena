@@ -540,6 +540,19 @@ const [waiting, halfway, ranked, failed] = apiExamples.getVersion.success as [
 ];
 if (ranked.ranking.status !== 'ranked') throw new Error('The example has changed');
 const address = `/ranked/${ranked.id}`;
+/** The same results, but energy decided the first series' matches 1 and 4. */
+const withEnergy: Version = {
+  ...ranked,
+  ranking: {
+    ...ranked.ranking,
+    series: ranked.ranking.series.map((one, place) => ({
+      ...one,
+      matches: one.matches.map((match, index) =>
+        place === 0 && (index === 0 || index === 3) ? { ...match, byEnergy: true as const } : match,
+      ),
+    })),
+  },
+};
 const loss: Version = {
   ...ranked,
   number: 3,
@@ -692,6 +705,20 @@ test('the results say what a table says, to everyone', async ({ page }) => {
     matches.flatMap((one) => one.matches.map(({ id }) => `/replays/ranked/${id}`)),
   );
   expect(new Set(all.map(([name]) => name)).size).toBe(50);
+  // Until energy decides one, nothing mentions it.
+  await expect(page.getByRole('main')).not.toContainText('energy');
+  version = withEnergy;
+  await page.reload();
+  await expect(page.getByRole('main')).toContainText(
+    'Energy decided 2 of these: both bots had equal health, and the one that had taken more energy won.',
+  );
+  await expect(marks.nth(0)).toHaveAccessibleName(
+    'Match 1 against kilovolt: Win, with more energy',
+  );
+  await expect(marks.nth(3)).toHaveAccessibleName(
+    'Match 4 against kilovolt: Loss, with less energy',
+  );
+  expect(await layoutProblems(page)).toEqual([]);
   const board = page.getByRole('link', { name: 'See the leaderboard' });
   await expect(board).toHaveAttribute('href', '/leaderboard');
 

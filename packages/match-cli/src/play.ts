@@ -12,13 +12,20 @@ export function describeResult({ result, turns, initialState }: EventLog): strin
   const [a, b] = bots.map(({ health }) => health);
   if (winner === null) {
     return reason === 'destroyed'
-      ? `Draw: both bots were destroyed on turn ${result.turns}.`
-      : `Draw: both bots had ${a} health after turn ${result.turns}.`;
+      ? `Draw: both bots were destroyed on turn ${result.turns}, with equal energy taken.`
+      : `Draw: both bots had ${a} health after turn ${result.turns}, with equal energy taken.`;
   }
   const loser = winner === 'A' ? 'B' : 'A';
-  return reason === 'destroyed'
-    ? `${winner} wins: ${loser} was destroyed on turn ${result.turns}.`
-    : `${winner} wins on health after turn ${result.turns}: A had ${a} and B had ${b}.`;
+  switch (reason) {
+    case 'destroyed':
+      return `${winner} wins: ${loser} was destroyed on turn ${result.turns}.`;
+    case 'turn-limit':
+      return `${winner} wins on health after turn ${result.turns}: A had ${a} and B had ${b}.`;
+    case 'destroyed-energy':
+      return `${winner} wins on energy: both bots were destroyed on turn ${result.turns}, and ${winner} had taken more.`;
+    case 'turn-limit-energy':
+      return `${winner} wins on energy: both bots had ${a} health after turn ${result.turns}, and ${winner} had taken more.`;
+  }
 }
 
 /** Plays one match between two script files and prints the result. */

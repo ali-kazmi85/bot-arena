@@ -88,7 +88,7 @@ it('passes on a match whose log is wrong, for the replay to explain, but nothing
   const [match] = apiExamples.getMatch.success;
   if (!match) throw new Error('There is no example');
   const ask = (body: unknown) => askOf(() => json(body, 200))('getMatch');
-  for (const log of [{ ...match.log, logVersion: 2 }, null, 'x', []]) {
+  for (const log of [{ ...match.log, logVersion: 3 }, null, 'x', []]) {
     expect(await ask({ ...match, log })).toEqual({ value: { ...match, log } });
   }
   for (const wrong of [{ players: {} }, { script: {} }, { id: 'x' }, { playedAt: 'now' }]) {
