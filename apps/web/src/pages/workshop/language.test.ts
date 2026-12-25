@@ -157,9 +157,13 @@ describe('what the sensors are said to do', () => {
 
 const idle: Choice = { type: 'idle', reason: 'script-ended' };
 
-/** One turn of a bot with 2 health, against another with 3 that does nothing. */
-function act({ map, bot, enemy, pickups }: View, choice: Choice, other = idle) {
-  const facing: Facing = 'north';
+/** One turn of a bot with 2 health, against another with 3, which does nothing if no choice is given. */
+function act(
+  { map, bot, enemy, pickups }: View,
+  choice: Choice,
+  other = idle,
+  facing: Facing = 'north',
+) {
   const state: MatchState = {
     bots: [
       { id: 'A', ...bot, health: 2 },
@@ -170,6 +174,10 @@ function act({ map, bot, enemy, pickups }: View, choice: Choice, other = idle) {
   const { events, state: after } = resolveTurn(map, state, [choice, other]);
   return { events, own: after.bots[0], enemy: after.bots[1] };
 }
+
+/** Whether the other bot, facing that way, would hit this one. */
+const seenFrom = ({ map, bot, enemy }: View, facing: Facing) =>
+  seen({ map, bot: { ...enemy, facing }, enemy: bot, pickups: [] }).some((cell) => same(cell, bot));
 
 describe('what the actions are said to do', () => {
   it('a shot goes 5 cells and takes 1 health, and only walls stop it', () => {
@@ -195,32 +203,66 @@ describe('what the actions are said to do', () => {
     expect(shots).toHaveLength(2 * MAX_TURNS);
   });
 
-  it('a move is one cell forward, unless something is in the way', () => {
+  it('a move is one cell forward, unless a wall, the edge or the other bot stops it', () => {
     expect(entry('move').about).toBe(
-      'One cell forward. If a wall or the other bot is in the way, or both go to the same cell, your bot stays where it is. The turn is still used.',
+      'One cell forward. Your bot stays where it is if a wall or the edge of the arena is in front of it. It also stays if the other bot is there and doesn’t leave, or if both go to the same cell. The turn is still used.',
     );
-    let stopped = 0;
+    const random = randomFrom(135);
+    const others: Choice[] = [
+      idle,
+      { type: 'move' },
+      { type: 'shoot' },
+      { type: 'turn', direction: 'left' },
+    ];
+    const count: Record<string, number> = {};
     for (const view of views(20_000)) {
-      const { own, events } = act(view, { type: 'move' });
+      const facing = facings[random(facings.length)] ?? 'north';
+      const other = others[random(others.length)] ?? idle;
+      const { own, enemy, events } = act(view, { type: 'move' }, other, facing);
       const next = from(view.bot, 1);
-      const isFree = !isBlocked(view.map, next) && !same(next, view.enemy);
+      const aim = from({ ...view.enemy, facing }, 1);
+      const isMoving = other.type === 'move';
+      const isEdge = [next.x, next.y].some((at) => at < 0 || at >= GRID_SIZE);
+      const [isThere, isLeft] = [same(next, view.enemy), !same(enemy, view.enemy)];
+      const happens = {
+        edge: isEdge,
+        wall: !isEdge && isBlocked(view.map, next),
+        'there and stays': isThere && !isMoving,
+        'there and can’t leave': isThere && isMoving && isBlocked(view.map, aim),
+        // Each wants the other's cell, so neither leaves.
+        swap: isThere && isMoving && same(aim, view.bot),
+        'same cell': !isBlocked(view.map, next) && isMoving && same(next, aim),
+      };
+      const stops = Object.entries(happens).flatMap(([name, isSo]) => (isSo ? [name] : []));
+      const isFree = stops.length === 0;
       expect({ x: own.x, y: own.y }).toEqual(isFree ? next : { x: view.bot.x, y: view.bot.y });
-      if (!isFree) stopped += 1;
-      expect(events[0]?.type).toBe(isFree ? 'move' : 'move-failed');
+      expect(events.find(({ type }) => type.startsWith('move'))?.type).toBe(
+        isFree ? 'move' : 'move-failed',
+      );
+      // It's the same in the words of the explanation.
+      if (isThere) expect(isFree).toBe(isLeft);
+      for (const name of isFree ? [isThere ? 'follow' : 'free'] : stops)
+        count[name] = (count[name] ?? 0) + 1;
       // Energy gives 1 health back, and only to a bot that moves onto it.
       const takes = isFree && view.pickups.some((pickup) => same(pickup, next));
-      expect(own.health).toBe(takes ? 3 : 2);
+      const isHit = other.type === 'shoot' && seenFrom(view, facing);
+      expect(own.health).toBe(2 - (isHit ? 1 : 0) + (takes ? 1 : 0));
     }
-    expect(stopped).toBeGreaterThan(500);
-    const [bot, enemy] = [
-      { x: 4, y: 6, facing: 'north' as const },
-      { x: 4, y: 4 },
-    ];
-    // The other one looks north, away from it, so that they don't meet. Then both go to one cell.
-    const view = { map: mapWith([]), bot, enemy, pickups: [] };
-    expect(act(view, { type: 'move' }, { type: 'move' }).own.y).toBe(5);
-    const meeting = { ...view, bot: { x: 3, y: 3, facing: 'east' as const } };
-    expect(act(meeting, { type: 'move' }, { type: 'move' }).own.x).toBe(3);
+    const names = ['edge', 'wall', 'there and stays', 'there and can’t leave', 'swap'];
+    for (const name of [...names, 'same cell', 'follow', 'free'])
+      expect(count[name], name).toBeGreaterThan(20);
+  });
+
+  it('a shot hits a bot that scan sees, also if that moves away on the same turn', () => {
+    let left = 0;
+    for (const view of views(2_000)) {
+      if (scan(view).result !== 'enemy') continue;
+      // Without energy, which could give the health back.
+      const { enemy } = act({ ...view, pickups: [] }, { type: 'shoot' }, { type: 'move' });
+      expect(enemy.health).toBe(2);
+      if (!same(enemy, view.enemy)) left += 1;
+    }
+    expect(left).toBeGreaterThan(100);
   });
 
   it('a turn is a quarter turn on the spot', () => {
@@ -242,9 +284,11 @@ describe('what the actions are said to do', () => {
 
   it('actions use a turn and sensors don’t, and energy gives 1 health back up to 3', () => {
     expect(turnsNote).toBe(
-      'Moving, turning and shooting each use a turn. Sensors are free. A cell is one square of the arena.',
+      'Moving, turning and shooting each use a turn. Sensors are free. If your bot only asks sensors and never acts, it does nothing that turn. A cell is one square of the arena.',
     );
-    expect(energyNote).toBe('Energy gives back 1 health, up to 3. Move onto it to take it.');
+    expect(energyNote).toBe(
+      'Energy gives back 1 health, up to 3. Move onto it to take it. That uses it up, even at full health.',
+    );
     const bot = { x: 5, y: 5, facing: 'north' as const };
     const view = { map: mapWith([]), bot, enemy: { x: 0, y: 11 }, pickups: [{ x: 5, y: 4 }] };
     const bots: MatchState['bots'] = [
@@ -253,9 +297,18 @@ describe('what the actions are said to do', () => {
     ];
     const full = resolveTurn(view.map, { bots, pickups: view.pickups }, [{ type: 'move' }, idle]);
     expect(full.state.bots[0].health).toBe(3);
+    expect(full.state.pickups).toEqual([]);
     expect(
       choices('if scan is wall { } if radar is left { } if scan is energy { move } shoot', view, 2),
     ).toEqual(['move', 'shoot']);
+  });
+
+  it('a bot that only asks sensors does nothing, until an answer leads to an action', () => {
+    const bot = { x: 5, y: 5, facing: 'north' as const };
+    const view = { map: mapWith([]), bot, enemy: { x: 0, y: 11 }, pickups: [] };
+    const waits = 'loop { if scan is enemy { shoot } }';
+    expect(choices(waits, view, 3)).toEqual(['idle', 'idle', 'idle']);
+    expect(choices(waits, { ...view, enemy: { x: 5, y: 2 } }, 3)).toEqual(times(3, () => 'shoot'));
   });
 });
 

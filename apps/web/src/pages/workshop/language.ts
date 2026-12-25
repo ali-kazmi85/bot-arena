@@ -60,7 +60,7 @@ export const language: readonly Entry[] = [
     block: 'move',
     kind: 'action',
     about:
-      'One cell forward. If a wall or the other bot is in the way, or both go to the same cell, your bot stays where it is. The turn is still used.',
+      'One cell forward. Your bot stays where it is if a wall or the edge of the arena is in front of it. It also stays if the other bot is there and doesn’t leave, or if both go to the same cell. The turn is still used.',
   },
   {
     code: 'turn left',
@@ -109,6 +109,6 @@ export const language: readonly Entry[] = [
 ];
 
 export const turnsNote =
-  'Moving, turning and shooting each use a turn. Sensors are free. A cell is one square of the arena.';
+  'Moving, turning and shooting each use a turn. Sensors are free. If your bot only asks sensors and never acts, it does nothing that turn. A cell is one square of the arena.';
 
-export const energyNote = `Energy gives back 1 health, up to ${MAX_HEALTH}. Move onto it to take it.`;
+export const energyNote = `Energy gives back 1 health, up to ${MAX_HEALTH}. Move onto it to take it. That uses it up, even at full health.`;
