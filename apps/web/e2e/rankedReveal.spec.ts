@@ -350,11 +350,23 @@ for (const [where, delta] of [
     await put(page, marker(9));
     await openStill(page, address);
     await runUntil(page, async () => (await turned(page).count()) > 13);
+    const place = () => page.evaluate(() => scrollY);
+    // The browser can drop a turn of the wheel during the page's own smooth scrolling.
+    let last = -1;
+    await expect
+      .poll(
+        async () => {
+          const isSettled = (await place()) === last;
+          last = await place();
+          return isSettled;
+        },
+        { intervals: [200] },
+      )
+      .toBe(true);
     await page.mouse.move(200, 400);
     await page.mouse.wheel(0, delta);
     const end = delta < 0 ? heading(page) : page.getByRole('row').nth(5);
     await expect(end).toBeInViewport({ ratio: 1 });
-    const place = () => page.evaluate(() => scrollY);
     // The wheel has done all of its scrolling by then.
     await expect
       .poll(() =>

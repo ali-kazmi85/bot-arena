@@ -221,8 +221,9 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
     if (result.kind === 'submitted') {
       // The header and this screen know the player's active version from it.
       void accountStore.lookAgain();
-      // Also for a player who has left this screen, so that no other one tells the results.
-      if (isStill()) unseen.start(result.id, 0);
+      // Also for a player who has left this screen, so that no other one tells the results. It's
+      // theirs: `submit` says so only to the player who pressed the button.
+      unseen.start(result.id, 0);
       if (!isHere.current) return null;
       handover.submitted = result.id;
       const state: BotLinkState = { script: id };
