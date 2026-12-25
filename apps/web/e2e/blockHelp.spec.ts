@@ -1,7 +1,7 @@
 // What the blocks do, in the block editor. `language.test.ts` checks that what it says is true.
 import { expect, test, type Page } from '@playwright/test';
 import { language } from '../src/pages/workshop/language.ts';
-import { drag, expectText, problems, text, workspace } from './editorPage.ts';
+import { drag, drawnAll, expectText, problems, text, workspace } from './editorPage.ts';
 import { boxOf, open, stored, textSmallerThan, watchLeaks } from './page.ts';
 
 test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
@@ -20,6 +20,7 @@ test('says what each sensor looks at and answers, and how far a shot goes, over 
     await boxOf(page.locator('.blocklyFlyout')),
     await boxOf(workspace(page).locator('.shoot.blocklyDraggable')),
   ];
+  await drawnAll(page);
   const before = await places();
   const saved = await stored(page);
   await expect(button(page)).toBeInViewport({ ratio: 1 });

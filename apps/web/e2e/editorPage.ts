@@ -19,6 +19,19 @@ export const problems = (page: Page) => page.getByRole('region', { name: /proble
 export const counter = (page: Page) => page.getByText(/ nodes, /);
 export const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
 
+/** Blockly draws a change in the next frame, so where blocks are is only known after that. */
+export const drawnAll = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            done();
+          }),
+        );
+      }),
+  );
+
 /** The panel's text has a line break after every line. */
 export const asText = (page: Page) => page.locator('pre');
 export const expectText = (page: Page, expected: string) =>

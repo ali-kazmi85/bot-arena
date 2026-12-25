@@ -7,6 +7,7 @@ import {
   blockScript,
   counter,
   drag,
+  drawnAll,
   expectText,
   problems,
   undo,
@@ -32,6 +33,7 @@ async function openWith(page: Page, ...loose: object[]) {
   await store(page, { a: scriptWith(...loose) });
   await open(page, '/workshop?script=a');
   await expect(items(page)).toHaveCount(loose.length);
+  await drawnAll(page);
 }
 
 const items = (page: Page) => problems(page).getByRole('listitem');
@@ -42,12 +44,14 @@ const area = (page: Page) => page.locator('.injectionDiv');
 const palette = (page: Page) => page.locator('.blocklyFlyout');
 
 /** Everything in the workspace, as Blockly drew it. */
-const drawn = (page: Page) =>
-  workspace(page)
+const drawn = async (page: Page) => {
+  await drawnAll(page);
+  return workspace(page)
     .locator('.blocklyDraggable')
     .evaluateAll((all) =>
       all.map((block) => `${block.getAttribute('transform')} ${block.textContent}`).sort(),
     );
+};
 
 test('a loose block has a button that deletes it, and one Undo brings it back', async ({
   page,
@@ -84,12 +88,13 @@ test('with others joined to it, the button says how many go, and Undo brings bac
     { x: 330, y: 330, condition: scan },
   );
   await expect(deletes(page)).toHaveText(['Delete 4 blocks', 'Delete block']);
+  const before = await drawn(page);
   // Collapsed, they still count.
   await workspace(page).getByText('loop', { exact: true }).last().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Collapse Block', exact: true }).click();
   await expect(deletes(page)).toHaveText(['Delete 4 blocks', 'Delete block']);
   await undo(page).click();
-  const before = await drawn(page);
+  expect(await drawn(page)).toEqual(before);
   await deletes(page).first().click();
   await expect(deletes(page)).toHaveText(['Delete block']);
   await expectText(page, SCRIPT);
@@ -351,12 +356,15 @@ for (const [width, height] of [
       const { x, y, width: across, height: down } = await boxOf(part);
       return [x, y + (await page.evaluate(() => window.scrollY)), across, down].map(Math.round);
     };
-    const places = async () => ({
-      workspace: await placeOf(area(page)),
-      palette: await placeOf(palette(page)),
-      tile: await placeOf(palette(page).getByText('move', { exact: true })),
-      undo: await placeOf(undo(page)),
-    });
+    const places = async () => {
+      await drawnAll(page);
+      return {
+        workspace: await placeOf(area(page)),
+        palette: await placeOf(palette(page)),
+        tile: await placeOf(palette(page).getByText('move', { exact: true })),
+        undo: await placeOf(undo(page)),
+      };
+    };
     await open(page, '/workshop?script=none');
     const before = await places();
     for (const [id, count] of [
