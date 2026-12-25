@@ -1,17 +1,21 @@
 import type { Rival } from '@bot-arena/script/rivals';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useLocation } from 'react-router';
-import { isOver, rivalOf, type Challenge } from '../../practice/challenge.ts';
-import type { Beaten } from '../../practice/rivalProgress.ts';
+import { hasBeaten, isOver, isReached, rivalOf, type Challenge } from '../../practice/challenge.ts';
+import { nextRival, type Beaten } from '../../practice/rivalProgress.ts';
 import { rivalProgress } from '../../practice/useBeaten.ts';
 import { STARTS } from '../../practice/startTest.ts';
 import { challenges } from '../../practice/store.ts';
 import { Button } from '../../ui/Button.tsx';
+import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { Marks } from '../../ui/Marks.tsx';
 import { useFocusAfter } from '../../ui/useFocusAfter.ts';
+import { useGuidedScroll } from '../../ui/useGuidedScroll.ts';
 import { useReveal } from '../../ui/useReveal.ts';
+import { submitLink } from '../ranked/rankedLink.ts';
 import { StartMarks } from '../replays/StartMarks.tsx';
 import { ScriptName } from '../workshop/ScriptName.tsx';
+import { scriptLink } from '../workshop/workshopLink.ts';
 import styles from './ChallengeResults.module.css';
 import { challengeNote, challengeText } from './words.ts';
 
@@ -28,6 +32,8 @@ interface Props {
   last: { id: string; match: Challenge } | null;
   /** The rivals that the page shows as beaten. */
   beaten: Beaten;
+  /** The script to go on with. */
+  scriptId: string;
   /** Turns over the results up to this one. */
   onShow: (shown: number) => void;
 }
@@ -43,9 +49,10 @@ const pauseBefore = () => 500;
 const followed = new Map<string, number>();
 
 /** The ten squares of a challenge, turned over one at a time, with the count so far. */
-export function ChallengeResults({ playing, last, beaten, onShow }: Props) {
+export function ChallengeResults({ playing, last, beaten, scriptId, onShow }: Props) {
   const { key } = useLocation();
   const area = useRef<HTMLElement>(null);
+  const count = useRef<HTMLParagraphElement>(null);
   const isHidden = playing !== null || (last !== null && !isOver(last.match));
   const total = playing || !last ? 0 : STARTS;
   const shown = useReveal({ shown: last?.match.shown ?? 0, total, pauseBefore, onShow });
@@ -54,10 +61,14 @@ export function ChallengeResults({ playing, last, beaten, onShow }: Props) {
   const [opened, setOpened] = useState({ id: last?.id, shown });
   if (opened.id !== last?.id) setOpened({ id: last?.id, shown });
 
-  // They can be below the end of the window.
+  const go = useGuidedScroll(isHidden);
+  const wasHidden = useRef(false);
   useEffect(() => {
-    if (isHidden) area.current?.scrollIntoView({ block: 'nearest' });
-  }, [isHidden]);
+    // They can be below the end of the window, and so can the last words, which are longer.
+    const to = isHidden ? area.current : wasHidden.current ? count.current : null;
+    wasHidden.current = isHidden;
+    if (to) go(to, 'instant');
+  }, [isHidden, go]);
   // Back from one of the matches, to the mark that led there.
   useEffect(() => {
     const index = followed.get(key);
@@ -98,8 +109,12 @@ export function ChallengeResults({ playing, last, beaten, onShow }: Props) {
             Show all
           </Button>
         )}
+        {match && <NextStep challenge={match} {...{ beaten, scriptId }} />}
       </div>
-      <p className={styles.count} role="status">
+      <p
+        className={`${styles.count} ${match && isReached(match) ? styles.reached : ''}`}
+        ref={count}
+      >
         {match ? challengeText(match, beaten) : `Playing ${STARTS} matches…`}
       </p>
       {note !== null && <p>{note}</p>}
@@ -110,6 +125,30 @@ export function ChallengeResults({ playing, last, beaten, onShow }: Props) {
         </>
       )}
     </section>
+  );
+}
+
+/** What to do about the result, beside it. While a square is left, there is nothing. */
+function NextStep(props: { challenge: Challenge; beaten: Beaten; scriptId: string }) {
+  const { challenge, beaten, scriptId } = props;
+  const isBeaten = hasBeaten(challenge);
+  if (isBeaten === null) return null;
+  // By the second click of a double click on “Show all”, this is where that was.
+  const onClick = (event: MouseEvent) => {
+    if (event.detail > 1) event.preventDefault();
+  };
+  if (!isBeaten) {
+    return (
+      <ButtonLink variant="secondary" to={scriptLink(scriptId)} onClick={onClick}>
+        Improve this bot
+      </ButtonLink>
+    );
+  }
+  if (nextRival(new Set([...beaten, challenge.opponent]))) return null;
+  return (
+    <ButtonLink variant="main" to={submitLink(scriptId)} onClick={onClick}>
+      Submit to ranked play
+    </ButtonLink>
   );
 }
 

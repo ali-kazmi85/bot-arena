@@ -21,12 +21,36 @@
   font-size: var(--text-large);
 }
 
+/* Both texts are in the same place, and it's as tall as the longer one. */
+.roomy {
+  display: grid;
+}
+
+.roomy[data-room]::before {
+  content: attr(data-room);
+  visibility: hidden;
+}
+
+.roomy[data-room]::before,
+.roomy > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 24px;
   margin-top: 24px;
+}
+
+/* What comes at the end takes two rows on a phone. */
+@media (width < 440px) {
+  .steady {
+    align-content: start;
+    min-height: 108px;
+  }
 }
 
 .bar {

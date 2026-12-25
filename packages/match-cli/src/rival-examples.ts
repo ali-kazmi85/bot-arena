@@ -65,6 +65,45 @@ const edited: ExampleBot[] = [
 }`,
   },
   {
+    name: 'Turning Charger',
+    change: 'Waiting Charger with one more branch: it turns left when the enemy is on its left.',
+    text: `loop {
+  if scan is enemy {
+    shoot
+  } else if scan is wall {
+    turn left
+    move
+  } else if radar is ahead {
+    shoot
+  } else if radar is left {
+    turn left
+  } else {
+    turn right
+  }
+}`,
+  },
+  {
+    name: 'Sidestepping Hunter',
+    change: 'Waiting Hunter with one more change: it takes a step before it turns left.',
+    text: `loop {
+  if scan is enemy {
+    shoot
+  } else if scan is wall {
+    turn right
+    move
+  } else if radar is left {
+    move
+    turn left
+  } else if radar is right {
+    turn right
+  } else if radar is behind {
+    turn right
+  } else {
+    shoot
+  }
+}`,
+  },
+  {
     name: 'Hungry Hunter',
     change: 'Hunter with one more branch: it walks to energy that it sees.',
     text: `loop {

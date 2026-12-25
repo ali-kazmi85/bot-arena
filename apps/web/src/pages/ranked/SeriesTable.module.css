@@ -33,6 +33,11 @@
   border-bottom: 1px solid var(--color-line);
 }
 
+/* So far from the window's edge when the page follows them. */
+.series tbody tr {
+  scroll-margin: 16px;
+}
+
 .series tbody :is(th, td) {
   padding: 14px 15px;
 }
@@ -80,13 +85,21 @@
   }
 }
 
+/* As wide as the points will be, so that nothing moves when they come. */
+@media (900px <= width < 1200px) {
+  .series td:nth-child(4) {
+    width: 104px;
+    min-width: 104px;
+  }
+}
+
 /* More room for the names. */
 @media (width < 1100px) {
   .series :is(thead, tbody) :is(th, td) {
     padding-inline: 8px;
   }
 
-  .matches li a {
+  .matches li > * {
     width: 34px;
   }
 }
@@ -141,7 +154,7 @@
     flex: 1;
   }
 
-  .matches li a {
+  .matches li > * {
     width: auto;
   }
 

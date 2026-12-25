@@ -1,10 +1,10 @@
 import type { Outcome } from '@bot-arena/contracts';
-import { builtInPrograms, rivalPrograms } from '@bot-arena/script';
+import { builtInBots, builtInPrograms, parseScript, rivalPrograms } from '@bot-arena/script';
 import { rivals } from '@bot-arena/script/rivals';
 import { describe, expect, it } from 'vitest';
 import { mayReveal } from '../replay/cast.ts';
 import { openReplay } from '../replay/openReplay.ts';
-import { challengeNote, challengeText } from '../pages/rivals/words.ts';
+import { challengeNote, challengeText, extraHint, heardText } from '../pages/rivals/words.ts';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
 import { challengeSchema, hasBeaten, isOver, type Challenge } from './challenge.ts';
 import { castOf, newMatch, playAgain } from './match.ts';
@@ -44,11 +44,15 @@ describe('a challenge', () => {
   });
 
   it('says only what is turned over, for every result that the others can have', () => {
-    for (const seen of ['', 'W', 'WWWWWWW', 'WDLWDLWDL']) {
+    for (const seen of ['', 'W', 'WWWWWWW', 'WWWWWWWWL', 'LLLLLLLLL', 'WDLWDLWDL']) {
       const rest = STARTS - seen.length;
       const texts = ['W', 'D', 'L'].map((other) => {
         const challenge = challengeOf(seen + other.repeat(rest), seen.length);
-        return [challengeText(challenge, new Set()), challengeNote(challenge)];
+        const none = new Set<string>();
+        return [
+          ...[challengeText(challenge, none), heardText(challenge, none)],
+          challengeNote(challenge),
+        ];
       });
       expect(new Set(texts.map((text) => JSON.stringify(text))).size).toBe(1);
     }
@@ -60,14 +64,119 @@ describe('a challenge', () => {
     expect(at('WWWWWLLLLL', 0)).toBe('0 wins so far, 7 needed. 10 starts left.');
     expect(at('WLLLLLLLLL', 1)).toBe('Win. 1 win so far, 7 needed. 9 starts left.');
     expect(at('WLLLLLLLLL', 9)).toBe('Loss. 1 win so far, 7 needed. 1 start left.');
-    expect(at('WWWWWWDLLL', 10)).toMatch(
-      /^6 wins, 1 draw, 3 losses\. That’s 1 win short of the 7 it takes to beat Patrol\./,
+    // The target is reached with starts left.
+    expect(at('WWWWWWLWLL', 7)).toBe('Loss. 6 wins so far, 7 needed. 3 starts left.');
+    expect(at('WWWWWWLWLL', 8)).toBe(
+      'Win. 7 wins, so you’ve reached the target of 7! 2 starts left.',
+    );
+    expect(at('WWWWWWLWLL', 9)).toBe(
+      'Loss. 7 wins, so you’ve reached the target of 7! 1 start left.',
+    );
+    const again = 'Change your bot, then try again from ten new starts.';
+    expect(at('WWWWWWDLLL', 10)).toBe(
+      `6 wins, 1 draw, 3 losses. So close! 1 more win would have beaten Patrol. ${again}`,
+    );
+    expect(at('WWWWWDLLLL', 10)).toContain('So close! 2 more wins would have beaten Patrol.');
+    for (const results of ['WWWWDLLLLL', 'WLLLLLLLLL']) {
+      const said = at(results, 10);
+      expect(said).toContain(
+        `It takes 7 wins to beat Patrol, so there’s still some way to go. ${again}`,
+      );
+      expect(said).not.toContain('close');
+    }
+    expect(at('DLLLLLLLLL', 10)).toBe(
+      `0 wins, 1 draw, 9 losses. No win against Patrol this time. Its hint is a good place to start. ${again}`,
     );
     expect(at('WWWWWWWDDL', 10, 'patrol')).toMatch(
       /You beat Patrol! Collector is the next rival\./,
     );
     const all = rivals.map(({ id }) => id);
     expect(at('WWWWWWWDDL', 10, ...all)).toMatch(/You’ve beaten every rival\./);
+  });
+
+  it('is heard in three sentences, and the last one is the result', () => {
+    const heard = (results: string) =>
+      Array.from({ length: STARTS + 1 }, (_, shown) =>
+        heardText(challengeOf(results, shown), new Set()),
+      );
+    for (const results of ['WWWWWWWWWW', 'WLWLDDWLLL', 'LLLLLLLLLL']) {
+      const all = heard(results);
+      const wins = results.slice(0, 5).replaceAll(/[^W]/g, '').length;
+      expect(new Set(all.slice(0, 5))).toEqual(
+        new Set(['Playing 10 matches against Patrol. 7 wins needed.']),
+      );
+      expect(new Set(all.slice(5, 10))).toEqual(
+        new Set([`After 5 matches: ${wins} wins so far, 7 needed.`]),
+      );
+      expect(all[10]).toBe(challengeText(challengeOf(results, STARTS), new Set()));
+    }
+  });
+
+  it('a hint has one more sentence for a script that it isn’t enough for', () => {
+    const extra = (rival: 'patrol' | 'collector' | 'prowler', text: string) => {
+      const { program } = parseScript(text);
+      if (!program) throw new Error(`Not a script: ${text}`);
+      const said = extraHint(rival, program);
+      return said === null
+        ? 'nothing'
+        : /turn left instead when radar/.test(said)
+          ? 'left'
+          : 'else if';
+    };
+    const [charger, sentry, hunter] = builtInBots.map(({ text }) => text) as [
+      string,
+      string,
+      string,
+    ];
+    const ahead = 'if radar is ahead { shoot }';
+    const left = 'if radar is left { move turn left }';
+    const beside = (text: string, block: string) => [
+      text.replace('loop {', `loop { ${block}`),
+      text.replace(/\}$/, `${block} }`),
+    ];
+    const waiting = hunter.replace(/move(?=\s+\}\s+\}$)/, 'shoot');
+    const watchful = sentry.replace('} else {', '} else if radar is ahead { shoot } else {');
+    const noLastMove = waiting.replace(/shoot(?=\s+\}\s+\}$)/, '');
+    const hinted = charger.replace(/ahead \{\s+move/, 'ahead { shoot');
+    const inElse = (text: string, block: string) =>
+      text.replace(/turn right(?=\s+\}\s+\}$)/, `${block} turn right`);
+    const turnLeft = 'if radar is left { turn left }';
+    const all = (rival: 'patrol' | 'collector', texts: string[], says: string) =>
+      texts.map((text) => [rival, text, says] as const);
+    for (const [rival, text, says] of [
+      ['patrol', hunter, 'nothing'],
+      ['patrol', waiting, 'nothing'],
+      ['patrol', sentry, 'else if'],
+      ['patrol', watchful, 'nothing'],
+      ['patrol', charger, 'left'],
+      ...all('patrol', [...beside(hunter, ahead), ...beside(sentry, ahead)], 'else if'),
+      ['patrol', inElse(sentry, ahead), 'else if'],
+      ...all('patrol', beside(charger, ahead), 'left'),
+      ['patrol', hinted, 'left'],
+      ['patrol', inElse(hinted, turnLeft), 'left'],
+      // These do well as they are, and the advice would make some of them worse.
+      ...all('patrol', [...beside(noLastMove, ahead), ...beside(hinted, turnLeft)], 'nothing'),
+      ...all('collector', beside(waiting, left), 'nothing'),
+      ['collector', sentry, 'nothing'],
+      [
+        'patrol',
+        sentry.replace('turn right', `${ahead.slice(0, -1)}} else { turn right }`),
+        'nothing',
+      ],
+      ['collector', waiting, 'nothing'],
+      ['collector', watchful, 'else if'],
+      ['collector', watchful.replace('} else {', `} else ${left} else {`), 'nothing'],
+      ...all('collector', beside(watchful, left), 'else if'),
+      ['prowler', sentry, 'nothing'],
+      // Wherever the conditions are, and with nothing to add an “else if” to.
+      ['patrol', `loop { loop 2 { ${ahead} else { move } } }`, 'left'],
+      ['patrol', `loop { ${ahead} else { turn right } }`, 'nothing'],
+      ['patrol', 'loop { shoot }', 'nothing'],
+      ['collector', '', 'nothing'],
+    ] as const) {
+      expect(extra(rival, text), `${rival}: ${text}`).toBe(says);
+    }
+    expect(extraHint('patrol', null)).toBeNull();
   });
 
   it('is kept with what has been seen, which never goes back', () => {

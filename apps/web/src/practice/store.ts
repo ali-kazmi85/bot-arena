@@ -302,6 +302,15 @@ export const challenges = new ChallengeStore(
   () => startTests.dropOldest(),
 );
 
+/**
+ * Makes room for the rivals that are beaten, which takes very little: tests go first, then challenges
+ * but not the last one, which is on the screen, and then matches. Returns whether there was one.
+ */
+export const makeRoomForProgress = (stores = { startTests, challenges, practiceStore }) =>
+  stores.startTests.dropOldest() ||
+  stores.challenges.dropOldest(stores.challenges.last()?.id) ||
+  stores.practiceStore.dropOldest();
+
 /** Makes room for a script: tests go first, then matches, then challenges. Returns whether there was one. */
 export const dropOldestMatch = () =>
   startTests.dropOldest() || practiceStore.dropOldest() || challenges.dropOldest();

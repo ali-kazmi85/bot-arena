@@ -180,7 +180,7 @@ pnpm match rivals                                  # the tables below, in about 
 pnpm match rivals --challenges 100 --seed 8f3a2c   # fewer, on other starts
 ```
 
-Each bot played 500 challenges against each rival, so 5,000 matches. The last column is how many of the 500 challenges it passed: its chance of reaching the target in one try. Its margin of error is at most 4.4 points (95% confidence), and that of the other percentages 1.4 points. Three of the bots are the starters, and five are made from them the way a player could.
+Each bot played 500 challenges against each rival, so 5,000 matches. The last column is how many of the 500 challenges it passed: its chance of reaching the target in one try. Its margin of error is at most 4.4 points (95% confidence), and that of the other percentages 1.4 points. Three of the bots are the starters, and seven are made from them the way a player could.
 
 | Bot | What was changed |
 | --- | --- |
@@ -188,11 +188,13 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 | Waiting Hunter | One thing: Hunter's last `move` is `shoot`. |
 | Watchful Sentry | One thing: it stays put and shoots while the enemy is ahead. |
 | Waiting Charger | One thing: it shoots instead of moving while the enemy is ahead. |
+| Turning Charger | Waiting Charger with one more thing: it turns left when the enemy is on its left. |
+| Sidestepping Hunter | Waiting Hunter with one more thing: it takes a step before it turns left. |
 | Hungry Hunter | One thing: it walks to energy that it sees. |
 | Stepper | A new plan: it aims at the enemy's side for five turns, then takes one step. |
 
 <!-- rivals -->
-3 rivals, 8 bots, 500 challenges each from list 000000, map arena-1, engine 1.1.0. Fingerprint of all these: f4d0548429c9.
+3 rivals, 10 bots, 500 challenges each from list 000000, map arena-1, engine 1.1.0. Fingerprint of all these: 4e79ab321d0f.
 
 ### Patrol: win 7 of 10
 
@@ -204,6 +206,8 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 | Waiting Hunter | 91.6% | 5.5% | 2.9% | 37 | 0.0% | **99.2%** |
 | Watchful Sentry | 82.4% | 7.0% | 10.6% | 38 | 0.0% | **92.6%** |
 | Waiting Charger | 56.5% | 2.4% | 41.1% | 47 | 0.0% | **30.6%** |
+| Turning Charger | 88.9% | 7.7% | 3.4% | 37 | 0.0% | **98.6%** |
+| Sidestepping Hunter | 75.5% | 15.5% | 9.0% | 55 | 12.1% | **78.4%** |
 | Hungry Hunter | 37.2% | 10.8% | 52.0% | 24 | 0.0% | **4.6%** |
 | Stepper | 61.5% | 14.3% | 24.2% | 32 | 0.0% | **40.2%** |
 
@@ -217,6 +221,8 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 | Waiting Hunter | 38.2% | 16.7% | 45.1% | 68 | 13.1% | **14.0%** |
 | Watchful Sentry | 27.6% | 11.8% | 60.7% | 67 | 11.5% | **4.2%** |
 | Waiting Charger | 27.3% | 10.7% | 61.9% | 64 | 11.1% | **2.6%** |
+| Turning Charger | 39.9% | 15.1% | 44.9% | 70 | 14.0% | **16.4%** |
+| Sidestepping Hunter | 67.0% | 3.5% | 29.5% | 52 | 0.0% | **78.4%** |
 | Hungry Hunter | 32.2% | 15.3% | 52.5% | 26 | 0.0% | **5.6%** |
 | Stepper | 63.3% | 11.6% | 25.1% | 40 | 0.0% | **72.4%** |
 
@@ -230,6 +236,8 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 | Waiting Hunter | 22.7% | 41.0% | 36.3% | 59 | 16.3% | **1.4%** |
 | Watchful Sentry | 25.9% | 18.3% | 55.8% | 52 | 12.1% | **2.2%** |
 | Waiting Charger | 29.0% | 15.8% | 55.2% | 51 | 11.9% | **5.2%** |
+| Turning Charger | 26.3% | 37.6% | 36.0% | 57 | 15.0% | **2.0%** |
+| Sidestepping Hunter | 21.9% | 26.2% | 51.9% | 95 | 37.4% | **1.6%** |
 | Hungry Hunter | 28.6% | 27.8% | 43.7% | 23 | 0.2% | **4.8%** |
 | Stepper | 57.5% | 21.8% | 20.7% | 30 | 0.0% | **58.8%** |
 <!-- end of rivals -->
@@ -237,10 +245,47 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 **What this says.**
 
 - **An unedited starter doesn't climb.** Against Patrol, the best of the three passes 3% of its challenges.
-- **One sensible edit beats Patrol.** The hint says to let it come. Two of the edits that do so pass 93% and 99% of the time. The same idea in Charger passes 31%, since Charger only ever turns right.
-- **Each rival needs more than the one before.** What beats Patrol passes at most 14% against Collector and 5% against Prowler. Stepper does what the hints for these two say, and passes 72% and 59%.
+- **One edit beats Patrol**, and one more beats Collector: see [What the hints lead to](#what-the-hints-lead-to).
+- **Each rival needs more than the one before.** What beats Patrol passes at most 16% against Collector and 5% against Prowler. What beats Collector by its hint passes 2% against Prowler. Stepper does what Prowler's hint says, and passes 59%, the best here.
 - **A lucky try is possible.** Every challenge has new starts, so a player can try again until one goes well. For an unedited starter that takes about 30 tries against Patrol. Collector is the easiest to surprise: Sentry passes 22% of the time, but has to have been changed to get past Patrol first.
 - **Matches are lively.** They last 23 to 68 turns on average. Nothing reaches turn 200 against Patrol, and at most 16% do against the others, with bots that mostly wait.
+
+### What the hints lead to
+
+Each hint names one change (#139). These are the chances of reaching the target in one try with the ways of doing it that players are most likely to choose, from 300 challenges each (list `000000`). There are others. On another list (`8f3a2c`), no number is more than 5 points away. `packages/match-cli/test/rivals.test.ts` plays most of them again, on fewer starts.
+
+**Patrol: “When radar says it’s ahead, shoot instead of walking or turning. Let it come to you.”** It's meant for Hunter and Sentry.
+
+| Starter | Change | Chance |
+| --- | --- | --: |
+| Hunter | The last `move` is `shoot`, or both are, or a new `else if` before `radar is left` says it | 99% |
+| Hunter | The new `else if` is the first one | 95% |
+| Hunter | An `if` of its own, and the last `move` is gone | 99% |
+| Sentry | A new `else if`, at the start or the end, or an `if` and `else` inside the last `else` | 92% |
+| Charger | `move` is `shoot` where radar says ahead | 28% |
+| Charger | The same, and `turn left` when radar says left | 99% |
+| Hunter | Not what it says: only the first `move` is `shoot`, the one after a wall | 0% |
+| Hunter | Not what it says: an `if` of its own, and the bot still walks | 9% to 10% |
+| Sentry | Not what it says: an `if` of its own, and the bot still turns | 0% to 12% |
+| Charger | Not what it says: an `if` of its own, and the bot still walks | 0% |
+
+An `if` of its own is an easy mistake, since the bot does shoot when radar says ahead. So an open rival's card has a sentence about `else if` for a script that has such an `if` and an `else` that walks or turns, and for one like Sentry, which never walks. Among all of Charger's possible changes of one command, one condition or one branch, none passes more than about a third of the time. So for a script like it, which asks radar only what is ahead, the page adds a sentence about turning left. It stays if the script turns left only just before turning right, inside the `else`, which passes 0% to 2%.
+
+**Collector: “When radar says it’s on your left, take one step first and then turn left.”** The first hint needed a loop inside the script. This was found by playing every change of one command, condition or branch to the bots that beat Patrol.
+
+| Bot that beats Patrol | Chance before | After |
+| --- | --: | --: |
+| Waiting Hunter | 15% | 82% |
+| Hunter with `shoot` for both moves | 24% | 79% |
+| Hunter with the new `else if` first | 8% | 66% |
+| Turning Charger | 18% | 77% |
+| Watchful Sentry, with a new `else if` | 4% | 65% |
+
+- **As an `if` of its own**, it's 84% to 86% for Waiting Hunter and 76% to 78% for Turning Charger, but 28% to 33% for Watchful Sentry, which then turns right again. The sentence about `else if` is there for that one too. It isn't there for the other two: a second `else if` for the left would never run, and Waiting Hunter would fall back to about 15%. It isn't there for an unedited Sentry either, which falls from 25% to 6% without Patrol's change.
+- **With the step after the turn**, which the hint rules out, it's 48% for Waiting Hunter and 34% for Watchful Sentry.
+- **With a step before turning right too**, it's 49% to 77%.
+
+The target and the rival are the same as before, so nobody's progress changes. An unedited starter still passes 22% at most.
 
 **What else was tried.** The other bots of the tournament were candidates too. These figures are from 2,000 matches each, on the first seeds of the same list.
 

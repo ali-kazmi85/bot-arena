@@ -92,15 +92,21 @@ export function firstMatches(series: readonly Series[], shown: number): Series[]
 /** How ranked results are going while they're turned over: only what can be seen already. */
 export function countSoFar(series: readonly Series[], shown: number, total: number): string {
   const count = countText(countSeries(firstMatches(series, shown)));
+  if (shown === total) return `${count}. Your rating comes next…`;
   return `${count} so far. ${total - shown} of ${total} matches left.`;
 }
 
-/** What a screen reader hears after each opponent. Every single match would be too much. */
-export function lastOpponent(series: readonly Series[], shown: number): string {
-  const last = firstMatches(series, shown).findLast(
-    ({ matches }) => matches.length === MATCHES_PER_SERIES,
-  );
-  return last ? `Against ${last.opponent.name}: ${countText(countSeries([last]))}.` : '';
+/**
+ * What a screen reader hears while ranked results are turned over. That takes a few seconds, so there
+ * is only time for one sentence at the start, one halfway, and the end.
+ */
+export function heardSoFar(series: readonly Series[], shown: number): string {
+  const { length } = series;
+  const half = Math.ceil(length / 2);
+  if (half === length || shown < half * MATCHES_PER_SERIES) {
+    return `Turning over ${length * MATCHES_PER_SERIES} matches.`;
+  }
+  return `After ${half} of ${length} opponents: ${countText(countSeries(series.slice(0, half)))}.`;
 }
 
 export function summary({ number, active }: Version, ranked: Ranked): string {
@@ -114,6 +120,12 @@ export function summary({ number, active }: Version, ranked: Ranked): string {
   // Someone's place can have changed since, but that of an older version surely is history.
   const place = `which ${active ? 'puts' : 'put'} you in ${ordinal(rank)} place`;
   return `Version ${number}: ${countText(countSeries(series))} in ${matchesPlayed} matches. ${rating}, ${place}.`;
+}
+
+/** At least as long as `countSoFar` and `summary` can be for a version, whatever its results are. */
+export function longestSummary({ number }: Pick<Version, 'number'>, total: number): string {
+  const count = `${total} wins, ${total} draws, ${total} losses in ${total} matches`;
+  return `Version ${number}: ${count}. Your rating went from 0000 to 0000, which puts you in 0000th place.`;
 }
 
 /** Why there were fewer matches than usual, or `null` if there weren't. */

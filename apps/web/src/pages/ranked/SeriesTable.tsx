@@ -13,6 +13,8 @@ interface Props {
   shown?: number | undefined;
   /** What else there is to know about them. */
   children?: ReactNode;
+  /** The same for what is only known at the end. It's below, so that the table doesn't move. */
+  after?: ReactNode;
 }
 
 const columns = [
@@ -27,7 +29,7 @@ const columns = [
  * Every finished series, from the player's side. The roles are there because a phone shows each row
  * as a block, and a browser may then no longer take it for a table.
  */
-export function SeriesTable({ title, series, shown, children }: Props) {
+export function SeriesTable({ title, series, shown, children, after }: Props) {
   const id = useId();
   const played = series.flatMap(({ matches }) => matches);
   const isHidden = shown !== undefined;
@@ -36,7 +38,6 @@ export function SeriesTable({ title, series, shown, children }: Props) {
     <section className={styles.series} aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       <p>Select any match to watch it. W is a win, D a draw and L a loss.</p>
-      {note !== null && <p>{note}</p>}
       {children}
       <table role="table" aria-labelledby={id}>
         <thead role="rowgroup">
@@ -95,6 +96,8 @@ export function SeriesTable({ title, series, shown, children }: Props) {
           })}
         </tbody>
       </table>
+      {note !== null && <p>{note}</p>}
+      {after}
     </section>
   );
 }

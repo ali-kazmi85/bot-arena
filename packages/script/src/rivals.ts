@@ -102,7 +102,8 @@ const prowler = `loop {
 
 /**
  * Each rival, in the order in which they are unlocked. More can be added. An `id` is part of what
- * browsers store, so don't rename it. `rivalPrograms` has the scripts as ASTs. If a script or a
+ * browsers store, so don't rename it. A `hint` is about one change, which the tests measure for the
+ * bots it's meant for. `rivalPrograms` has the scripts as ASTs. If a script or a
  * target changes, `docs/balance.md` needs new numbers.
  */
 export const rivals = [
@@ -110,7 +111,7 @@ export const rivals = [
     id: 'patrol',
     name: 'Patrol',
     description: 'Restless. It walks its rounds along the walls and never stops.',
-    hint: 'Let it come to you: face it and shoot instead of walking up to it.',
+    hint: 'When radar says it’s ahead, shoot instead of walking or turning. Let it come to you.',
     /** How many of the ten matches the player has to win. */
     target: 7,
     text: patrol,
@@ -119,7 +120,7 @@ export const rivals = [
     id: 'collector',
     name: 'Collector',
     description: 'Greedy. It fetches energy first, then comes for you.',
-    hint: 'Hold your aim on it for a few turns, then take a single step and aim again.',
+    hint: 'When radar says it’s on your left, take one step first and then turn left.',
     target: 6,
     text: collector,
   },
@@ -127,7 +128,7 @@ export const rivals = [
     id: 'prowler',
     name: 'Prowler',
     description: 'Patient. It creeps up on you, one shot and one step at a time.',
-    hint: 'Whoever steps into view first gets shot. Wait longer than it does before each step.',
+    hint: 'Whoever steps into view gets shot. Aim for a few turns, take one step, then aim again.',
     target: 6,
     text: prowler,
   },

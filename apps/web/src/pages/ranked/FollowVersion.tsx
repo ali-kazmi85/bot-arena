@@ -6,7 +6,7 @@ import { askAs } from '../../ranked/askAs.ts';
 import { browserClock } from '../../ranked/clock.ts';
 import { handover, ignoreHeldEnter } from '../../ranked/handover.ts';
 import { VersionWatch } from '../../ranked/versionWatch.ts';
-import { headline, lastOpponent } from '../../ranked/words.ts';
+import { headline, heardSoFar } from '../../ranked/words.ts';
 import { Notice } from '../../ui/Notice.tsx';
 import { usePageTitle } from '../../ui/usePageTitle.ts';
 import { Failed } from './Failed.tsx';
@@ -60,8 +60,8 @@ export function FollowVersion({ id }: { id: string }) {
   /** Stays, because a retry can end just as the page found it. */
   const [hasMoved, setHasMoved] = useState(false);
   if (first !== null && status !== first && !hasMoved) setHasMoved(true);
-  const { reveal, wasHidden } = useResultsReveal(id, version?.ranking);
-  const isNews = isAwaited || first === 'ranking' || hasMoved || wasHidden;
+  const reveal = useResultsReveal(id, version?.ranking);
+  const isNews = isAwaited || first === 'ranking' || hasMoved || reveal.wasHidden;
 
   let screen: ReactNode;
   if (end === 'not-found') {
@@ -101,12 +101,12 @@ interface ShownProps {
 }
 
 /** What a screen reader hears when the ranking gets somewhere. Every single step would be too much. */
-function spoken({ botName, ranking }: Version, { shown, total }: ResultsReveal): string {
+function spoken({ botName, ranking }: Version, { shown, isDone }: ResultsReveal): string {
   switch (ranking.status) {
     case 'ranking':
       return ranking.matchesTotal === null ? '' : `Playing ${ranking.matchesTotal} matches.`;
     case 'ranked':
-      if (shown < total) return lastOpponent(ranking.series, shown);
+      if (!isDone) return heardSoFar(ranking.series, shown);
       return `The ranking is done. ${botName} ${headline(ranking)}.`;
     case 'failed':
       return 'The ranking stopped before it was done.';

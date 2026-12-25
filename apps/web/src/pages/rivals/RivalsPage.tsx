@@ -8,7 +8,7 @@ import { playStarts, STARTS } from '../../practice/startTest.ts';
 import { challenges } from '../../practice/store.ts';
 import { rivalProgress, useBeaten } from '../../practice/useBeaten.ts';
 import { fetchAhead, loadArena, loadReplays, loadWorkshop } from '../../screens.ts';
-import type { Script } from '../../scripts/content.ts';
+import { programToRun, type Script } from '../../scripts/content.ts';
 import { useScripts } from '../../scripts/useScripts.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { MessagePage } from '../../ui/MessagePage.tsx';
@@ -21,6 +21,7 @@ import { scriptLink } from '../workshop/workshopLink.ts';
 import { ChallengeResults, type Playing } from './ChallengeResults.tsx';
 import { RivalCard } from './RivalCard.tsx';
 import styles from './RivalsPage.module.css';
+import { extraHint, heardText, startText } from './words.ts';
 
 /** The ladder of practice: three rivals, and a challenge of ten starts against one of them. */
 export function RivalsPage() {
@@ -54,6 +55,8 @@ function Ladder({ id, script }: { id: string; script: Script }) {
   usePageTitle('Rivals');
   const { name, content } = script;
   const problem = useMemo(() => whyNotRun(content, 0), [content]);
+  const program = useMemo(() => programToRun(content), [content]);
+  const { scripts } = useScripts();
   const beaten = useBeaten();
   // The last one in this browser, whichever script it was with. It goes on where the player left.
   const [last, setLast] = useState(() => challenges.last());
@@ -75,6 +78,12 @@ function Ladder({ id, script }: { id: string; script: Script }) {
   // Another tab can be ahead with the same challenge, and mustn't tell how it ends.
   const [known, setKnown] = useState(beaten);
   if (!isBusy && known !== beaten) setKnown(beaten);
+  /** Whether a challenge went on here, so that its end is news. An old one is part of the page. */
+  const [isNews, setIsNews] = useState(isBusy);
+  if (isBusy && !isNews) setIsNews(true);
+  let heard = '';
+  if (playing) heard = startText(playing.rival);
+  else if (isNews && last) heard = heardText(last.match, known);
 
   const challenge = (rival: Rival) => {
     if (problem !== null || stop.current) return;
@@ -104,6 +113,10 @@ function Ladder({ id, script }: { id: string; script: Script }) {
 
   return (
     <div className={styles.page}>
+      {/* Here from the start, because a screen reader only hears what changes in it. */}
+      <span className={styles.spoken} role="status">
+        {heard}
+      </span>
       <div className={styles.top}>
         <h1>Rivals</h1>
         <ButtonLink variant="text" to={scriptLink(id)}>
@@ -124,6 +137,7 @@ function Ladder({ id, script }: { id: string; script: Script }) {
             {...{ rival, status }}
             place={index + 1}
             before={all[index - 1]?.rival.name}
+            extra={extraHint(rival.id, program)}
             isDisabled={isBusy || problem !== null}
             problemId="rivals-problem"
             onChallenge={() => {
@@ -133,7 +147,12 @@ function Ladder({ id, script }: { id: string; script: Script }) {
         ))}
       </ol>
       {(playing ?? last) && (
-        <ChallengeResults {...{ playing, beaten: known }} last={last} onShow={show} />
+        <ChallengeResults
+          {...{ playing, last, beaten: known }}
+          // The one that played, unless it's gone by now.
+          scriptId={scripts.find((one) => one.id === last?.match.script.id)?.id ?? id}
+          onShow={show}
+        />
       )}
     </div>
   );

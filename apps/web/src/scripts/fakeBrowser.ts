@@ -1,5 +1,10 @@
 import { RivalProgress } from '../practice/rivalProgress.ts';
-import { ChallengeStore, PracticeStore, StartTestStore } from '../practice/store.ts';
+import {
+  ChallengeStore,
+  makeRoomForProgress,
+  PracticeStore,
+  StartTestStore,
+} from '../practice/store.ts';
 import { ScriptStore } from './store.ts';
 
 /** For tests: storage that several tabs share, as in a browser, and that can be made to fail. */
@@ -23,7 +28,9 @@ export class FakeBrowser {
     const tests = new StartTestStore(getStorage);
     const practice = new PracticeStore(getStorage, () => tests.dropOldest());
     const challenges = new ChallengeStore(getStorage, () => tests.dropOldest());
-    const progress = new RivalProgress(getStorage, events);
+    const progress = new RivalProgress(getStorage, events, () =>
+      makeRoomForProgress({ startTests: tests, challenges, practiceStore: practice }),
+    );
     const freeRoom = () => tests.dropOldest() || practice.dropOldest() || challenges.dropOldest();
     const store = new ScriptStore(getStorage, events, newId, freeRoom);
     const stop = store.subscribe(() => undefined);
