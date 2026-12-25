@@ -153,7 +153,8 @@ test('by keyboard, one press deletes one group, even if it’s held, and Undo wo
 
 test('a double click deletes one group, not the next one too', async ({ page }) => {
   await openWith(page, { x: 330, y: 40, body: [move] }, { x: 330, y: 120, body: [move] });
-  await deletes(page).first().dblclick();
+  // The list is at the bottom, so the one before takes the last one’s place.
+  await deletes(page).last().dblclick();
   await expect(items(page)).toHaveCount(1);
   await page.waitForTimeout(100);
   await expect(items(page)).toHaveCount(1);
