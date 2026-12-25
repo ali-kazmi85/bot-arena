@@ -1,5 +1,5 @@
 import { botIdSchema, MAX_HEALTH } from '@bot-arena/contracts';
-import { isTriangle, type Cast } from './cast.ts';
+import { aboutGameBot, isTriangle, type Cast } from './cast.ts';
 import styles from './Health.module.css';
 import type { useTurn } from './useTurn.ts';
 import { healthAt } from './viewer.ts';
@@ -19,7 +19,7 @@ export function Health({ cast, now: { view, ...phase } }: Props) {
       {bots.map((bot) => {
         const health = healthAt(view, bot, phase);
         const triangle = isTriangle(cast, bot);
-        const about = bot === cast.you ? 'you' : cast.builtIn?.[bot] && 'built-in';
+        const about = bot === cast.you ? 'you' : aboutGameBot(cast, bot);
         return (
           <li
             key={bot}

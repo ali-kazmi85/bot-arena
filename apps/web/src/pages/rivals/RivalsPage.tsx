@@ -106,11 +106,12 @@ function Ladder({ id, script }: { id: string; script: Script }) {
       <div className={styles.top}>
         <h1>Rivals</h1>
         <ButtonLink variant="text" to={scriptLink(id)}>
-          Edit <ScriptName name={name} />
+          Edit script
         </ButtonLink>
       </div>
       <p className={styles.intro}>
-        Take them on in order. Each challenge has {STARTS} new starts, and a draw isn’t a win.
+        <ScriptName name={name} /> takes them on in order. Each challenge has {STARTS} new starts,
+        and a draw isn’t a win.
       </p>
       <p className={styles.problem} id="rivals-problem">
         {problem}

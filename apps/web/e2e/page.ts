@@ -15,6 +15,7 @@ export const screens = [
   '/replays/practice/nothing-here',
   '/leaderboard',
   '/workshop/submit',
+  '/workshop/rivals',
   '/leaderboard?page=2',
   '/replays/ranked/nothing-here',
   '/ranked/nothing-here',
@@ -27,6 +28,35 @@ export async function open(page: Page, path: string) {
   await page.getByRole('heading', { level: 1 }).waitFor();
   await page.getByText('is loading…').waitFor({ state: 'detached' });
   await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Opens a screen on a clock that then stands still, except where the test moves it. React needs
+ * the clock to show what has loaded, so it goes on in small steps until the screen is there.
+ */
+export async function openStill(page: Page, path: string) {
+  // Or the clock's jump would move what is on the screen now.
+  await page.goto('about:blank');
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.goto(path);
+  await runUntil(page, async () => {
+    const isLoading = (await page.getByText(/is loading…|^Loading/).count()) > 0;
+    return !isLoading && (await page.getByRole('heading', { level: 1 }).count()) > 0;
+  });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** Waits for a screen that a link of the game leads to, on a clock that stands still. */
+export const arrive = (page: Page, title: string | RegExp) =>
+  runUntil(
+    page,
+    async () => (await page.getByRole('heading', { level: 1, name: title }).count()) > 0,
+  );
+
+/** Moves the clock on in steps that are too short for anything to turn over. */
+export async function runUntil(page: Page, isDone: () => Promise<boolean>) {
+  while (!(await isDone())) await page.clock.runFor(20);
 }
 
 /** The storage key of a script is this and its ID. */

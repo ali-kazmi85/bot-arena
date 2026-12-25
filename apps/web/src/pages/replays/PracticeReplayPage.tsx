@@ -84,7 +84,9 @@ function Visit({ visit, id, isHidden }: VisitProps) {
     );
   }
   const { title, message } =
-    isOfSet && found.reason === 'missing' ? missing(`${KEPT} sets of ten`) : notFound[found.reason];
+    isOfSet && found.reason === 'missing'
+      ? missing(`${KEPT} tests and ${KEPT} challenges`)
+      : notFound[found.reason];
   return (
     <MessagePage title={title} message={message}>
       <ButtonLink variant="main" to="/">

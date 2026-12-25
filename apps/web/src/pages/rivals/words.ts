@@ -1,4 +1,4 @@
-import { nextRival, type Beaten } from '../../practice/rivalProgress.ts';
+import { isWonByEnergy } from '@bot-arena/contracts';
 import {
   countShown,
   hasBeaten,
@@ -6,9 +6,9 @@ import {
   shownOf,
   type Challenge,
 } from '../../practice/challenge.ts';
+import { nextRival, type Beaten } from '../../practice/rivalProgress.ts';
 import { STARTS } from '../../practice/startTest.ts';
 import { countText, energyNote, outcomes, plural } from '../../ranked/words.ts';
-import { isWonByEnergy } from '@bot-arena/contracts';
 
 /** What a rival asks for. */
 export const targetText = (target: number) => `Win ${target} of ${STARTS} starts`;
@@ -31,7 +31,8 @@ export function challengeText(challenge: Challenge, beaten: Beaten): string {
     const short = target - count.win;
     return `${countText(count)}. That’s ${plural(short, 'win')} short of the ${target} it takes to beat ${name}. Change your bot, then try again from ten new starts.`;
   }
-  const next = nextRival(beaten);
+  // The page can be a moment behind.
+  const next = nextRival(new Set([...beaten, challenge.opponent]));
   const after = next ? `${next.name} is the next rival.` : 'You’ve beaten every rival.';
   return `${countText(count)}. You beat ${name}! ${after} The replays show ${name}’s script now.`;
 }

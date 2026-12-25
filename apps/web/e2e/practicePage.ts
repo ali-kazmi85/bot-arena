@@ -1,7 +1,7 @@
 // What the tests of practice matches share.
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { builtInPrograms } from '../../../packages/script/src/index.ts';
-import { stored } from './page.ts';
+import { open, stored } from './page.ts';
 
 export const MATCH_KEY = 'bot-arena:practice:';
 
@@ -48,6 +48,11 @@ export const fresh = (page: Page) =>
 export const startTest = (page: Page) =>
   panel(page).getByRole('button', { name: 'Test 10 starts' });
 export const opponent = (page: Page) => panel(page).getByRole('combobox', { name: 'Opponent' });
+/** Opens a script in the workshop, for a match against another bot than a new player's first. */
+export async function openAgainst(page: Page, name: string, path = '/workshop?script=a') {
+  await open(page, path);
+  await opponent(page).selectOption(name);
+}
 /** Its label says that it's disabled, so Playwright would wait. A player can press it all the same. */
 export const press = (button: Locator) => button.click({ force: true });
 export const workspace = (page: Page) => page.getByRole('region', { name: 'Blocks workspace' });

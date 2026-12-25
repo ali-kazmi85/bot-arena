@@ -17,6 +17,7 @@
 }
 
 .intro {
+  overflow-wrap: anywhere;
   margin-top: 6px;
   color: var(--color-text-muted);
 }

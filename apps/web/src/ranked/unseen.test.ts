@@ -11,13 +11,14 @@ function setUp() {
       return {
         getItem: (key) => data.get(key) ?? null,
         setItem: (key, value) => void data.set(key, value),
+        removeItem: (key) => void data.delete(key),
       };
     }, new EventTarget());
   return { state, openTab };
 }
 
 it('remembers how much was seen, also after a reload, and never goes back', () => {
-  const { openTab } = setUp();
+  const { openTab, state } = setUp();
   const tab = openTab();
   expect(tab.shownOf('a')).toBeUndefined();
   tab.note('a', 0);
@@ -27,6 +28,7 @@ it('remembers how much was seen, also after a reload, and never goes back', () =
   expect(tab.shownOf('a')).toBe(12);
   tab.finish('a');
   expect(openTab().shownOf('a')).toBeUndefined();
+  expect(state.data.size).toBe(0);
 });
 
 it('remembers the last five versions', () => {
@@ -87,7 +89,8 @@ describe('data that can’t be read', () => {
 
 it('hears of another tab until it stops listening', () => {
   const events = new EventTarget();
-  const tab = new Unseen(() => ({ getItem: () => null, setItem: () => undefined }), events);
+  const nothing = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+  const tab = new Unseen(() => nothing, events);
   const listener = vi.fn();
   const stop = tab.subscribe(listener);
   events.dispatchEvent(new Event('storage'));

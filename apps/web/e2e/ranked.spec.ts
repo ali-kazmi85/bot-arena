@@ -2,10 +2,10 @@
 // words for every result are in `src/ranked/words.test.ts`.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import type { Me, Program, Version } from '../../../packages/contracts/src/index.ts';
+import type { Program, Version } from '../../../packages/contracts/src/index.ts';
 import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
 import { builtInPrograms, parseScript } from '../../../packages/script/src/index.ts';
-import { answer, header, newName, pretendSession, signIn, signInButton } from './accounts.ts';
+import { answer, header, newName, pretend, signIn, signInButton } from './accounts.ts';
 import { hasDatabase, query } from './database.ts';
 import { boxOf, KEY, layoutProblems, open, store, stored, textSmallerThan } from './page.ts';
 
@@ -522,16 +522,6 @@ test.describe('with a database', () => {
   });
 });
 
-/** Signs a made-up player in, and answers for the server from the contract's examples. */
-async function pretend(page: Page, answers: { version?: () => Version | null; me?: Me } = {}) {
-  const [me] = apiExamples.getMe.success;
-  await page.route('**/api/me', (route) => route.fulfill({ json: answers.me ?? me }));
-  await page.route('**/api/versions/*', async (route) => {
-    const version = answers.version?.();
-    await (version ? route.fulfill({ json: version }) : route.abort());
-  });
-  await pretendSession(page);
-}
 const [waiting, halfway, ranked, failed] = apiExamples.getVersion.success as [
   Version,
   Version,
@@ -592,7 +582,8 @@ test('progress goes on through a reload and a server that is away, and is said o
   now = halfway;
   await expect(bar).toHaveAttribute('aria-valuenow', '23');
   await expect(spoken).toHaveText('Playing 50 matches.');
-  await expect(page.getByRole('row')).toHaveCount(3);
+  // What has been played already is turned over at the end.
+  await expect(page.getByRole('row')).toHaveCount(0);
   await page.reload();
   await expect(bar).toHaveAttribute('aria-valuenow', '23');
 
@@ -683,7 +674,7 @@ test('the results say what a table says, to everyone', async ({ page }) => {
   await pretend(page, { version: () => version });
   await open(page, address);
   await expect(page.getByRole('main')).toContainText(
-    'Version 1 won 28 of 50 matches. Its rating went from 1200 to 1220, which puts you in 9th place.',
+    'Version 1: 28 wins, 6 draws, 16 losses in 50 matches. Its rating went from 1200 to 1220, which puts you in 9th place.',
   );
   const row = (name: string) => page.getByRole('row').filter({ hasText: name });
   await expect(row('rustbelt').getByRole('cell').nth(2)).toHaveText('4 of 10');

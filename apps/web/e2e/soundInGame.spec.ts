@@ -7,7 +7,7 @@ import { builtInBots } from '../../../packages/script/src/index.ts';
 import { createFakeAudio, type FakeAudio } from '../src/replay/sound/fakeAudio.ts';
 import { RECIPES } from '../src/replay/sound/recipes.ts';
 import { render } from '../src/replay/sound/synth.ts';
-import { open, store, stored } from './page.ts';
+import { store, stored } from './page.ts';
 import {
   expectReplay,
   fill,
@@ -19,6 +19,7 @@ import {
   timeline,
   textScript,
   view,
+  openAgainst,
 } from './practicePage.ts';
 
 declare global {
@@ -41,7 +42,7 @@ window.AudioContext = window.audio.AudioContext;`);
 
 /** Runs a match that the player loses on turn 27. */
 async function runMatch(page: Page) {
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await seed(page).fill('000004');
   await run(page).click();
   await expectReplay(page, '000004');
@@ -107,7 +108,7 @@ test('with full storage, sound works until a reload', async ({ page }) => {
 test('matches of a test of ten starts have sound too, one after the other', async ({ page }) => {
   await useStandIn(page);
   await store(page, scripts);
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await startTest(page).click();
   const marks = page.getByRole('list', { name: 'Matches of the test' }).getByRole('link');
   await expect(marks).toHaveCount(10);

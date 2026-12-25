@@ -60,6 +60,10 @@ export function Results({ version, ranking, reveal }: Props) {
         <ButtonLink
           variant="main"
           to={leaderboardLink(version.active ? pageOf(ranking.rank) : undefined)}
+          onClick={(event) => {
+            // By the second click of a double click on “Show all”, this is where that was.
+            if (event.detail > 1) event.preventDefault();
+          }}
         >
           See the leaderboard
         </ButtonLink>

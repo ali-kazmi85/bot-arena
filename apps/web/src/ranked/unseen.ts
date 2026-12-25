@@ -7,6 +7,7 @@ const KEPT = 5;
 const shownSchema = z.object({ id: z.string().min(1).max(100), shown: z.int().min(0).max(1000) });
 const unseenSchema = z.object({ format: z.literal(1), versions: z.array(shownSchema).max(KEPT) });
 type Shown = z.infer<typeof shownSchema>;
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function parse(raw: string | null): Shown[] {
   try {
@@ -22,14 +23,14 @@ function parse(raw: string | null): Shown[] {
  * can't be read. If it can't be stored, it lasts until a reload. Nothing here throws if storage does.
  */
 export class Unseen {
-  readonly #getStorage: () => Pick<Storage, 'getItem' | 'setItem'>;
+  readonly #getStorage: () => StorageLike;
   readonly #events: EventTarget;
   readonly #listeners = new Set<() => void>();
   /** Used in place of storage once that doesn't take anything. */
   #unsaved: Shown[] | null = null;
 
   /** `getStorage` may throw, as `window.localStorage` does if the player blocks it. */
-  constructor(getStorage: () => Pick<Storage, 'getItem' | 'setItem'>, events: EventTarget) {
+  constructor(getStorage: () => StorageLike, events: EventTarget) {
     this.#getStorage = getStorage;
     this.#events = events;
   }
@@ -71,7 +72,9 @@ export class Unseen {
 
   #write(versions: Shown[]): void {
     try {
-      this.#getStorage().setItem(UNSEEN_KEY, JSON.stringify({ format: 1, versions }));
+      const storage = this.#getStorage();
+      if (versions.length === 0) storage.removeItem(UNSEEN_KEY);
+      else storage.setItem(UNSEEN_KEY, JSON.stringify({ format: 1, versions }));
       this.#unsaved = null;
     } catch {
       this.#unsaved = versions;

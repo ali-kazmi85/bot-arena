@@ -21,6 +21,7 @@ import {
   textScript,
   timeline,
   workspace,
+  openAgainst,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1280, height: 720 } });
@@ -63,7 +64,7 @@ test('ten starts are played, counted and watched, and lead back to the results',
   test.slow();
   await fixSeeds(page);
   await store(page, { a: textScript('Mine', builtInBots[2].text) });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await startTest(page).click();
   await done(page);
   const results = await names(page);
@@ -130,7 +131,7 @@ test('a change is compared on the same ten starts, until the player wants new on
 }) => {
   await fixSeeds(page);
   await store(page, { a: textScript('Mine', 'turn left') });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await expect(newStarts(page)).toHaveCount(0);
   await startTest(page).click();
   await done(page);
@@ -210,7 +211,7 @@ test('the page responds while the ten are played, and more presses don’t start
   page,
 }) => {
   await store(page, { a: textScript('Mine', 'loop { move }') });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await page.evaluate(() => {
     // Holds the matches back until the test says so. They are the only timers without a delay.
     const waiting = new Map<number, () => void>();
@@ -274,7 +275,7 @@ test('the page responds while the ten are played, and more presses don’t start
 
 test('two quick clicks start one test', async ({ page }) => {
   await store(page, { a: textScript('Mine', 'loop { move }') });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await startTest(page).dblclick();
   await done(page);
   await fresh(page).dblclick();
@@ -315,7 +316,7 @@ test('a test that is gone, damaged or newer says so, and so does an odd address'
   page,
 }) => {
   await store(page, { a: textScript('Mine', 'loop { move }') });
-  await open(page, '/workshop?script=a');
+  await openAgainst(page, 'Sentry');
   await startTest(page).click();
   await done(page);
   const [key = ''] = await testsIn(page);

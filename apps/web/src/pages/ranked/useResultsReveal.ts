@@ -1,5 +1,5 @@
 import { MATCHES_PER_SERIES, type Version } from '@bot-arena/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { unseen, useShownOf } from '../../ranked/useUnseen.ts';
 import { useReveal } from '../../ui/useReveal.ts';
 
@@ -20,11 +20,15 @@ export function useResultsReveal(id: string, ranking: Version['ranking'] | undef
   const status = ranking?.status;
   const played = ranking?.series.flatMap(({ matches }) => matches).length ?? 0;
   const noted = useShownOf(id);
+  /** What a ranking that stopped has shown. If it goes on, only the rest is new. */
+  const seen = useRef(0);
   useEffect(() => {
-    // Whoever sees the ranking go on hasn't seen its results.
-    if (status === 'ranking') unseen.note(id, 0);
-    // A ranking that stopped shows what it has. If it goes on, only the rest is new.
-    if (status === 'failed') unseen.note(id, played);
+    if (status === 'failed') {
+      seen.current = played;
+      if (unseen.shownOf(id) !== undefined) unseen.note(id, played);
+    }
+    // Whoever sees the ranking go on hasn't seen the rest of its results.
+    if (status === 'ranking') unseen.note(id, seen.current);
   }, [id, status, played]);
 
   const total = status === 'ranked' ? played : 0;

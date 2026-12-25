@@ -16,10 +16,15 @@ export interface Cast {
 
 /**
  * Whether the viewer may see a bot's script and what it did: only their own and the game's, and a
- * rival's once it's beaten. This is the one place that decides it, and `openReplay` drops the rest before anything is shown.
+ * rival's once it's beaten. This is the one place that decides it, and `openReplay` drops the rest
+ * before anything is shown.
  */
 export const mayReveal = ({ you, builtIn, rival }: Cast, bot: BotId): boolean =>
   bot === you || findBuiltInBot(builtIn?.[bot]) !== undefined || rival?.[bot]?.isBeaten === true;
+
+/** What to add to the name of a bot of the game, since a player's bot can have the same one. */
+export const aboutGameBot = ({ builtIn, rival }: Cast, bot: BotId) =>
+  builtIn?.[bot] ? 'built-in' : rival?.[bot] && 'rival';
 
 export const labelOf = ({ names, you }: Cast, bot: BotId) => (bot === you ? 'You' : names[bot]);
 
