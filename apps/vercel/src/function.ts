@@ -3,6 +3,7 @@ import { createApp } from '@bot-arena/api/app';
 import { openDatabase } from '@bot-arena/api/database';
 import { signInFromEnv } from '@bot-arena/api/sign-in-settings';
 import { getRequestListener } from '@hono/node-server';
+import { visitorAddress } from './visitorAddress.ts';
 
 interface RequestContext {
   waitUntil?: (work: Promise<unknown>) => void;
@@ -31,5 +32,6 @@ export default getRequestListener(
     database: url ? openDatabase(url) : undefined,
     signIn: signInFromEnv(process.env),
     background,
+    addressOf: visitorAddress,
   }).fetch,
 );

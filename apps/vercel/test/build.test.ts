@@ -3,13 +3,17 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import type { Server } from 'node:http';
+import { createServer, get } from 'node:http';
+import type { RequestListener, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { updateDatabase } from '../../api/src/database/migrations.ts';
+import { VISITOR_LIMITS } from '../../api/src/visitors.ts';
 import { connect, postgres, withDatabase } from '../../api/test/database.ts';
+import { askFromMadeUpAddresses } from '../../api/test/madeUpAddresses.ts';
 import { serveBuild } from '../src/serve.ts';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -222,6 +226,68 @@ const settings = {
   GOOGLE_CLIENT_SECRET: 's3cret',
   SITE_URL: 'https://arena.example',
 };
+
+describe('the limits for visitors in a build', () => {
+  /** The function alone, given its requests as Vercel does. */
+  async function startFunction(name: string) {
+    const folder = join(temporary, name);
+    cpSync(join(temporary, 'served/functions/api.func'), folder, { recursive: true });
+    vi.stubEnv('DATABASE_URL', undefined);
+    try {
+      const url = pathToFileURL(join(folder, 'index.mjs')).href;
+      const { default: listener } = (await import(url)) as { default: RequestListener };
+      const started = createServer(listener).listen(0, '127.0.0.1');
+      await once(started, 'listening');
+      return started;
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+  const addressOf = (server: Server) =>
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  it('are for the address that Vercel gives, and not for one that a client adds', async () => {
+    const server = await startFunction('visitors');
+    const statusFor = (forwarded: string | string[] | undefined) =>
+      new Promise<number | undefined>((done, fail) => {
+        // Unlike `fetch`, this can send a header twice.
+        const headers = forwarded === undefined ? {} : { 'x-forwarded-for': forwarded };
+        get(`${addressOf(server)}/api/nope`, { headers }, (response) => {
+          response.resume();
+          response.on('end', () => {
+            done(response.statusCode);
+          });
+        }).on('error', fail);
+      });
+    try {
+      for (let index = 0; index < VISITOR_LIMITS.perMinute; index += 1) {
+        const madeUp = `198.51.100.${index % 250}`;
+        const address = '203.0.113.7';
+        const sent = [address, `${madeUp}, ${address}`, [madeUp, address]][index % 3];
+        expect(await statusFor(sent)).toBe(404);
+      }
+      for (const sent of ['203.0.113.7', '192.0.2.1,203.0.113.7', ['192.0.2.1', '203.0.113.7']])
+        expect(await statusFor(sent)).toBe(429);
+      // Others, although all of them come over the same connection from Vercel.
+      for (const sent of ['198.51.100.1', '2001:db8::1', '203.0.113.7, 192.0.2.1', undefined])
+        expect(await statusFor(sent)).toBe(404);
+    } finally {
+      server.closeAllConnections();
+      await once(server.close(), 'close');
+    }
+  });
+
+  it('can’t be avoided with made-up headers, and health stays open', async () => {
+    const server = await serveWith('made-up', {});
+    try {
+      const statuses = await askFromMadeUpAddresses(addressOf(server));
+      expect(statuses).toEqual([...Array<number>(VISITOR_LIMITS.perMinute).fill(404), 429, 429]);
+      expect((await fetch(`${addressOf(server)}/api/health`)).status).toBe(200);
+    } finally {
+      await once(server.close(), 'close');
+    }
+  });
+});
 
 describe('signing in to a build', () => {
   it('is set up by three variables, and health repeats none of them', async () => {

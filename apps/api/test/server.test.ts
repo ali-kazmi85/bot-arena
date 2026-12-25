@@ -8,7 +8,9 @@ import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { VISITOR_LIMITS } from '../src/visitors.ts';
 import { postgres } from './database.ts';
+import { askFromMadeUpAddresses } from './madeUpAddresses.ts';
 
 const root = resolve(import.meta.dirname, '../../..');
 const commit = 'fa1eade47b73733d6312d5abfad33ce9e4068081';
@@ -79,6 +81,18 @@ it('answers requests and reports its commit', async () => {
   const unknown = await fetch(`${address}/api/nope`);
   expect(unknown.status).toBe(404);
   expect(await unknown.json()).toEqual({ error: 'not-found' });
+});
+
+it('limits each visitor by the connection, whatever address the client makes up', async () => {
+  const port = await freePort();
+  const { server } = await start({ API_PORT: String(port) });
+  try {
+    const statuses = await askFromMadeUpAddresses(`http://127.0.0.1:${port}`);
+    expect(statuses).toEqual([...Array<number>(VISITOR_LIMITS.perMinute).fill(404), 429, 429]);
+    expect((await fetch(`http://127.0.0.1:${port}/api/health`)).status).toBe(200);
+  } finally {
+    await stop(server);
+  }
 });
 
 describe('with a DATABASE_URL', () => {
@@ -195,6 +209,19 @@ describe('the fake Google', () => {
     );
     expect(using).toEqual([]);
   });
+});
+
+it('has limits for visitors in everything that is deployed', () => {
+  const files = globSync('apps/{api,vercel,web}/{src,dev}/**/*.ts', {
+    cwd: root,
+    exclude: ['**/*.test.ts'],
+  });
+  expect(files).toContain('apps/vercel/src/function.ts');
+  const setting = files.filter((file) =>
+    /visitorLimits(:|,$)/m.test(readFileSync(resolve(root, file), 'utf8')),
+  );
+  // Only the server that refuses to run for anyone but this machine.
+  expect(setting).toEqual(['apps/api/dev/server.ts']);
 });
 
 it('names no host outside apps/vercel', () => {

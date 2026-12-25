@@ -30,6 +30,18 @@ const refused = (c: Context) => sendError(c, { error: 'signed-out' });
 /** Of a site without ranked play: nobody is signed in, and nobody can. */
 const unavailable: MiddlewareHandler<SignedIn> = (c) => Promise.resolve(refused(c));
 
+/**
+ * The answer to too many requests, for the two addresses that a browser opens as a page: back to the
+ * game, with a message there, as for every sign-in that fails. Nothing for any other address.
+ */
+export function refuseSignIn(c: Context): Response | undefined {
+  const { signIn, signInCallback } = endpoints;
+  if (c.req.path === signInCallback.path) return c.redirect(returnAddress('/', 'failed'), 302);
+  if (c.req.path !== signIn.path) return undefined;
+  const { returnTo = '/' } = startQuerySchema.safeParse(queryOf(c)).data ?? {};
+  return c.redirect(returnAddress(returnTo, 'failed'), 302);
+}
+
 /** Adds signing in and out, and returns what goes before every endpoint for signed-in players. */
 export function addSignIn(
   app: Hono,

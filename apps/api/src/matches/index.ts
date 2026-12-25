@@ -8,6 +8,7 @@ import type { BotId } from '@bot-arena/contracts';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { Database } from '../database/client.ts';
 import { check, queryOf, sendError } from '../http.ts';
+import { sendRateLimited } from '../rateLimit.ts';
 import type { SignedIn } from '../signIn/index.ts';
 import { listMatches } from './list.ts';
 import { readMatch, readOwnVersion } from './read.ts';
@@ -101,8 +102,7 @@ const readId = (c: Context) =>
   check(c, 'params', endpoints.getMatch.params, { id: c.req.param('id') });
 
 function refuse(c: Context, error: 'replay-mismatch' | 'rate-limited') {
-  if (error === 'rate-limited') c.header('Retry-After', String(RETRY_AFTER));
-  return sendError(c, { error });
+  return error === 'rate-limited' ? sendRateLimited(c, RETRY_AFTER) : sendError(c, { error });
 }
 
 /** An object with more fields whose values are JSON already. */

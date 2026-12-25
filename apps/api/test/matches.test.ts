@@ -230,7 +230,9 @@ it('that would have to wait too long is refused, with the time to try again', as
     },
   });
   const isReachable = () => Promise.resolve(true);
-  const app = createApp({ ...world.options, database: { db: slow, transaction, isReachable } });
+  const database = { db: slow, transaction, isReachable };
+  // As if they came from many visitors.
+  const app = createApp({ ...world.options, database, visitorLimits: 'none' });
   const answers = ids
     .slice(0, MAX_WAITING + 1)
     .map(async (id) => app.request(`/api/matches/${id}`));
@@ -505,7 +507,7 @@ it('everything can be read while many players are ranked', async ({
   );
   const ids = await Promise.all(entrants.map(idOf));
   for (const browser of entrants) expect((await submit(browser)).status).toBe(201);
-  const app = createApp(world.options);
+  const app = createApp({ ...world.options, visitorLimits: 'none' });
   const progress = { done: false };
   let reads = 0;
   const read = async (path: string) => {
