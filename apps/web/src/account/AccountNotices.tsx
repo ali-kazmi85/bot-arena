@@ -9,8 +9,8 @@ import { useAccount } from './useAccount.ts';
 /** Says why signing in didn't work, to a player who just came back from trying. */
 export function SignInNotice({ error, onClose }: { error: SignInError; onClose: () => void }) {
   const account = useAccount();
-  /** `null` until the server has said. */
-  const [isMissing, setIsMissing] = useState(error === 'cancelled' ? false : null);
+  /** Until the server has said, the message is the one that is nearly always right. */
+  const [isMissing, setIsMissing] = useState(false);
   useEffect(() => {
     if (error === 'cancelled') return;
     const stopped = new AbortController();
@@ -23,7 +23,7 @@ export function SignInNotice({ error, onClose }: { error: SignInError; onClose: 
   }, [error]);
 
   // Such as the second of two tabs, or Back to a sign-in that worked.
-  if (account.kind === 'signed-in' || account.kind === 'loading' || isMissing === null) return null;
+  if (account.kind === 'signed-in' || account.kind === 'loading') return null;
   const message = isMissing
     ? signInIsMissing
     : error === 'cancelled'
@@ -39,6 +39,11 @@ export function SignInNotice({ error, onClose }: { error: SignInError; onClose: 
   );
 }
 
-export const SignOutNotice = () => (
-  <Notice message="You couldn’t be signed out, so you’re still signed in. Check your connection, and try again in a minute." />
-);
+/** `isStill` is about the sign-in that couldn't be ended. Another tab can have ended it since. */
+export function SignOutNotice({ isStill }: { isStill: () => boolean }) {
+  const { kind } = useAccount();
+  if (kind === 'signed-out' || !isStill()) return null;
+  return (
+    <Notice message="You couldn’t be signed out, so you’re still signed in. Check your connection, and try again in a minute." />
+  );
+}

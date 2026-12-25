@@ -13,7 +13,8 @@ export function Layout({ signInError = null }: { signInError?: SignInError | nul
   const shown = useRef(address);
   /** The screen that the player came back to from Google, until they close the message or go on. */
   const [troubled, setTroubled] = useState(signInError && address);
-  const [isStuck, setIsStuck] = useState(false);
+  /** Whether the browser still has the sign-in that couldn't be ended. */
+  const [stuck, setStuck] = useState<{ isStill: () => boolean } | null>(null);
 
   // A new page load moves focus to the top of the page, but a route change doesn't: focus would be
   // lost with the link that was followed, and a screen reader would stay silent.
@@ -40,9 +41,13 @@ export function Layout({ signInError = null }: { signInError?: SignInError | nul
           <NavLink to="/replays">Replays</NavLink>
           <NavLink to="/leaderboard">Leaderboard</NavLink>
         </nav>
-        <AccountMenu onSignOutFailed={setIsStuck} />
+        <AccountMenu
+          onSignOutFailed={(isStill) => {
+            setStuck(isStill && { isStill });
+          }}
+        />
       </header>
-      {isStuck && <SignOutNotice />}
+      {stuck && <SignOutNotice isStill={stuck.isStill} />}
       {signInError && troubled === address && (
         <SignInNotice
           error={signInError}

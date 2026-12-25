@@ -14,7 +14,14 @@ import type {
 import { arena1 } from '../../../packages/contracts/src/index.ts';
 import { playMatch } from '../../../packages/engine/src/index.ts';
 import { builtInPrograms, parseScript } from '../../../packages/script/src/index.ts';
-import { changeAccount, header, pretendSession, showAgain, signIn } from './accounts.ts';
+import {
+  changeAccount,
+  header,
+  hearNothing,
+  pretendSession,
+  showAgain,
+  signIn,
+} from './accounts.ts';
 import { hasDatabase } from './database.ts';
 import { addEntrant, addSeries, builtIn, submitAs } from './ladder.ts';
 import { boxOf, KEY, layoutProblems, open, store, stored, textSmallerThan } from './page.ts';
@@ -119,12 +126,6 @@ const allOf = async (page: Page) =>
       JSON.stringify(Object.entries(sessionStorage)),
     ]),
   ]);
-
-/** As in a browser that doesn't tell a page about a cookie that another tab changed. */
-const hearNothing = (page: Page) =>
-  page.addInitScript(() => {
-    Object.defineProperty(window, 'cookieStore', { value: undefined });
-  });
 
 /** Everything that is on the page from now on, even for a moment. */
 async function watchTexts(page: Page): Promise<string[]> {
@@ -485,7 +486,7 @@ test('after the session ended, the match plays and says how to see the rest', as
     await expect(timeline(page)).toBeVisible();
     await expect(yours(page)).toHaveCount(0);
   };
-  // Before the page was opened.
+  // Before the page was opened. A real server is in `accountChanges.spec.ts`.
   await pretendSession(page);
   await open(page, ADDRESS);
   await expectOffer();
