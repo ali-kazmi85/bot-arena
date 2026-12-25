@@ -18,7 +18,7 @@
   align-items: center;
   gap: 16px;
   min-height: 76px;
-  padding: 0 16px;
+  padding: 6px 16px;
   border: 2px solid var(--color-line);
   background: var(--color-surface);
   cursor: pointer;
@@ -34,6 +34,11 @@
 .picker[data-keyboard='true'] .bot:has(:focus) {
   outline: 3px solid var(--color-sensor);
   outline-offset: 3px;
+}
+
+.bot input,
+.bot svg {
+  flex: none;
 }
 
 .bot input {

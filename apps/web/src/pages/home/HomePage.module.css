@@ -58,3 +58,23 @@
   align-items: center;
   gap: 8px;
 }
+
+/* The picture of the arena makes way for the choice, and comes below it. */
+@media (width < 960px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 40px;
+    padding: 24px;
+  }
+
+  /* As big as the first line has room for. */
+  .page h1 {
+    font-size: min(var(--text-hero), 12vw);
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+}
