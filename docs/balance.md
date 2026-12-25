@@ -244,13 +244,13 @@ Each bot played 500 challenges against each rival, so 5,000 matches. The last co
 
 **What else was tried.** The other bots of the tournament were candidates too. These figures are from 2,000 matches each, on the first seeds of the same list.
 
-- **Guard, Lookout, Hoarder and Magpie** wait. Waiting Hunter, the bot that has just learned to beat Patrol, reaches turn 200 in 99%, 98%, 96% and 83% of its matches against them. That is dull to watch, so none of them is a rival.
+- **Guard, Lookout, Hoarder and Magpie** wait. Waiting Hunter, the bot that has just learned to beat Patrol, reaches turn 200 in 100%, 98%, 96% and 84% of its matches against them. That is dull to watch, so none of them is a rival.
 - **Sniper and Ambusher** have the same problem, in 64% and 77% of those matches.
 - **Flanker and Dodger** are too easy. An unedited Hunter wins 53% and 52% of its matches against them, and an unedited Charger 70% against Dodger.
 - **Patrol and Collector** keep moving, and both come from the tournament, unchanged.
 - **Prowler** was written for the ladder, after some variants of the same idea. It isn't in the tournament above.
 
-**Why the last two targets are 6.** A search that changed scripts at random, about 2,000 of them each time, looked for the strongest bot. The best ones won 59% to 65% of their matches against Collector, and 57% to 62% against an earlier variant of Prowler. Against Prowler itself there was no such search, and Stepper's 57.5% is the best that has been measured with this command. With a target of 7, even bots like these would fail about half of their tries, or more.
+**Why the last two targets are 6.** A search looked for the strongest bot. It made one to three random changes to a script at a time and kept the best few of about 2,000, by their wins on 300 seeds. The winner then played 1,500 others, which the figures here are from. The search isn't in the repository, so they can't be reproduced. The best ones won 59% to 65% of their matches against Collector, and 57% to 62% against an earlier variant of Prowler. Against Prowler itself there was no such search, and Stepper's 57.5% is the best that has been measured with this command. With a target of 7, even bots like these would fail about half of their tries, or more.
 
 ## Before and after
 
