@@ -405,18 +405,15 @@ test('dropping a loose block moves neither the palette nor the blocks', async ({
 test('blocks that come loose from an “if” are put beside the list of problems', async ({
   page,
 }) => {
-  const branches = Array.from({ length: 4 }, () => ({ condition: scan, body: [move, shoot] }));
-  const body = [{ type: 'if', branches, else: null }];
-  let id = 0;
-  const numbered = JSON.parse(JSON.stringify(body), (_, value: unknown) => value) as typeof body;
-  for (const statement of numbered) {
-    Object.assign(statement, { id: (id += 1) });
-    for (const branch of statement.branches) {
-      branch.condition = Object.assign(branch.condition, { id: (id += 1) });
-      for (const inside of branch.body) Object.assign(inside, { id: (id += 1) });
-    }
-  }
-  await store(page, { a: blockScript('Mine', { program: { astVersion: 1, body: numbered } }) });
+  // Each node is an object of its own, with the next ID.
+  let id = 1;
+  const next = <Node extends object>(node: Node) => ({ ...node, id: (id += 1) });
+  const branches = Array.from({ length: 4 }, () => ({
+    condition: next(scan),
+    body: [next(move), next(shoot)],
+  }));
+  const body = [{ type: 'if', id: 1, branches, else: null }];
+  await store(page, { a: blockScript('Mine', { program: { astVersion: 1, body } }) });
   await open(page, '/workshop?script=a');
   await page.getByRole('button', { name: 'Remove this “else if”' }).last().click();
   await expect(items(page)).toHaveCount(2);
