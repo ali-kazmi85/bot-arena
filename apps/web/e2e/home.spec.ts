@@ -131,6 +131,18 @@ test.describe('at 1350 px wide, the design’s', () => {
     expect(await layoutProblems(page)).toEqual([]);
   });
 
+  test('cards, also where the system draws text wide enough to wrap', async ({ page }) => {
+    await page.addStyleTag({ content: 'label { letter-spacing: 0.04em }' });
+    const heights = await Promise.all(
+      bots.map(async ({ name, description }) => [
+        (await boxOf(page.getByText(description))).height > 30,
+        (await boxOf(page.locator('label', { hasText: name }))).height,
+      ]),
+    );
+    expect(heights).toContainEqual([true, 76]);
+    expect(new Set(heights.map(([, height]) => height))).toEqual(new Set([76]));
+  });
+
   test('colors', async ({ page }) => {
     const card = await boxOf(page.locator('label', { hasText: 'Charger' }));
     const chosen = await boxOf(page.locator('label', { hasText: 'Hunter' }));

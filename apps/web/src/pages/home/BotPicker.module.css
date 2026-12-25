@@ -18,7 +18,8 @@
   align-items: center;
   gap: 16px;
   min-height: 76px;
-  padding: 6px 16px;
+  /* Room for a description on two lines, since each system draws text slightly wider or narrower. */
+  padding: 2px 16px;
   border: 2px solid var(--color-line);
   background: var(--color-surface);
   cursor: pointer;
