@@ -517,7 +517,7 @@ test('a log that can’t be shown gives a message and no player', async ({ page 
   const { log } = fight;
   const bad: [unknown, RegExp][] = [
     [{ ...log, turns: log.turns.slice(0, 4) }, /damaged or incomplete/],
-    [{ ...log, logVersion: 2 }, /Reload the page to get the latest version/],
+    [{ ...log, logVersion: 3 }, /Reload the page to get the latest version/],
     [null, /damaged or incomplete/],
   ];
   for (const [value, message] of bad) {

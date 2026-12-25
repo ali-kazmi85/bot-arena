@@ -30,6 +30,22 @@ it('finds the hits, the pickups and the end, from the viewer’s side', () => {
   ]);
 });
 
+it('says of the end that energy decided it, with the winner’s color', () => {
+  const end = (match: keyof typeof matchFixtures, cast: Cast) => list(match, cast).at(-1);
+  expect(end('energy-mutual-destruction', { names, you: 'A' })).toBe(
+    '7 cross/you Sentry hit you, You hit Sentry, both bots were destroyed, you won with more energy',
+  );
+  expect(end('energy-mutual-destruction', { names, you: 'B' })).toBe(
+    '7 cross/opponent You hit Hunter, Hunter hit you, both bots were destroyed, Hunter won with more energy',
+  );
+  expect(end('energy-turn-limit', { names })).toBe(
+    '200 gem/energy+flag/opponent Sentry took energy, the turn limit ended the match, Sentry won with more energy',
+  );
+  expect(end('energy-equal', { names })).toBe(
+    '7 cross/neutral Sentry hit Hunter, Hunter hit Sentry, both bots were destroyed',
+  );
+});
+
 describe('placeInRow', () => {
   it('leaves boxes that have room where they belong', () => {
     expect(placeInRow([{ center: 50, width: 20 }], 100)).toEqual([{ left: 40, width: 20 }]);

@@ -46,7 +46,7 @@ test('a submitted version is ranked against the built-in bots and others', async
   expect(matches).toHaveLength(20);
   const [latest] = matches;
   const match = await get(`/api/matches/${latest?.id}`);
-  expect(match.body).toMatchObject({ id: latest?.id, log: { engineVersion: '1.0.0' } });
+  expect(match.body).toMatchObject({ id: latest?.id, log: { engineVersion: '1.1.0' } });
   const trace = `/api/matches/${latest?.id}/trace?bot=${latest?.bot}`;
   expect(await get(trace)).toEqual({ status: 401, body: { error: 'signed-out' } });
   expect(await ask('GET', trace)).toMatchObject({ botName: 'Shooter', script });

@@ -1,4 +1,5 @@
 import {
+  isWonByEnergy,
   MAX_INSTRUCTIONS,
   type BotId,
   type EventLog,
@@ -7,6 +8,7 @@ import {
   type MatchState,
   type MoveFailure,
 } from '@bot-arena/contracts';
+import { energyText } from '../ranked/words.ts';
 import type { Cast } from './cast.ts';
 import { botIn, otherBot } from './turnView.ts';
 
@@ -52,6 +54,13 @@ function obstacle(reason: MoveFailure, other: ReturnType<typeof wordsFor>): Sent
   }
 }
 
+interface Context extends Pick<EventLog, 'logVersion'> {
+  /** The turn's. */
+  events: readonly MatchEvent[];
+  /** The state before the turn. */
+  before: MatchState;
+}
+
 /**
  * What an event means, in words for the player. It only says what the log does. A shot that hit is
  * told by its `hit`, so it gives `null`. That a bot was destroyed is told at the end, because it may
@@ -59,10 +68,10 @@ function obstacle(reason: MoveFailure, other: ReturnType<typeof wordsFor>): Sent
  */
 export function sentenceFor(
   event: MatchEvent,
-  { events, before }: { events: readonly MatchEvent[]; before: MatchState },
+  { events, before, logVersion }: Context,
   cast: Cast,
 ): Sentence | null {
-  if (event.type === 'match-end') return endSentence(event, cast);
+  if (event.type === 'match-end') return endSentence(event, logVersion, cast);
   const { subject, owner, pronoun, has } = wordsFor(cast, event.bot);
   const other = wordsFor(cast, otherBot(event.bot));
   switch (event.type) {
@@ -88,28 +97,58 @@ export function sentenceFor(
   }
 }
 
+/** Why nobody won. A log of version 1 is from before energy broke ties, so it isn't mentioned. */
+const DRAWS = {
+  1: {
+    destroyed: 'Both bots were destroyed, so it’s a draw.',
+    'turn-limit': 'The turn limit was reached with equal health, so it’s a draw.',
+  },
+  2: {
+    destroyed: 'Both bots were destroyed, and both had taken equal energy, so it’s a draw.',
+    'turn-limit':
+      'The turn limit was reached with equal health, and both bots had taken equal energy, so it’s a draw.',
+  },
+} as const;
+
+/** Why energy decided it. The log's schema makes sure that such a match has a winner. */
+function energySentence(winner: BotId | null, cast: Cast): Sentence {
+  if (winner === null) return [];
+  const { subject, pronoun } = wordsFor(cast, winner);
+  return [subject, ` had taken more energy, so ${pronoun} won.`];
+}
+
 function endSentence(
   { winner, reason }: Pick<EventLog['result'], 'winner' | 'reason'>,
+  logVersion: EventLog['logVersion'],
   cast: Cast,
 ): Sentence {
   switch (reason) {
     case 'destroyed': {
-      if (winner === null) return ['Both bots were destroyed, so it’s a draw.'];
+      if (winner === null) return [DRAWS[logVersion][reason]];
       const { subject, was } = wordsFor(cast, otherBot(winner));
       return [subject, ` ${was} destroyed, so `, wordsFor(cast, winner).object, ' won.'];
     }
     case 'turn-limit':
       return winner === null
-        ? ['The turn limit was reached with equal health, so it’s a draw.']
+        ? [DRAWS[logVersion][reason]]
         : [wordsFor(cast, winner).subject, ' won with more health at the turn limit.'];
+    case 'destroyed-energy':
+      return ['Both bots were destroyed. ', ...energySentence(winner, cast)];
+    case 'turn-limit-energy':
+      return ['The turn limit was reached with equal health. ', ...energySentence(winner, cast)];
   }
 }
 
 /** Everything that happened in a turn, in the order that it did. Turn 0 is the start. */
-export function accountOf({ turns, initialState }: EventLog, turn: number, cast: Cast): Sentence[] {
+export function accountOf(
+  { logVersion, turns, initialState }: EventLog,
+  turn: number,
+  cast: Cast,
+): Sentence[] {
   const logged = turns[turn - 1];
   if (!logged) return [['The bots are in place. Nothing has happened yet.']];
-  const context = { events: logged.events, before: turns[turn - 2]?.state ?? initialState };
+  const before = turns[turn - 2]?.state ?? initialState;
+  const context = { events: logged.events, before, logVersion };
   return logged.events.flatMap((event) => {
     const sentence = sentenceFor(event, context, cast);
     return sentence ? [sentence] : [];
@@ -117,7 +156,10 @@ export function accountOf({ turns, initialState }: EventLog, turn: number, cast:
 }
 
 /** The heading over a replay, as in “You lost to Sentry on turn 25”. */
-export function resultHeading({ result: { winner, turns } }: EventLog, cast: Cast): Sentence {
+export function resultHeading(
+  { result: { winner, reason, turns } }: EventLog,
+  cast: Cast,
+): Sentence {
   const first = cast.you ?? winner ?? 'A';
   const { subject } = wordsFor(cast, first);
   const { object } = wordsFor(cast, otherBot(first));
@@ -127,5 +169,7 @@ export function resultHeading({ result: { winner, turns } }: EventLog, cast: Cas
       ? [subject, ' drew with ', object, when]
       : [subject, ' and ', object, ` drew${when}`];
   }
-  return [subject, winner === first ? ' beat ' : ' lost to ', object, when];
+  const isWin = winner === first;
+  const why = isWonByEnergy(reason) ? energyText[isWin ? 'win' : 'loss'] : '';
+  return [subject, isWin ? ' beat ' : ' lost to ', object, when + why];
 }

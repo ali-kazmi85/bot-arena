@@ -227,7 +227,10 @@ export class StartTestStore extends MatchStore<StartTest> {
     return isSame ? last.id : this.add(test);
   }
 
-  /** The last test before this one from the same starts, but with another version of the script. */
+  /**
+   * The last test before this one from the same starts, but with another version of the script. One
+   * by other rules says nothing about what the script's changes did.
+   */
   before(id: string): StartTest | null {
     const tests = this.all();
     const index = tests.findIndex((test) => test.id === id);
@@ -236,7 +239,14 @@ export class StartTestStore extends MatchStore<StartTest> {
     const older = tests
       .slice(index + 1)
       .flatMap(({ found }) => (found.match?.script.id === test.script.id ? [found.match] : []));
-    return older.find((other) => sameStarts(other, test) && !sameScript(other, test)) ?? null;
+    return (
+      older.find(
+        (other) =>
+          other.engineVersion === test.engineVersion &&
+          sameStarts(other, test) &&
+          !sameScript(other, test),
+      ) ?? null
+    );
   }
 }
 

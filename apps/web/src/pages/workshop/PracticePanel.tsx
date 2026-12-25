@@ -1,3 +1,4 @@
+import { MAX_TURNS } from '@bot-arena/contracts';
 import { builtInBots, findBuiltInBot } from '@bot-arena/script/bots';
 import { useId, useRef, useState, type MouseEvent } from 'react';
 import { newSeeds, randomSeed, readSeed } from '../../practice/seed.ts';
@@ -25,6 +26,7 @@ interface Props {
   onSubmit: () => void;
 }
 
+const WINNING = `Destroy the other bot, or have more health after turn ${MAX_TURNS}. On equal health, the bot that took more energy wins.`;
 const SEED_HINT =
   'Sets where bots and energy start. Keep it for the same start again. Walls never move.';
 
@@ -205,6 +207,7 @@ export function PracticePanel(props: Props) {
           </div>
         )}
       </div>
+      <p className={styles.hint}>{WINNING}</p>
     </form>
   );
 }

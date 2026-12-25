@@ -1,0 +1,78 @@
+// Practice matches that a browser kept from engine 1.0.0, as that release stored them (#90). They
+// include ties of both kinds where one bot had taken more energy, which would have a winner now.
+import { isWonByEnergy } from '@bot-arena/contracts';
+import { ENGINE_VERSION } from '@bot-arena/engine';
+import { describe, expect, it } from 'vitest';
+import { accountOf, plainText } from '../replay/account.ts';
+import { openReplay } from '../replay/openReplay.ts';
+import { FakeBrowser } from '../scripts/fakeBrowser.ts';
+import { castOf, newMatch, outcomeOf, playAgain, type PracticeMatch } from './match.ts';
+import recorded from './recorded/practice-1.0.0.json' with { type: 'json' };
+import { MATCH_PREFIX, TEST_PREFIX } from './store.ts';
+import { findWatched, idInTest } from './watched.ts';
+
+const kept = [...recorded.matches, recorded.test];
+function openTab() {
+  const browser = new FakeBrowser();
+  for (const { key, stored } of kept) browser.data.set(key, stored);
+  const { practice, tests } = browser.openTab();
+  return { practiceStore: practice, startTests: tests };
+}
+
+/** What the replay page and the lists do with a stored match. */
+function watch(match: PracticeMatch | null) {
+  const played = match && playAgain(match);
+  if (!played) throw new Error('The match can’t be played.');
+  const cast = castOf(match);
+  const { log, traces } = played;
+  const { replay, problem } = openReplay(log, { cast, traces, script: match.script });
+  expect(problem).toBeNull();
+  expect(Object.keys(replay?.scripts ?? {})).toEqual(['A', 'B']);
+  expect(log.engineVersion).toBe('1.0.0');
+  const end = accountOf(log, log.turns.length, cast).map(plainText).at(-1);
+  return { result: log.result, end };
+}
+
+/** How the same match goes now. */
+const nowOf = ({ seed, opponent, name, script: { id, content } }: PracticeMatch) =>
+  newMatch(id, { name, content }, { seed, opponent });
+
+describe('a practice match from before energy broke ties', () => {
+  it.each(recorded.matches)('opens with the result that it had: $story', ({ key, result }) => {
+    const { found } = findWatched(key.slice(MATCH_PREFIX.length), openTab());
+    const { result: shown, end } = watch(found.match);
+    expect(shown).toEqual(result);
+    expect(end).not.toMatch(/energy/);
+    if (result.winner === null) expect(end).toMatch(/so it’s a draw\.$/);
+  });
+
+  it('includes ties that would have a winner now', () => {
+    const { practiceStore } = openTab();
+    const changed = practiceStore.all().flatMap(({ found: { match } }) => {
+      const now = match && nowOf(match);
+      expect(now?.match.engineVersion).toBe(ENGINE_VERSION);
+      return now && isWonByEnergy(now.result.reason)
+        ? `${now.result.reason} ${now.result.winner}`
+        : [];
+    });
+    expect(changed.sort()).toEqual([
+      ...['destroyed-energy A', 'destroyed-energy B'],
+      ...['turn-limit-energy A', 'turn-limit-energy B'],
+    ]);
+  });
+});
+
+it('a test of ten starts from before keeps its ten results, and each opens', () => {
+  const stores = openTab();
+  const id = recorded.test.key.slice(TEST_PREFIX.length);
+  const { match: test } = stores.startTests.find(id);
+  expect(test?.starts).toHaveLength(10);
+  for (const [index, { outcome, reason, turns }] of test?.starts.entries() ?? []) {
+    const { found, inTest } = findWatched(idInTest(id, index), stores);
+    expect(inTest?.index).toBe(index);
+    const { result } = watch(found.match);
+    expect({ outcome: outcomeOf(result), reason: result.reason, turns: result.turns }).toEqual({
+      ...{ outcome, reason, turns },
+    });
+  }
+});

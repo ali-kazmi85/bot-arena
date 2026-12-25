@@ -34,7 +34,7 @@ it.each<[string, unknown, RegExp]>([
   ['text', JSON.stringify(log), DAMAGED],
   ['a list', [log], DAMAGED],
   ['an empty object', {}, DAMAGED],
-  ['a later format', { ...log, logVersion: 2 }, UNSUPPORTED],
+  ['a later format', { ...log, logVersion: 3 }, UNSUPPORTED],
   ['a later format with other contents', { logVersion: 7, frames: [] }, UNSUPPORTED],
   ['a map from a later release', { ...log, mapId: 'arena-2' }, UNSUPPORTED],
   ['a version that is text', { ...log, logVersion: '1' }, DAMAGED],

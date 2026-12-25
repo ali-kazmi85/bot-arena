@@ -177,6 +177,10 @@ describe('in storage', () => {
     tests.keep(testOf(text('move')));
     const last = tests.keep(testOf(text('move # again')));
     expect(tests.before(last)?.script.content).toEqual(text('move'));
+    // One by the rules of another version says nothing about what the script's change did.
+    const byOldRules = { ...testOf(text('shoot'), { id: 'c' }), engineVersion: '1.0.0' };
+    tests.keep(byOldRules);
+    expect(tests.before(tests.keep(testOf(hunter, { id: 'c' })))).toBeNull();
   });
 
   it('tests make way for matches and scripts, and never push one out', () => {

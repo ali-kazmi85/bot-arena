@@ -61,7 +61,7 @@ test.describe('at 1350 px wide, the design’s', () => {
       'Write it as text',
       'Your bot',
       'Opponent',
-      'Energy, restores 1 health',
+      'Energy, restores 1 health and breaks ties',
     ]);
     await expect(page.getByRole('radio', { name: 'Hunter' })).toBeChecked();
   });

@@ -1,6 +1,6 @@
 import { MATCHES_PER_SERIES, type Series } from '@bot-arena/contracts';
 import { useId, type ReactNode } from 'react';
-import { changeText, outcomes, ratingText } from '../../ranked/words.ts';
+import { changeText, energyNote, energyText, outcomes, ratingText } from '../../ranked/words.ts';
 import { Marks } from '../../ui/Marks.tsx';
 import { BuiltIn } from '../../ui/Table.tsx';
 import { rankedReplayLink } from '../replays/replayLink.ts';
@@ -27,10 +27,13 @@ const columns = [
  */
 export function SeriesTable({ title, series, children }: Props) {
   const id = useId();
+  const played = series.flatMap(({ matches }) => matches);
+  const note = energyNote(played.filter(({ byEnergy }) => byEnergy).length);
   return (
     <section className={styles.series} aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       <p>Select any match to watch it. W is a win, D a draw and L a loss.</p>
+      {note !== null && <p>{note}</p>}
       {children}
       <table role="table" aria-labelledby={id}>
         <thead role="rowgroup">
@@ -60,10 +63,10 @@ export function SeriesTable({ title, series, children }: Props) {
               <td role="cell" className={styles.matches}>
                 <Marks
                   label={`Matches against ${opponent.name}`}
-                  marks={matches.map(({ id: match, outcome }, index) => ({
+                  marks={matches.map(({ id: match, outcome, byEnergy }, index) => ({
                     to: rankedReplayLink(match),
                     outcome,
-                    name: `Match ${index + 1} against ${opponent.name}: ${outcomes[outcome].word}`,
+                    name: `Match ${index + 1} against ${opponent.name}: ${outcomes[outcome].word}${byEnergy ? energyText[outcome] : ''}`,
                   }))}
                 />
               </td>

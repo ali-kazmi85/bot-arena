@@ -586,7 +586,7 @@ const summaryOf = (index: number): MatchSummary => ({
   bot: index % 2 === 0 ? 'A' : 'B',
   opponent: index % 3 === 0 ? sentry : { ...other, name: `rival_${index}` },
   outcome: (['win', 'draw', 'loss'] as const)[index % 3] ?? 'win',
-  reason: index % 3 === 1 ? 'turn-limit' : 'destroyed',
+  reason: index % 3 === 1 ? 'turn-limit' : index === 5 ? 'destroyed-energy' : 'destroyed',
   turns: index % 3 === 1 ? 200 : 25,
 });
 
@@ -621,6 +621,8 @@ test('a player pages through their own ranked matches, the newest first', async 
   await expect(rows(page).first()).toContainText('Sentry built-in bot');
   await expect(rows(page).nth(1)).toContainText('Draw at the turn limit');
   await expect(rows(page).nth(2)).toContainText('Loss on turn 25');
+  await expect(rows(page).nth(2)).not.toContainText('energy');
+  await expect(rows(page).nth(5)).toContainText('Loss on turn 25, with less energy');
   await expect(rows(page).nth(2)).toContainText(/Dec 2\d, 2026/);
   await expect(
     rows(page).nth(1).getByRole('link', { name: 'Watch the match against rival_1, Draw' }),
