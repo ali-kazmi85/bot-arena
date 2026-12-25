@@ -107,19 +107,14 @@ export function addSignIn(
 
   app.post(endpoints.signOut.path, async (c) => {
     const token = cookies.session(c);
-    // If this fails, the cookies stay, so that the player can try again.
     if (token) await endSession(db, token);
-    cookies.clearSession(c);
     return c.body(null, 204);
   });
 
   return async (c, next) => {
     const token = cookies.session(c);
     const playerId = token && (await findPlayerId(db, token, clock()));
-    if (!playerId) {
-      cookies.clearSession(c);
-      return refused(c);
-    }
+    if (!playerId) return refused(c);
     c.set('playerId', playerId);
     return next();
   };

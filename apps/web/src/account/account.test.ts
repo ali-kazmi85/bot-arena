@@ -120,6 +120,8 @@ describe('the account', () => {
     const timers = new Map<() => void, number>();
     const page = {
       cookie,
+      /** As in a browser that doesn't let a page change its cookies. */
+      keepsCookie: false,
       time: 0,
       fetch: (path: string) =>
         new Promise<Response>((resolve, reject) => {
@@ -139,6 +141,10 @@ describe('the account', () => {
     const store = new AccountStore({
       fetch: page.fetch,
       cookies: () => page.cookie,
+      setCookie: (cookie) => {
+        expect(cookie).toBe('bot-arena-signed-in=; Max-Age=0; Path=/; SameSite=Lax');
+        if (!page.keepsCookie) page.cookie = '';
+      },
       now: () => page.time,
       isHidden: () => false,
       wait: (milliseconds, done) => {
@@ -366,6 +372,7 @@ describe('the account', () => {
     await old.answer(200, me);
     expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
 
+    page.cookie = 'bot-arena-signed-in=2';
     void store.look();
     await next().answer(200, me);
     page.time += FRESH_TIME;
@@ -470,12 +477,53 @@ describe('the account', () => {
       expect(await leaving).toBe(true);
     });
 
-    it('signing out ends with the cookie gone, as the server does it', async () => {
-      const { page, store, waiting, done, late } = await during((one) => one.signOut());
-      page.cookie = '';
-      await late.answer(204);
-      expect(await done).toBe(true);
-      expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    it('the browser forgets a sign-in that is over, and never the one that came after it', async () => {
+      const acts: [string, (store: AccountStore) => Promise<unknown>, number, unknown][] = [
+        ['signing out', (one) => one.signOut(), 204, undefined],
+        ['asking who it is', (one) => one.lookAgain(), 401, { error: 'signed-out' }],
+        ['a new name', (one) => one.setName('someone'), 401, { error: 'signed-out' }],
+      ];
+      for (const [name, act, status, body] of acts) {
+        const over = await during(act);
+        await over.late.answer(status, body);
+        await over.done;
+        expect(over.page.cookie, name).toBe('');
+        expect(over.store.getSnapshot().kind, name).toBe('signed-out');
+        // The browser tells the page about the change, and the player comes back to the tab.
+        const account = over.store.getSnapshot();
+        await over.store.look();
+        over.page.time += FRESH_TIME;
+        await over.store.look();
+        expect(over.store.getSnapshot(), name).toBe(account);
+        expect(over.waiting, name).toEqual([]);
+
+        for (const hasNoticed of [true, false]) {
+          const { page, store, next, done, late } = await during(act);
+          page.cookie = SECOND;
+          if (hasNoticed) void store.look();
+          await late.answer(status, body);
+          expect(page.cookie, name).toBe(SECOND);
+          await next().answer(200, other);
+          await done;
+          expect(page.cookie, name).toBe(SECOND);
+          expect(store.getSnapshot(), name).toEqual({ kind: 'signed-in', me: other });
+        }
+
+        // It ended in another tab first.
+        const gone = await during(act);
+        gone.page.cookie = '';
+        await gone.late.answer(status, body);
+        await gone.done;
+        expect(gone.store.getSnapshot(), name).toEqual({ kind: 'signed-out' });
+      }
+    });
+
+    it('a browser that keeps the cookie isn’t asked about it in a loop', async () => {
+      const { page, store, waiting, next } = openPage(FIRST);
+      page.keepsCookie = true;
+      void store.look();
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
       expect(waiting).toEqual([]);
     });
   });
@@ -489,6 +537,26 @@ describe('the account', () => {
       await next().answer(status);
       expect(await out).toBe(false);
       expect(store.getSnapshot().kind).toBe('signed-in');
+    }
+  });
+
+  it('is gone after all if only the answer to signing out got lost', async () => {
+    for (const [status, asks] of [
+      [0, true],
+      [500, true],
+      [403, false],
+      [429, false],
+    ] as const) {
+      const { store, next, waiting } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      const out = store.signOut();
+      await next().answer(status);
+      expect(await out).toBe(false);
+      expect(waiting).toHaveLength(asks ? 1 : 0);
+      if (!asks) continue;
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
     }
   });
 

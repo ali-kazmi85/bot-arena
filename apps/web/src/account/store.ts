@@ -35,7 +35,12 @@ export interface AccountPage extends Clock {
   fetch: (path: string, init?: RequestInit) => Promise<Response>;
   /** Everything a page can read of its cookies. */
   cookies: () => string;
+  /** Changes one of them, as `document.cookie` does. */
+  setCookie: (cookie: string) => void;
 }
+
+/** Random for each sign-in, and gone when nobody is signed in. The server sets it. */
+const HINT = 'bot-arena-signed-in';
 
 /** After this many milliseconds, coming back to the tab asks the server again. */
 export const FRESH_TIME = 60_000;
@@ -134,8 +139,12 @@ export class AccountStore {
       void this.look();
       return true;
     }
-    if (!response?.ok) return false;
-    this.set({ kind: 'signed-out' });
+    if (!response?.ok) {
+      // It can have worked all the same, if only the answer got lost.
+      if (!response || response.status >= 500) void this.lookAgain();
+      return false;
+    }
+    this.end({ kind: 'signed-out' });
     return true;
   };
 
@@ -161,7 +170,7 @@ export class AccountStore {
         this.set({ kind: 'signed-in', me });
         return 'saved';
       }
-      if (refusal === 'signed-out') this.set({ kind: 'signed-out' });
+      if (refusal === 'signed-out') this.end({ kind: 'signed-out' });
       const known = [
         ...(['name-taken', 'name-reserved', 'invalid-request'] as const),
         ...(['rate-limited', 'signed-out'] as const),
@@ -175,7 +184,20 @@ export class AccountStore {
   };
 
   private sessionNow(): string | null {
-    return /(?:^|; )bot-arena-signed-in=([^;]+)/.exec(this.page.cookies())?.[1] ?? null;
+    const cookie = this.page.cookies().split('; ');
+    return cookie.find((one) => one.startsWith(`${HINT}=`))?.slice(HINT.length + 1) || null;
+  }
+
+  /**
+   * The server said that the sign-in on the screen is over. Call it right after `hold` said that the
+   * browser still has that one: it takes away the cookie that says that someone is signed in. The
+   * server can't do that, because its answer would do the same to a newer sign-in that came first.
+   */
+  private end(account: Extract<Account, { kind: 'signed-out' }>): void {
+    this.page.setCookie(`${HINT}=; Max-Age=0; Path=/; SameSite=Lax`);
+    // Also if the browser kept the cookie, so that it isn't taken for a new sign-in.
+    this.session = this.sessionNow();
+    this.set(account);
   }
 
   private async ask(): Promise<void> {
@@ -197,7 +219,8 @@ export class AccountStore {
       this.askedAt = -Infinity;
       return;
     }
-    this.set(account);
+    if (account.kind === 'signed-out') this.end(account);
+    else this.set(account);
   }
 
   /** An answer about an earlier sign-in counts too: it's the same browser that asks too often. */

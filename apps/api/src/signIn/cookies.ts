@@ -9,7 +9,8 @@ import { pageSchema } from './returnTo.ts';
 const SESSION = 'bot-arena-session';
 /**
  * Has no secret. It tells the page whether asking who is signed in makes sense. Its value is a new
- * random one for each sign-in, so that every tab notices when the player can be someone else.
+ * random one for each sign-in, so that every tab notices when the player can be someone else. The
+ * page removes it once it hears that the session is over, unless a newer sign-in has replaced it.
  */
 const HINT = 'bot-arena-signed-in';
 /** One for each sign-in that is under way, so that two tabs don't get in each other's way. */
@@ -31,8 +32,12 @@ export type Pending = Checks & { returnTo: string };
 
 export interface Cookies {
   session: (c: Context) => string | undefined;
+  /**
+   * There is no way to take it back. An answer about a session that ended can arrive after a newer
+   * sign-in, and the browser would remove the new cookies, because it only goes by their names. The
+   * token of a session that ended is worth nothing, and the next sign-in replaces it.
+   */
   setSession: (c: Context, token: string, seconds: number) => void;
-  clearSession: (c: Context) => void;
   /** Remembers a sign-in in this browser, until it comes back from Google. */
   setPending: (c: Context, pending: Pending, now: Date) => Promise<void>;
   /**
@@ -62,10 +67,6 @@ export function createCookies(siteUrl: string, clientSecret: string): Cookies {
     setSession(c, token, seconds) {
       setCookie(c, prefix + SESSION, token, { ...hidden, maxAge: seconds });
       setCookie(c, HINT, randomUUID(), { ...shared, maxAge: seconds });
-    },
-    clearSession(c) {
-      deleteCookie(c, prefix + SESSION, hidden);
-      deleteCookie(c, HINT, shared);
     },
     async setPending(c, pending, now) {
       // Browsers send the oldest first.

@@ -6,6 +6,9 @@ import { AccountStore, type Account } from './store.ts';
 export const accountStore = new AccountStore({
   fetch: (path, init) => window.fetch(path, init),
   cookies: () => document.cookie,
+  setCookie: (cookie) => {
+    document.cookie = cookie;
+  },
   ...browserClock,
 });
 
