@@ -540,6 +540,60 @@ describe('the account', () => {
     }
   });
 
+  it.each([
+    // Such as a site whose settings are wrong for a while.
+    [500, { error: 'internal' }],
+    // A proxy's own answers.
+    [401, undefined],
+    [401, null],
+    [401, 'Log in'],
+    [401, { error: 'unauthorized' }],
+    [200, 'Log in'],
+  ])('is only gone if the API itself says so, and not after %s %j', async (status, body) => {
+    const fresh = openPage();
+    void fresh.store.look();
+    await fresh.next().answer(status, body);
+    expect(fresh.store.getSnapshot()).toEqual({ kind: 'unavailable' });
+    expect(fresh.page.cookie).toBe('bot-arena-signed-in=1');
+
+    const { page, store, next } = openPage();
+    void store.look();
+    await next().answer(200, me);
+    void store.lookAgain();
+    await next().answer(status, body);
+    const naming = store.setName('someone');
+    await next().answer(status, body);
+    expect(await naming).toBe('failed');
+    const leaving = store.signOut();
+    await next().answer(status, body);
+    expect(await leaving).toBe(false);
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+    expect(page.cookie).toBe('bot-arena-signed-in=1');
+  });
+
+  it('is asked for anew after a lost sign-out, whatever an older answer says', async () => {
+    for (const isOldFirst of [true, false]) {
+      const { page, store, next } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      page.time += FRESH_TIME;
+      let isKnown = false;
+      void store.look().then(() => (isKnown = true));
+      const old = next();
+      const out = store.signOut();
+      await next().answer(0);
+      expect(await out).toBe(false);
+      const fresh = next();
+      if (isOldFirst) await old.answer(200, me);
+      // Whoever waited for the older one has to wait for this one.
+      expect(isKnown).toBe(false);
+      await fresh.answer(401, { error: 'signed-out' });
+      if (!isOldFirst) await old.answer(200, me);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(page.cookie).toBe('');
+    }
+  });
+
   it('is gone after all if only the answer to signing out got lost', async () => {
     for (const [status, asks] of [
       [0, true],

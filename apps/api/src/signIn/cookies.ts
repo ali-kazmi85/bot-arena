@@ -21,6 +21,13 @@ const MAX_PENDING = 4;
 /** How long a player can take at Google, in seconds. Enough to find a phone for a second step. */
 export const SIGN_IN_TIME = 15 * 60;
 
+/**
+ * Whether the browser has a session as far as it knows. For a site that can't check it, and doesn't
+ * know its own address either, so it looks for both names that the cookie can have.
+ */
+export const mayHaveSession = (c: Context): boolean =>
+  ['', '__Host-'].some((prefix) => getCookie(c, prefix + SESSION));
+
 const pendingSchema = z.strictObject({
   state: z.string(),
   nonce: z.string(),

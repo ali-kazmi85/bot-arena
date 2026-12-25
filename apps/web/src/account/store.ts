@@ -110,12 +110,19 @@ export class AccountStore {
         if (this.asking === asking) this.asking = undefined;
       }));
       await asking;
+      // A newer request can have taken its place, and only that one's answer counts.
+      await this.asking;
     }
   };
 
-  /** The same, but it always asks the server: something else it said doesn't fit what is known. */
+  /**
+   * The same, but it always asks the server: something else it said doesn't fit what is known. An
+   * answer that is still on its way can be from before that, so it doesn't count.
+   */
   readonly lookAgain = (): Promise<void> => {
     this.askedAt = -Infinity;
+    this.asking = undefined;
+    this.change += 1;
     return this.look();
   };
 
@@ -139,7 +146,8 @@ export class AccountStore {
       void this.look();
       return true;
     }
-    if (!response?.ok) {
+    // Nothing else is the API's own answer that it worked, such as the page of a proxy.
+    if (response?.status !== 204) {
       // It can have worked all the same, if only the answer got lost.
       if (!response || response.status >= 500) void this.lookAgain();
       return false;
@@ -238,10 +246,13 @@ export class AccountStore {
 
   private async whoIsSignedIn(): Promise<Account> {
     const response = await this.send('/api/me');
-    // It's only asked about a browser that has a sign-in.
-    if (response?.status === 401) return { kind: 'signed-out', hasExpired: true };
     try {
       if (response?.ok) return { kind: 'signed-in', me: await readMe(response) };
+      // It's only asked about a browser that has a sign-in. Without these words, the answer isn't
+      // the API's, such as a proxy's own 401, and says nothing about the session.
+      if (response?.status === 401 && (await readRefusal(response)) === 'signed-out') {
+        return { kind: 'signed-out', hasExpired: true };
+      }
     } catch {
       // Not an answer that this version knows, or the download failed.
     }
