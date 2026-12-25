@@ -37,12 +37,17 @@ export const seriesSchema = z
     /** In the order they were played. */
     matches: z
       .array(
-        z.strictObject({
-          id: idSchema,
-          outcome: outcomeSchema,
-          /** Only there if the winner won because it took more energy. */
-          byEnergy: z.literal(true).optional(),
-        }),
+        z
+          .strictObject({
+            id: idSchema,
+            outcome: outcomeSchema,
+            /** Only there if the winner won because it took more energy. */
+            byEnergy: z.literal(true).optional(),
+          })
+          .refine(({ outcome, byEnergy }) => !(byEnergy && outcome === 'draw'), {
+            path: ['byEnergy'],
+            error: 'Energy can’t have decided a draw.',
+          }),
       )
       .length(MATCHES_PER_SERIES),
     /** 1 for a win and 0.5 for a draw. */

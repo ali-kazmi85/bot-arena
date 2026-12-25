@@ -3,11 +3,14 @@ import { apiExamples } from '../../fixtures/index.ts';
 import {
   apiErrors,
   endpoints,
+  endReasonSchema,
   invalidRequest,
+  matchSummarySchema,
   MAX_BODY_BYTES,
+  outcomeSchema,
   seriesSchema,
 } from '../../src/index.ts';
-import type { ApiErrorCode, Endpoint, EndpointName } from '../../src/index.ts';
+import type { ApiErrorCode, Endpoint, EndpointName, Outcome } from '../../src/index.ts';
 
 type Container = Record<string, unknown>;
 
@@ -316,15 +319,41 @@ describe('parts that must agree', () => {
   });
 });
 
+const worth = { win: 1, draw: 0.5, loss: 0 };
+
 it('says of a match in a series that energy won it, or says nothing', () => {
   const [, halfway] = apiExamples.getVersion.success;
   const [series] = halfway?.ranking.series ?? [];
   if (!series) throw new Error('An example is missing.');
   const [first, ...rest] = series.matches;
-  const accepts = (change: object) =>
-    seriesSchema.safeParse({ ...series, matches: [{ ...first, ...change }, ...rest] }).success;
-  expect([accepts({}), accepts({ byEnergy: true })]).toEqual([true, true]);
+  const others = rest.reduce((sum, { outcome }) => sum + worth[outcome], 0);
+  const accepts = (change: object, outcome: Outcome = 'win') => {
+    const matches = [{ ...first, outcome, ...change }, ...rest];
+    return seriesSchema.safeParse({ ...series, matches, points: others + worth[outcome] }).success;
+  };
+  for (const outcome of outcomeSchema.options) {
+    expect(accepts({}, outcome), outcome).toBe(true);
+    // Nobody won a draw, so energy didn't decide it.
+    expect(accepts({ byEnergy: true }, outcome), outcome).toBe(outcome !== 'draw');
+  }
   for (const byEnergy of [false, null, 1, 'true', '', {}, []]) {
     expect(accepts({ byEnergy }), JSON.stringify(byEnergy)).toBe(false);
   }
+});
+
+it('lists a match with any outcome and reason, except a draw that energy decided', () => {
+  const [list] = apiExamples.listMatches.success;
+  const accepted = endReasonSchema.options.flatMap((reason) =>
+    outcomeSchema.options
+      .filter(
+        (outcome) => matchSummarySchema.safeParse({ ...list?.matches[0], outcome, reason }).success,
+      )
+      .map((outcome) => `${reason} ${outcome}`),
+  );
+  expect(accepted.sort()).toEqual([
+    ...['destroyed draw', 'destroyed loss', 'destroyed win'],
+    ...['destroyed-energy loss', 'destroyed-energy win'],
+    ...['turn-limit draw', 'turn-limit loss', 'turn-limit win'],
+    ...['turn-limit-energy loss', 'turn-limit-energy win'],
+  ]);
 });
