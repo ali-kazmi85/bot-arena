@@ -221,9 +221,10 @@ function SubmitForm({ me, id, botName, program, onMessage }: FormProps) {
     if (result.kind === 'submitted') {
       // The header and this screen know the player's active version from it.
       void accountStore.lookAgain();
+      // Also for a player who has left this screen, so that no other one tells the results.
+      if (isStill()) unseen.start(result.id, 0);
       if (!isHere.current) return null;
       handover.submitted = result.id;
-      unseen.start(result.id, 0);
       const state: BotLinkState = { script: id };
       // Back leads here and not to Google. The button then says that this script was submitted.
       void navigate(versionLink(result.id), { state });
