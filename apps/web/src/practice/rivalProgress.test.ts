@@ -1,8 +1,11 @@
+import { builtInPrograms } from '@bot-arena/script';
 import { rivals } from '@bot-arena/script/rivals';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
 import { firstOpponent } from './firstOpponent.ts';
+import { newMatch } from './match.ts';
 import { isUnlocked, ladderOf, nextRival, PROGRESS_KEY } from './rivalProgress.ts';
+import { STARTS } from './startTest.ts';
 
 const statuses = (...beaten: string[]) => ladderOf(new Set(beaten)).map(({ status }) => status);
 
@@ -109,6 +112,50 @@ describe('progress', () => {
     expect(progress.beat('prowler')).toBe(true);
     expect(progress.hasUnsaved()).toBe(false);
     expect(browser.openTab().progress.getSnapshot().size).toBe(3);
+  });
+});
+
+describe('progress in nearly full storage', () => {
+  const content = { type: 'blocks', program: builtInPrograms.hunter } as const;
+  const script = { name: 'Mine', content };
+  const seeds = Array.from({ length: STARTS }, (_, index) => `00000${index}`);
+  const played = newMatch('a', script, { opponent: 'patrol', seed: '000001' });
+  if (!played) throw new Error('The match can’t be played.');
+  const { seed, checksum, ...shared } = played.match;
+  const starts = seeds.map((one) => ({
+    ...{ seed: one, checksum, outcome: 'win' as const, reason: 'destroyed' as const, turns: 9 },
+  }));
+  const full = () => {
+    const browser = new FakeBrowser();
+    const tab = browser.openTab();
+    const close = () => (browser.quota = [...browser.data].flat().join('').length);
+    return { browser, close, ...tab };
+  };
+  const challenge = { ...shared, opponent: 'patrol' as const, starts, shown: STARTS };
+
+  it('takes the room of a test, then of an older challenge, then of a match', () => {
+    const { browser, close, practice, tests, challenges, progress, store } = full();
+    store.add(script);
+    practice.add({ ...shared, seed, checksum });
+    challenges.add(challenge);
+    const last = challenges.add(challenge);
+    tests.add({ ...shared, starts });
+    const left = () => [tests, challenges, practice].map((kept) => kept.all().length);
+    const forget = () => {
+      browser.data.delete(PROGRESS_KEY);
+      close();
+      return progress.beat('patrol');
+    };
+    expect(left()).toEqual([1, 2, 1]);
+    expect([forget(), left()]).toEqual([true, [0, 2, 1]]);
+    expect([forget(), left()]).toEqual([true, [0, 1, 1]]);
+    expect([forget(), left()]).toEqual([true, [0, 1, 0]]);
+    expect([...browser.openTab().progress.getSnapshot()]).toEqual(['patrol']);
+    // The last challenge is on the screen, and a script is never lost to this.
+    expect(forget()).toBe(false);
+    expect(progress.hasUnsaved()).toBe(true);
+    expect(challenges.last()?.id).toBe(last);
+    expect(store.getSnapshot().scripts).toHaveLength(1);
   });
 });
 

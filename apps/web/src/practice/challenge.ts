@@ -26,6 +26,10 @@ export const shownOf = ({ starts, shown }: Challenge) => starts.slice(0, shown);
 /** Wins, draws and losses among the results that the player has seen. */
 export const countShown = (challenge: Challenge) => countOf({ starts: shownOf(challenge) });
 
+/** Whether the results that the player has seen are enough, which can be before the last one. */
+export const isReached = (challenge: Challenge) =>
+  countShown(challenge).win >= rivalOf(challenge).target;
+
 /** Whether the target was reached, or `null` until every result has been seen. */
 export const hasBeaten = (challenge: Challenge): boolean | null =>
-  isOver(challenge) ? countShown(challenge).win >= rivalOf(challenge).target : null;
+  isOver(challenge) ? isReached(challenge) : null;

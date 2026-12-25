@@ -1,6 +1,6 @@
 // The ladder of rivals: who is on it, how a challenge goes, and what it keeps secret.
 import { expect, type Page } from '@playwright/test';
-import { builtInBots, rivals } from '../../../packages/script/src/index.ts';
+import { builtInBots, rivals, type RivalId } from '../../../packages/script/src/index.ts';
 import {
   CHALLENGE_KEY,
   challenge,
@@ -54,7 +54,12 @@ const take = (page: Page, name: string) =>
 const squares = (page: Page) =>
   page.getByRole('list', { name: 'Matches of the challenge' }).getByRole('listitem');
 const turned = (page: Page) => squares(page).getByRole('link');
-const count = (page: Page) => page.getByRole('main').getByRole('status').last();
+const results = (page: Page) => page.getByRole('region', { name: / against / });
+const count = (page: Page) => results(page).locator('p').first();
+/** What a screen reader hears. */
+const heard = (page: Page) => page.getByRole('main').getByRole('status').first();
+const improve = (page: Page) => results(page).getByRole('link', { name: 'Improve this bot' });
+const submit = (page: Page) => results(page).getByRole('link', { name: 'Submit to ranked play' });
 const showAll = (page: Page) => page.getByRole('button', { name: 'Show all' });
 const statuses = async (page: Page) =>
   (await cards(page).allInnerTexts()).map((text) => /Locked|Open|Beaten/.exec(text)?.[0]);
@@ -135,9 +140,8 @@ test('beating a rival takes its target, turned over one at a time, and opens the
   await expect.poll(() => statuses(page)).toEqual(['Beaten', 'Open', 'Locked']);
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen.length).toBeGreaterThan(10);
-  expect(seen.filter((text) => /You beat|Beaten|short of|Challenge Collector/.test(text))).toEqual(
-    [],
-  );
+  const ends = /You beat|Beaten|So close|It takes|No win|Improve this|Challenge Collector/;
+  expect(seen.filter((text) => ends.test(text))).toEqual([]);
 
   // It's still so after a reload, and in the workshop.
   await page.reload();
@@ -165,7 +169,7 @@ test('missing the target unlocks nothing, and the player can try again from new 
       0,
     );
     await showAll(page).click({ timeout: 20_000 });
-    await expect(count(page)).toContainText('short of the 7 it takes to beat Patrol');
+    await expect(count(page)).toContainText(/No win against Patrol|It takes 7 wins|So close!/);
     await expect.poll(() => statuses(page)).toEqual(['Open', 'Locked', 'Locked']);
     expect((await beatenIn(page)).beaten).toEqual([]);
     seeds.push((await turned(page).first().getAttribute('aria-label')) ?? '');
@@ -174,13 +178,20 @@ test('missing the target unlocks nothing, and the player can try again from new 
 });
 
 /** Pairs that are the same up to a square, and differ from there on in what they lead to. */
-const pairs = [
+const pairs: { why: string; results: string[]; from: number; rival?: RivalId }[] = [
   { why: 'the last square decides', results: ['WWWWWWLLLW', 'WWWWWWLLLL'], from: 9 },
   { why: 'the target is reached early', results: ['WWWWWWWLLL', 'WWWWWWWWWW'], from: 7 },
+  { why: 'after it was reached', results: ['WWWWWWWDDL', 'WWWWWWWDDW'], from: 9 },
+  { why: 'a near miss or a clear one', results: ['WWWWLLLLLL', 'WWWWLLLLLW'], from: 9 },
+  { why: 'no win at all', results: ['LLLLLLLLLL', 'LLLLLLLLLW'], from: 9 },
+  {
+    ...{ why: 'the last rival', results: ['WWWWWLLLLW', 'WWWWWLLLLL'], from: 9 },
+    rival: 'prowler',
+  },
   { why: 'it’s out of reach early', results: ['LLLLDDDDDD', 'LLLLWWWWWW'], from: 4 },
   { why: 'from the start', results: ['WWWWWWWWWW', 'LLLLLLLLLL'], from: 0 },
 ];
-for (const { why, results, from } of pairs) {
+for (const { why, results, from, rival = 'patrol' } of pairs) {
   test(`nothing on the page tells what is under a square: ${why}`, async ({ page }) => {
     const pages: string[][] = [];
     for (const each of results) {
@@ -188,11 +199,15 @@ for (const { why, results, from } of pairs) {
       await page.evaluate(() => {
         localStorage.clear();
       });
-      await openWith(page, { [key]: challenge(each) });
+      const before = rival === 'patrol' ? [] : ['patrol', 'collector'];
+      await openWith(page, {
+        [key]: challenge(each, 0, rival),
+        [PROGRESS_KEY]: progress(...before),
+      });
       const steps: string[] = [];
       for (let shown = 0; shown <= from; shown += 1) {
         await expect(turned(page)).toHaveCount(shown);
-        expect((await beatenIn(page)).beaten).toEqual([]);
+        expect((await beatenIn(page)).beaten).toEqual(before);
         steps.push(await everything(page));
         await page.clock.runFor(500);
       }
@@ -316,7 +331,7 @@ test('with less motion, the results are there at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWith(page, { [key]: challenge('WWWWWWLLLL') });
   await expect(turned(page)).toHaveCount(10);
-  await expect(count(page)).toContainText('That’s 1 win short of the 7');
+  await expect(count(page)).toContainText('So close! 1 more win would have beaten Patrol.');
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   // The setting can change while they're being turned over.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -529,6 +544,137 @@ test('a script that can’t run is told why, and one that is gone too', async ({
   await panel(page).getByRole('button', { name: 'Rivals: Patrol is next' }).click();
   await expect(take(page, 'Patrol')).toBeEnabled();
   expect(Object.values(await stored(page)).join()).toContain('turn right');
+});
+
+test('each way to end has its own words, and the next step beside it', async ({ page }) => {
+  const all = ['patrol', 'collector', 'prowler'] as const;
+  for (const [results, says, shows] of [
+    ['WWWWWWDLLL', 'So close! 1 more win would have beaten Patrol.', 'improve'],
+    ['WWWWWLLLLL', 'So close! 2 more wins would have beaten Patrol.', 'improve'],
+    ['WWWWLLLLLL', 'It takes 7 wins to beat Patrol', 'improve'],
+    ['DDDLLLLLLL', 'No win against Patrol this time.', 'improve'],
+    ['WWWWWWWLLL', 'You beat Patrol! Collector is the next rival.', 'nothing'],
+  ] as const) {
+    await openWith(page, { [key]: challenge(results, 9) });
+    await expect(count(page)).toContainText('1 start left.');
+    await expect(improve(page).or(submit(page))).toHaveCount(0);
+    await page.clock.runFor(500);
+    await expect(count(page)).toContainText(says);
+    await expect(improve(page)).toHaveCount(shows === 'improve' ? 1 : 0);
+    await expect(submit(page)).toHaveCount(0);
+    await put(page, { [PROGRESS_KEY]: progress() });
+  }
+  // The last rival, and then a miss against one that was beaten before.
+  await openWith(page, {
+    [PROGRESS_KEY]: progress(...all.slice(0, 2)),
+    [key]: challenge('WWWWWWLLLL', 9, 'prowler'),
+  });
+  await expect(count(page)).toHaveText(
+    'Loss. 6 wins, so you’ve reached the target of 6! 1 start left.',
+  );
+  await expect(submit(page)).toHaveCount(0);
+  await page.clock.runFor(500);
+  await expect(count(page)).toContainText(
+    'You beat Prowler! You’ve beaten every rival. In ranked play,',
+  );
+  await submit(page).click();
+  await arrive(page, 'Submit Mine');
+  await openWith(page, { [PROGRESS_KEY]: progress(...all), [key]: challenge('WWWWWWLLLL', 10) });
+  await expect(submit(page)).toHaveCount(0);
+  await expect(improve(page)).toBeVisible();
+});
+
+test('the target is celebrated as soon as the squares say so', async ({ page }) => {
+  await openWith(page, { [key]: challenge('WWWWWWWLLL', 6) });
+  const color = () => count(page).evaluate((element) => getComputedStyle(element).color);
+  const before = await color();
+  const { y } = await boxOf(squares(page).first());
+  await page.clock.runFor(500);
+  await expect(count(page)).toHaveText(
+    'Win. 7 wins, so you’ve reached the target of 7! 3 starts left.',
+  );
+  expect(await color()).not.toBe(before);
+  // The ladder waits for the last square.
+  expect(await statuses(page)).toEqual(['Open', 'Locked', 'Locked']);
+  await expect(take(page, 'Patrol')).toBeDisabled();
+  expect((await boxOf(squares(page).first())).y).toBe(y);
+});
+
+test('after a miss, the script that played is one step away, on a phone too', async ({ page }) => {
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await openWith(page, { [key]: challenge('LLLWWWWWWL', 7) });
+    await expect(showAll(page)).toBeInViewport({ ratio: 1 });
+    await showAll(page).dblclick();
+    // The second click was where the link is now.
+    await expect(count(page)).toContainText('So close!');
+    await expect(page).toHaveURL(RIVALS);
+    for (const one of [improve(page), count(page), squares(page).first()]) {
+      await expect(one).toBeInViewport({ ratio: 1 });
+    }
+    await page.evaluate(() => {
+      scrollTo(0, 0);
+    });
+    expect(await layoutProblems(page)).toEqual([]);
+    await improve(page).click();
+    await expect(page).toHaveURL('/workshop?script=a');
+  }
+  // From another script's page, it's still the one that played.
+  await store(page, { b: textScript('Other', 'move') });
+  await put(page, { [key]: challenge('LLLWWWWWWL', 10) });
+  await openStill(page, '/workshop/rivals?script=b');
+  await expect(improve(page)).toHaveAttribute('href', '/workshop?script=a');
+  await page.evaluate(() => {
+    localStorage.removeItem('bot-arena:script:a');
+  });
+  await openStill(page, '/workshop/rivals?script=b');
+  await expect(improve(page)).toHaveAttribute('href', '/workshop?script=b');
+});
+
+test('a screen reader has time for each sentence, and always hears the result', async ({
+  page,
+}) => {
+  await openWith(page, { [key]: challenge('WLWWWLWWWL') });
+  const said: { text: string; at: number }[] = [];
+  for (let step = 0; step <= 12; step += 1) {
+    const text = await heard(page).innerText();
+    if (said.at(-1)?.text !== text) said.push({ text, at: step });
+    await page.clock.runFor(500);
+  }
+  expect(said).toEqual([
+    { text: 'Playing 10 matches against Patrol. 7 wins needed.', at: 0 },
+    { text: 'After 5 matches: 4 wins so far, 7 needed.', at: 5 },
+    { text: expect.stringContaining('You beat Patrol!') as unknown, at: 10 },
+  ]);
+  // Only there is anything announced.
+  await expect(results(page).locator('[role=status], [aria-live]')).toHaveCount(0);
+  // An old result is part of the page, and no news.
+  await openStill(page, RIVALS);
+  await expect(count(page)).toContainText('You beat Patrol!');
+  await expect(heard(page)).toHaveText('');
+  // “Show all” and less motion skip the middle, but not the end.
+  await openWith(page, { [key]: challenge('LLLLLLLLLL') });
+  await showAll(page).click();
+  await expect(heard(page)).toContainText('No win against Patrol this time.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWith(page, { [key]: challenge('WWWWWWLLLL') });
+  await expect(heard(page)).toContainText('So close!');
+});
+
+test('a bot like Charger is told what else it needs', async ({ page }) => {
+  const extra = cards(page).first().getByText('Have it turn left when radar says left, too.');
+  for (const [text, isTold] of [
+    [builtInBots[0].text, true],
+    [builtInBots[2].text, false],
+  ] as const) {
+    await store(page, { a: textScript('Mine', text) });
+    await open(page, RIVALS);
+    await expect(extra).toHaveCount(isTold ? 1 : 0);
+    expect(await layoutProblems(page)).toEqual([]);
+  }
 });
 
 test('it fits at every width, before, during and after a challenge', async ({ page }) => {

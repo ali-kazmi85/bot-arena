@@ -1,10 +1,10 @@
 import type { Outcome } from '@bot-arena/contracts';
-import { builtInPrograms, rivalPrograms } from '@bot-arena/script';
+import { builtInPrograms, parseScript, rivalPrograms } from '@bot-arena/script';
 import { rivals } from '@bot-arena/script/rivals';
 import { describe, expect, it } from 'vitest';
 import { mayReveal } from '../replay/cast.ts';
 import { openReplay } from '../replay/openReplay.ts';
-import { challengeNote, challengeText } from '../pages/rivals/words.ts';
+import { challengeNote, challengeText, extraHint, heardText } from '../pages/rivals/words.ts';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
 import { challengeSchema, hasBeaten, isOver, type Challenge } from './challenge.ts';
 import { castOf, newMatch, playAgain } from './match.ts';
@@ -44,11 +44,15 @@ describe('a challenge', () => {
   });
 
   it('says only what is turned over, for every result that the others can have', () => {
-    for (const seen of ['', 'W', 'WWWWWWW', 'WDLWDLWDL']) {
+    for (const seen of ['', 'W', 'WWWWWWW', 'WWWWWWWWL', 'LLLLLLLLL', 'WDLWDLWDL']) {
       const rest = STARTS - seen.length;
       const texts = ['W', 'D', 'L'].map((other) => {
         const challenge = challengeOf(seen + other.repeat(rest), seen.length);
-        return [challengeText(challenge, new Set()), challengeNote(challenge)];
+        const none = new Set<string>();
+        return [
+          ...[challengeText(challenge, none), heardText(challenge, none)],
+          challengeNote(challenge),
+        ];
       });
       expect(new Set(texts.map((text) => JSON.stringify(text))).size).toBe(1);
     }
@@ -60,14 +64,69 @@ describe('a challenge', () => {
     expect(at('WWWWWLLLLL', 0)).toBe('0 wins so far, 7 needed. 10 starts left.');
     expect(at('WLLLLLLLLL', 1)).toBe('Win. 1 win so far, 7 needed. 9 starts left.');
     expect(at('WLLLLLLLLL', 9)).toBe('Loss. 1 win so far, 7 needed. 1 start left.');
-    expect(at('WWWWWWDLLL', 10)).toMatch(
-      /^6 wins, 1 draw, 3 losses\. That’s 1 win short of the 7 it takes to beat Patrol\./,
+    // The target is reached with starts left.
+    expect(at('WWWWWWLWLL', 7)).toBe('Loss. 6 wins so far, 7 needed. 3 starts left.');
+    expect(at('WWWWWWLWLL', 8)).toBe(
+      'Win. 7 wins, so you’ve reached the target of 7! 2 starts left.',
+    );
+    expect(at('WWWWWWLWLL', 9)).toBe(
+      'Loss. 7 wins, so you’ve reached the target of 7! 1 start left.',
+    );
+    const again = 'Change your bot, then try again from ten new starts.';
+    expect(at('WWWWWWDLLL', 10)).toBe(
+      `6 wins, 1 draw, 3 losses. So close! 1 more win would have beaten Patrol. ${again}`,
+    );
+    expect(at('WWWWWDLLLL', 10)).toContain('So close! 2 more wins would have beaten Patrol.');
+    for (const results of ['WWWWDLLLLL', 'WLLLLLLLLL']) {
+      const said = at(results, 10);
+      expect(said).toContain(
+        `It takes 7 wins to beat Patrol, so there’s still some way to go. ${again}`,
+      );
+      expect(said).not.toContain('close');
+    }
+    expect(at('DLLLLLLLLL', 10)).toBe(
+      `0 wins, 1 draw, 9 losses. No win against Patrol this time. Its hint is a good place to start. ${again}`,
     );
     expect(at('WWWWWWWDDL', 10, 'patrol')).toMatch(
       /You beat Patrol! Collector is the next rival\./,
     );
     const all = rivals.map(({ id }) => id);
     expect(at('WWWWWWWDDL', 10, ...all)).toMatch(/You’ve beaten every rival\./);
+  });
+
+  it('is heard in three sentences, and the last one is the result', () => {
+    const heard = (results: string) =>
+      Array.from({ length: STARTS + 1 }, (_, shown) =>
+        heardText(challengeOf(results, shown), new Set()),
+      );
+    for (const results of ['WWWWWWWWWW', 'WLWLDDWLLL', 'LLLLLLLLLL']) {
+      const all = heard(results);
+      const wins = results.slice(0, 5).replaceAll(/[^W]/g, '').length;
+      expect(new Set(all.slice(0, 5))).toEqual(
+        new Set(['Playing 10 matches against Patrol. 7 wins needed.']),
+      );
+      expect(new Set(all.slice(5, 10))).toEqual(
+        new Set([`After 5 matches: ${wins} wins so far, 7 needed.`]),
+      );
+      expect(all[10]).toBe(challengeText(challengeOf(results, STARTS), new Set()));
+    }
+  });
+
+  it('Patrol has one more hint for a bot that looks to one side only, as Charger does', () => {
+    const extra = (text: string) => extraHint('patrol', parseScript(text).program);
+    const { charger, sentry, hunter } = builtInPrograms;
+    expect(extraHint('patrol', charger)).toMatch(/turn left when radar says left/);
+    expect(extraHint('collector', charger)).toBeNull();
+    for (const program of [sentry, hunter, null]) expect(extraHint('patrol', program)).toBeNull();
+    const looks = (...sides: string[]) =>
+      sides.map((side) => `if radar is ${side} { shoot }`).join(' ');
+    // Wherever the conditions are.
+    expect(extra(`loop { loop 2 { ${looks('ahead')} } if scan is wall { move } }`)).not.toBeNull();
+    expect(extra(`loop { ${looks('ahead')} else { move ${looks('left')} } }`)).toBeNull();
+    expect(extra(`loop { ${looks('ahead', 'right')} move }`)).toBeNull();
+    // It stands still, so it doesn't walk into trouble.
+    expect(extra(`loop { ${looks('ahead')} turn right }`)).toBeNull();
+    expect(extra('')).toBeNull();
   });
 
   it('is kept with what has been seen, which never goes back', () => {

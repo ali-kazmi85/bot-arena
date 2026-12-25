@@ -23,7 +23,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 24px;
-  min-height: 48px;
+  min-height: 56px;
 }
 
 .count {
@@ -32,8 +32,18 @@
   font-size: var(--text-large);
 }
 
+/* From the moment that the squares say so. */
+.reached {
+  color: var(--color-energy);
+  font-weight: 600;
+}
+
 /* Two rows on a phone, so that a finger hits the right one. */
 @media (width < 560px) {
+  .count {
+    scroll-margin: 16px;
+  }
+
   .row ol {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

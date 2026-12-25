@@ -1,5 +1,6 @@
 import { rivals, type Rival, type RivalId } from '@bot-arena/script/rivals';
 import { z } from 'zod';
+import { isQuotaError } from '../scripts/store.ts';
 import type { OpponentId } from './opponents.ts';
 
 export const PROGRESS_KEY = 'bot-arena:rivals';
@@ -50,16 +51,25 @@ function parse(raw: string | null): string[] {
 export class RivalProgress {
   readonly #getStorage: () => Pick<Storage, 'getItem' | 'setItem'>;
   readonly #events: EventTarget;
+  readonly #freeRoom: () => boolean;
   readonly #listeners = new Set<() => void>();
   /** Those that storage didn't take. */
   #unsaved: readonly RivalId[] = [];
   #raw: string | null | undefined;
   #beaten: Beaten = new Set();
 
-  /** `getStorage` may throw, as `window.localStorage` does if the player blocks it. */
-  constructor(getStorage: () => Pick<Storage, 'getItem' | 'setItem'>, events: EventTarget) {
+  /**
+   * `getStorage` may throw, as `window.localStorage` does if the player blocks it. `freeRoom` removes
+   * something less important from storage, and returns false if there is nothing left.
+   */
+  constructor(
+    getStorage: () => Pick<Storage, 'getItem' | 'setItem'>,
+    events: EventTarget,
+    freeRoom: () => boolean,
+  ) {
     this.#getStorage = getStorage;
     this.#events = events;
+    this.#freeRoom = freeRoom;
   }
 
   /** The same set until something changes. Other tabs use the same storage, so it always looks. */
@@ -84,14 +94,8 @@ export class RivalProgress {
   /** Notes that a rival was beaten. Returns whether a reload would still know. */
   beat(id: RivalId): boolean {
     const beaten = [...new Set([...this.getSnapshot(), id])];
-    let isSaved = true;
-    try {
-      this.#getStorage().setItem(PROGRESS_KEY, JSON.stringify({ format: 1, beaten }));
-      this.#unsaved = [];
-    } catch {
-      this.#unsaved = [...this.#unsaved, id];
-      isSaved = false;
-    }
+    const isSaved = this.#write(JSON.stringify({ format: 1, beaten }));
+    this.#unsaved = isSaved ? [] : [...this.#unsaved, id];
     this.#raw = undefined;
     for (const listener of [...this.#listeners]) listener();
     return isSaved;
@@ -100,6 +104,17 @@ export class RivalProgress {
   /** Whether this tab knows of a rival that a reload would forget. */
   hasUnsaved(): boolean {
     return this.#unsaved.length > 0;
+  }
+
+  #write(raw: string): boolean {
+    for (;;) {
+      try {
+        this.#getStorage().setItem(PROGRESS_KEY, raw);
+        return true;
+      } catch (error) {
+        if (!isQuotaError(error) || !this.#freeRoom()) return false;
+      }
+    }
   }
 
   #read(): string | null {

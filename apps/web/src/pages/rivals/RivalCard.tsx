@@ -18,6 +18,8 @@ interface Props {
   place: number;
   /** The name of the rival that unlocks it. */
   before: string | undefined;
+  /** What this script needs besides the hint. */
+  extra: string | null;
   isDisabled: boolean;
   /** The ID of the element that says why the script can't run. */
   problemId: string;
@@ -26,7 +28,7 @@ interface Props {
 
 /** One rival: who it is, what it takes to beat it, and whether the player may try. */
 export function RivalCard(props: Props) {
-  const { rival, status, place, before, isDisabled, problemId, onChallenge } = props;
+  const { rival, status, place, before, extra, isDisabled, problemId, onChallenge } = props;
   const { id, name, description, hint, target } = rival;
   const { word, shape } = STATUSES[status];
   return (
@@ -46,6 +48,7 @@ export function RivalCard(props: Props) {
       <p>{description}</p>
       <p className={styles.hint}>
         <strong>Hint:</strong> {hint}
+        {extra !== null && ` ${extra}`}
       </p>
       <p className={styles.target}>{targetText(target)}</p>
       {status === 'locked' ? (
