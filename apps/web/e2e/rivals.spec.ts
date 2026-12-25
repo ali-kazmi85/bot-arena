@@ -27,6 +27,7 @@ import {
 } from './page.ts';
 import {
   code,
+  elsewhere,
   expectReplay,
   fill,
   heading,
@@ -246,6 +247,37 @@ test('only one challenge goes on at a time, also with another tab', async ({ pag
   await expect(page.getByRole('heading', { name: 'Mine against Patrol' })).toBeVisible();
 });
 
+test('what another tab has shown already isn’t told here, and a hidden tab waits', async ({
+  page,
+}) => {
+  await openWith(page, { [key]: challenge('WWWWWWWLLL', 2) });
+  const before = await everything(page);
+  await elsewhere(
+    page,
+    (name) => {
+      localStorage.setItem(name, '{"format":1,"beaten":["patrol"]}');
+    },
+    PROGRESS_KEY,
+  );
+  expect(await everything(page)).toBe(before);
+  const setHidden = (isHidden: boolean) =>
+    page.evaluate(
+      (state) => {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+      isHidden ? 'hidden' : 'visible',
+    );
+  await setHidden(true);
+  await page.clock.runFor(5000);
+  await expect(turned(page)).toHaveCount(2);
+  await setHidden(false);
+  await page.clock.runFor(500);
+  await expect(turned(page)).toHaveCount(3);
+  await showAll(page).click();
+  await expect.poll(() => statuses(page)).toEqual(['Beaten', 'Open', 'Locked']);
+});
+
 test('leaving, a reload and Back go on from the square that was reached', async ({ page }) => {
   await openWith(page, { [key]: challenge('WLWLWLWLWL') });
   await page.clock.runFor(500);
@@ -385,7 +417,12 @@ test('a new player’s first match is against Charger, and the next rival is off
   const next = page.getByRole('link', { name: 'Next: challenge Patrol' });
   await view(page, 'Pause').click();
   await expect(next).toHaveCount(0);
+  const arena = page.getByRole('img', { name: 'health' });
+  const before = await boxOf(arena);
   await view(page, 'Show result').click();
+  await expect(next).toBeVisible();
+  // The arena stays as it is.
+  expect(await boxOf(arena)).toEqual(before);
   expect(await layoutProblems(page)).toEqual([]);
   await next.click();
   await expect(heading(page)).toHaveText('Rivals');

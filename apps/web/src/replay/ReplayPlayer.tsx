@@ -142,7 +142,8 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: P
                   {isHidden ? 'Show result' : 'Watch from the beginning'}
                 </button>
               )}
-              {!isHidden && next}
+              {/* Its room is kept, so that the arena doesn't jump when the match ends. */}
+              {next && <span className={isHidden ? styles.later : undefined}>{next}</span>}
             </div>
           </div>
           <div className={styles.view}>

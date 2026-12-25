@@ -73,6 +73,10 @@
   cursor: pointer;
 }
 
+.later {
+  visibility: hidden;
+}
+
 .view {
   display: flex;
   flex-wrap: wrap;
