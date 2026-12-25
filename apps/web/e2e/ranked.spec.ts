@@ -857,7 +857,7 @@ test('the button is there only when the script can run, and the address says why
     ['loose', 'Fix the problems with the blocks to submit this bot.'],
   ] as const) {
     await open(page, `/workshop?script=${id}`);
-    await expect(page.getByRole('button', { name: 'Run match' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Run match', exact: true })).toBeDisabled();
     await expect(toSubmit(page)).toHaveCount(0);
     await open(page, `/workshop/submit?script=${id}`);
     await expect(page.getByRole('main').getByRole('listitem').first()).toHaveText(reason);

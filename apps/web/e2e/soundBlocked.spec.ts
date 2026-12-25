@@ -13,7 +13,7 @@ test('if a replay starts by itself, says that sound needs a click, and gets it',
 }) => {
   await open(page, '/workshop?bot=hunter&editor=text');
   await page.getByRole('textbox', { name: 'Seed' }).fill('000004');
-  await page.getByRole('button', { name: 'Run match' }).click();
+  await page.getByRole('button', { name: 'Run match', exact: true }).click();
   await sound(page).click();
   // Another tab, where nobody has clicked. Playwright counts as someone who clicks whenever it looks
   // at a page, so the page itself has to say when the note is there.

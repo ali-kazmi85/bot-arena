@@ -150,11 +150,13 @@ test('shows the design’s sample as the design does, without taking opening it 
     'shoot',
     'scan is',
     'radar is',
+    'if, else',
     'loop 5 { }',
   ]);
-  await expect(reference).toContainText('enemy, wall, energy or empty');
-  await expect(reference).toContainText('ahead, behind, left or right');
-  await expect(reference).toContainText('Repeat 1 to 99 times.');
+  const answers = ['enemy', 'wall', 'energy', 'empty', 'ahead', 'behind', 'left', 'right'];
+  await expect(reference.getByRole('listitem').locator('strong')).toHaveText(answers);
+  await expect(reference).toContainText('Looks straight ahead, up to 5 cells');
+  await expect(reference).toContainText('Repeats what is inside, 1 to 99 times or forever.');
 
   // The parts are where the design has them. Its picture is 1650 pixels wide for a page of 1440.
   const edges = {

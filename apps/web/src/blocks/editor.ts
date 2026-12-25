@@ -2,8 +2,10 @@ import { formatProgram } from '@bot-arena/script';
 import * as Blockly from 'blockly/core';
 import { sameContent, type BlockContent } from '../scripts/content.ts';
 import { showDraft, showProgram } from './fromProgram.ts';
+import { keepClearOf } from './loose.ts';
 import { goOnFrom, momentOf, replaceBlocks, stepsOf, type Moment, type Steps } from './history.ts';
 import { injectBlocks } from './options.ts';
+import { PaletteFlyout } from './palette.ts';
 import { readProgram } from './toProgram.ts';
 import type { BlockProblem } from './toProgram.ts';
 
@@ -18,6 +20,14 @@ export interface BlocksView {
   isEmpty: boolean;
 }
 
+/** What the player is dragging. Moving a block with keys is something else: that can't delete it. */
+export interface BlocksDrag {
+  /** How many blocks. */
+  blocks: number;
+  /** Whether they're over the palette now, where letting go deletes them. */
+  isOver: boolean;
+}
+
 interface Listeners {
   /** Called at once, and then after every change. */
   onView: (view: BlocksView) => void;
@@ -25,6 +35,8 @@ interface Listeners {
   onChange: (content: BlockContent) => void;
   /** Asks the player a question that Blockly has, such as before deleting many blocks. */
   onConfirm: (question: string, answer: (yes: boolean) => void) => void;
+  /** Called when the player picks up blocks, brings them over the palette, or lets go: `null`. */
+  onDrag: (drag: BlocksDrag | null) => void;
 }
 
 /** What an editor leaves for the next one of the same script, to go on undoing. */
@@ -34,14 +46,25 @@ export interface BlocksHistory {
   steps: Steps;
 }
 
-const { BLOCK_DRAG } = Blockly.Events;
+const { BlockDrag } = Blockly.Events;
 
 /** Room around the start of an empty place, enough to see all of it. */
 const HOLE = 50;
+/** Between a block and what the page shows over the workspace, in pixels of the window. */
+const CLEAR = 16;
+
+/**
+ * To the browser, a finger that drags a block scrolls. If it lifts while moving, the browser would
+ * go on scrolling, and use the next tap, such as on “Undo”, only to stop that.
+ */
+const keepFromScrolling = (event: Event): void => {
+  if (event.cancelable) event.preventDefault();
+};
 
 /** The block editor in an element of the page, without anything around it. */
 export class BlocksEditor {
   private readonly workspace: Blockly.WorkspaceSvg;
+  private readonly container: Element;
   private readonly listeners: Listeners;
   private readonly resizes: ResizeObserver;
   /** The last finished version of the script, which is saved beside a draft. */
@@ -52,20 +75,42 @@ export class BlocksEditor {
   private content: BlockContent;
   /** When Blockly last told of a change. */
   private told: Moment;
+  private drag: BlocksDrag | null = null;
+  /** Whether blocks in the player's hand are over the palette. */
+  private isOver = false;
+  /** What the page shows over the workspace is in here. */
+  private readonly side: Element;
 
   constructor(
-    container: Element,
+    { container, side }: { container: Element; side: Element },
     content: BlockContent,
     listeners: Listeners,
     earlier?: BlocksHistory,
   ) {
+    this.container = container;
     this.listeners = listeners;
+    this.side = side;
     this.program = content.program;
     this.workspace = injectBlocks(container, {
       move: { wheel: true, drag: true },
       // With Ctrl or Cmd, since the wheel alone scrolls.
       zoom: { wheel: true, pinch: true, minScale: 0.4, maxScale: 2 },
     });
+    keepClearOf(side, this.workspace);
+    // Blockly calls this for every block that the player or a key goes to.
+    const scroll = this.workspace.scrollBoundsIntoView.bind(this.workspace);
+    this.workspace.scrollBoundsIntoView = (bounds, padding) => {
+      scroll(bounds, padding);
+      if (!Blockly.Gesture.inProgress()) this.uncover(bounds);
+    };
+    const flyout = this.workspace.getFlyout();
+    if (flyout instanceof PaletteFlyout) {
+      flyout.onOver = (isOver) => {
+        this.isOver = isOver;
+        // Blockly tells of the start of a drag a moment later.
+        if (this.drag) this.tellDrag({ ...this.drag, isOver });
+      };
+    }
     const steps = earlier && sameContent(earlier.content, content) ? earlier.steps : null;
     if (steps) goOnFrom(steps, this.workspace);
     else if (content.draft) showDraft(content.draft, this.workspace);
@@ -78,7 +123,12 @@ export class BlocksEditor {
     this.content = this.read();
     this.known = JSON.stringify(this.content);
     this.workspace.addChangeListener((event) => {
-      if (event.isUiEvent && event.type !== (BLOCK_DRAG as string)) return;
+      if (event instanceof BlockDrag) {
+        // Blockly doesn't always tell when moving a block with keys is over.
+        const isDrag = this.workspace.isDragging() && !Blockly.KeyboardMover.mover.isMoving();
+        const blocks = event.blocks?.length ?? 0;
+        this.tellDrag(event.isStart && isDrag ? { blocks, isOver: this.isOver } : null);
+      } else if (event.isUiEvent) return;
       this.update();
       if (!this.workspace.isDragging()) this.told = momentOf(this.workspace);
     });
@@ -94,6 +144,7 @@ export class BlocksEditor {
       Blockly.svgResize(this.workspace);
     });
     this.resizes.observe(container);
+    container.addEventListener('touchmove', keepFromScrolling, { passive: false });
     window.addEventListener('pagehide', this.passOn);
   }
 
@@ -106,6 +157,23 @@ export class BlocksEditor {
   /** 1 is one step closer, and -1 one step back. */
   zoom(steps: number): void {
     this.workspace.zoomCenter(steps);
+  }
+
+  /** Deletes a block with all that is in it and below it, as one step to undo. */
+  remove(blockId: string): void {
+    // A count that is being typed is a step of its own.
+    Blockly.hideChaff();
+    const block = this.workspace.getBlockById(blockId);
+    if (!block || this.workspace.isDragging()) return;
+    Blockly.Events.setGroup(true);
+    block.dispose(false, true);
+    Blockly.Events.setGroup(false);
+    this.passOn();
+  }
+
+  /** Puts the keyboard in the workspace, where Blockly's own keys work, such as those for undo. */
+  focus(): void {
+    Blockly.getFocusManager().focusTree(this.workspace);
   }
 
   /** Scrolls to the block of a node of the script and selects it, if the script has that node. */
@@ -128,6 +196,8 @@ export class BlocksEditor {
     Blockly.Events.setRecordUndo(true);
     void Blockly.renderManagement.finishQueuedRenders().then(() => {
       if (block.isDeadOrDying()) return;
+      // On a phone, the list of problems is a long way below the blocks.
+      this.workspace.getInjectionDiv().scrollIntoView({ block: 'nearest' });
       Blockly.getFocusManager().focusNode(block);
       // Blockly scrolls only to a block that the keyboard moves to.
       this.workspace.scrollBoundsIntoView(block.getBoundingRectangleWithoutChildren());
@@ -152,6 +222,7 @@ export class BlocksEditor {
     const now = this.workspace.isDragging() ? null : this.workspace;
     const left = { content: this.content, steps: stepsOf(this.told, now) };
     this.resizes.disconnect();
+    this.container.removeEventListener('touchmove', keepFromScrolling);
     Blockly.dialog.setConfirm();
     this.workspace.dispose();
     return left;
@@ -162,6 +233,35 @@ export class BlocksEditor {
     Blockly.hideChaff();
     this.update();
   };
+
+  private tellDrag(drag: BlocksDrag | null): void {
+    this.drag = drag;
+    this.listeners.onDrag(drag);
+  }
+
+  /** Scrolls a part of the workspace out from under what the page shows over it. */
+  private uncover({ top, bottom, left, right }: Blockly.utils.Rect): void {
+    const { Coordinate, svgMath } = Blockly.utils;
+    const at = (x: number, y: number) =>
+      svgMath.wsToScreenCoordinates(this.workspace, new Coordinate(x, y));
+    const area = this.workspace.getInjectionDiv().getBoundingClientRect();
+    const palette = this.workspace.getMetricsManager().getAbsoluteMetrics().left;
+    for (const cover of this.side.children) {
+      const [start, end] = [at(left, top), at(right, bottom)];
+      const box = cover.getBoundingClientRect();
+      if (end.x < box.left || start.x > box.right || end.y < box.top || start.y > box.bottom)
+        continue;
+      const { scrollX, scrollY } = this.workspace;
+      if (end.y - start.y + 2 * CLEAR <= box.top - area.top) {
+        this.workspace.scroll(scrollX, scrollY - (end.y + CLEAR - box.top));
+        continue;
+      }
+      // There is no room above it, so go left, as far as the start of the block stays in view.
+      const room = start.x - CLEAR - area.left - palette;
+      const across = Math.min(end.x + CLEAR - box.left, room);
+      if (across > 0) this.workspace.scroll(scrollX - across, scrollY);
+    }
+  }
 
   private update(): void {
     // The block in the player's hand would count as loose.

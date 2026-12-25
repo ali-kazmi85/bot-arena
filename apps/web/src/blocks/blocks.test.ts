@@ -490,6 +490,7 @@ describe('limits', () => {
       message,
       input: null,
       blockId: lines[start.line - 1]?.[1],
+      loose: 0,
     }));
     expect(inText).toHaveLength(1);
     expect(found).toEqual(inText);
@@ -666,6 +667,12 @@ function shouldBeValid(): boolean {
   );
 }
 
+/** Saved blocks in an order that doesn't depend on which was made last. */
+function sorted(state: unknown): string[] {
+  const { blocks } = state as { blocks?: { blocks: object[] } };
+  return (blocks?.blocks ?? []).map((block) => JSON.stringify(block)).sort();
+}
+
 describe('unfinished blocks', () => {
   /** The same as `wordsOf` a stack, for each stack with where it is. */
   const shown = () =>
@@ -707,6 +714,39 @@ describe('unfinished blocks', () => {
       expect(readProgram(workspace).draft).toEqual(draft);
     }
     expect(drafts).toBeGreaterThan(30);
+  });
+
+  it('a loose group says how many blocks go if it’s deleted, and never one of the script', async () => {
+    const random = randomFrom(134);
+    let deleted = 0;
+    for (let round = 0; round < 200; round += 1) {
+      workspace = new Blockly.Workspace();
+      if (round % 2 === 0) showProgram(randomProgram(random, 4, 6), workspace);
+      for (let step = 0; step < 14; step += 1) pick(random, edits)(random);
+      await settle();
+      const { body } = readProgram(workspace);
+      const isLoose = ({ loose }: { loose: number }) => loose > 0;
+      for (;;) {
+        const { problems: found } = readProgram(workspace);
+        const problem = found.find(isLoose);
+        if (!problem) break;
+        const count = workspace.getAllBlocks(false).length;
+        const before = JSON.stringify(save());
+        workspace.getBlockById(problem.blockId)?.dispose(false);
+        await settle();
+        expect(workspace.getAllBlocks(false)).toHaveLength(count - problem.loose);
+        expect(readProgram(workspace).body).toEqual(body);
+        // One step brings all of it back.
+        const after = JSON.stringify(save());
+        workspace.undo();
+        expect(sorted(save())).toEqual(sorted(JSON.parse(before)));
+        workspace.undo(true);
+        expect(sorted(save())).toEqual(sorted(JSON.parse(after)));
+        deleted += 1;
+      }
+      expect(workspace.getTopBlocks(false).length).toBeLessThanOrEqual(1);
+    }
+    expect(deleted).toBeGreaterThan(60);
   });
 
   it('are the whole draft, with their text even where a condition is missing', () => {

@@ -377,7 +377,9 @@ for (const [side, opponent] of [
       opponent === 'Sentry' ? 'sentry' : 'charger',
     );
     expect((await stored(page))[`${KEY}today`]).toBe(JSON.stringify(today));
-    await panel.getByRole('button', { name: 'Same start' }).click();
+    // That's what “Run match” plays, so there is no other button for it.
+    await expect(panel.getByRole('button', { name: 'Same start' })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Run match', exact: true }).click();
     await expect(page.getByText('Practice match, seed 000004')).toBeVisible();
 
     await page.goBack();

@@ -131,6 +131,18 @@ test.describe('at 1350 px wide, the design’s', () => {
     expect(await layoutProblems(page)).toEqual([]);
   });
 
+  test('cards, also where the system draws text wide enough to wrap', async ({ page }) => {
+    await page.addStyleTag({ content: 'label { letter-spacing: 0.04em }' });
+    const heights = await Promise.all(
+      bots.map(async ({ name, description }) => [
+        (await boxOf(page.getByText(description))).height > 30,
+        (await boxOf(page.locator('label', { hasText: name }))).height,
+      ]),
+    );
+    expect(heights).toContainEqual([true, 76]);
+    expect(new Set(heights.map(([, height]) => height))).toEqual(new Set([76]));
+  });
+
   test('colors', async ({ page }) => {
     const card = await boxOf(page.locator('label', { hasText: 'Charger' }));
     const chosen = await boxOf(page.locator('label', { hasText: 'Hunter' }));
@@ -372,7 +384,6 @@ test('a player who has scripts gets to them, also by keyboard', async ({ page, b
   await open(page, '/');
   await expect(toScripts(page)).toHaveCount(0);
   await store(page, { a: JSON.stringify(mine) });
-  // The page isn't made for phones yet, but this is in view there too.
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await open(page, '/');
@@ -409,4 +420,54 @@ test('scripts that the browser can’t store are led to as well, while they last
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hunter');
   await page.getByRole('banner').getByRole('link', { name: 'Bot Arena' }).click();
   await expect(toScripts(page)).toBeVisible();
+});
+
+/** Text, pictures and controls of the page's own content that stick out sideways. */
+const sticksOut = (page: Page) =>
+  page.getByRole('main').evaluate((main) => {
+    const width = document.documentElement.clientWidth;
+    return [main, ...main.querySelectorAll('*')]
+      .filter((element) => {
+        const { left, right } = element.getBoundingClientRect();
+        // What a box cuts off can't be seen either.
+        const isCut =
+          element instanceof HTMLElement && element.scrollWidth > element.clientWidth + 1;
+        const isInline = getComputedStyle(element).display === 'inline';
+        return left < 0 || right > width || (isCut && !isInline);
+      })
+      .map(({ outerHTML }) => outerHTML.slice(0, 80));
+  });
+
+for (const isReturning of [false, true]) {
+  const player = isReturning ? 'a player who has scripts' : 'a new player';
+  test(`on a phone, ${player} sees the headline, every bot and both buttons`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (isReturning) {
+      const mine = { format: 1, name: 'Mine', content: { type: 'text', text: 'move' } };
+      await store(page, { a: JSON.stringify(mine) });
+    }
+    await open(page, '/');
+    await expect(toScripts(page)).toHaveCount(isReturning ? 1 : 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(await sticksOut(page)).toEqual([]);
+    const parts = [
+      page.getByRole('heading', { level: 1 }),
+      ...bots.map(({ description }) => page.getByText(description)),
+      ...buttons.map(({ button }) => page.getByRole('link', { name: button })),
+    ];
+    for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 });
+    expect(await layoutProblems(page)).toEqual([]);
+  });
+}
+
+test('in a narrow window, the page’s own content doesn’t scroll sideways', async ({ page }) => {
+  await open(page, '/');
+  // The header is wider than the narrowest of these, which isn't about the page's content.
+  await page.addStyleTag({ content: 'header { display: none !important }' });
+  for (const width of [320, 360, 480, 959, 960]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}`).toBe(width);
+    expect(await sticksOut(page), `${width}`).toEqual([]);
+    expect(await layoutProblems(page), `${width}`).toEqual([]);
+  }
 });

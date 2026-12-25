@@ -3,7 +3,12 @@ import { z } from 'zod';
 import type { Cast } from '../replay/cast.ts';
 import { opponentSchema } from './opponents.ts';
 
-const setupSchema = z.object({ seed: seedSchema, opponent: opponentSchema });
+const setupSchema = z.object({
+  seed: seedSchema,
+  opponent: opponentSchema,
+  /** For a seed that was only in the field during a test, so no match has that start. */
+  unplayed: z.literal(true).optional(),
+});
 /** What the player chooses for a practice match. */
 export type PracticeSetup = z.infer<typeof setupSchema>;
 

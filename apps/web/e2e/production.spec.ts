@@ -57,7 +57,7 @@ test('where sign-in isn’t set up, the button says so and practice works', asyn
   await expect(message).toContainText('Signing in isn’t available on this site right now.');
   await expect(message.getByRole('link')).toHaveCount(0);
   await expect(page).toHaveURL(/\/workshop\?script=\w+$/);
-  await page.getByRole('button', { name: 'Run match' }).click();
+  await page.getByRole('button', { name: 'Run match', exact: true }).click();
   await expect(page).toHaveURL(/\/replays\/practice\//);
   await expect(message).toBeHidden();
 });

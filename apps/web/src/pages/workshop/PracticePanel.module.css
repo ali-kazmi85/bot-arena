@@ -76,6 +76,12 @@
   padding: 0 8px;
 }
 
+/* “Same start” takes only what it needs, since the other name is long. */
+.starts {
+  composes: pair;
+  grid-template-columns: auto;
+}
+
 .submit {
   display: grid;
   justify-self: center;

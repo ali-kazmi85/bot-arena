@@ -8,6 +8,8 @@ const setup = { seed: '8f3a2c', opponent: 'hunter' } as const;
 describe('the setup in a history entry', () => {
   it('is read, and nothing else with it', () => {
     expect(readPracticeState({ practice: { ...setup, more: 1 }, script: 'x' })).toEqual(setup);
+    const unplayed = { ...setup, unplayed: true };
+    expect(readPracticeState({ practice: unplayed })).toEqual(unplayed);
   });
 
   it.each([
@@ -27,6 +29,7 @@ describe('the setup in a history entry', () => {
     { practice: { ...setup, opponent: 'Hunter' } },
     { practice: { ...setup, opponent: 'nobody' } },
     { practice: { ...setup, opponent: '__proto__' } },
+    { practice: { ...setup, unplayed: 'yes' } },
   ])('is nothing in %j', (state) => {
     expect(readPracticeState(state)).toBeNull();
   });
