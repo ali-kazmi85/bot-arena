@@ -150,7 +150,12 @@ describe('a build served on this machine', () => {
     const web = join(temporary, 'served/static');
     const all = globSync('**/*', { cwd: web });
     expect(all.filter((name) => /(^|\/)dev(\/|$)|sounds/.test(name))).toEqual([]);
-    expect(all.some((name) => /^assets\/mixer-[^/]*\.js$/.test(name))).toBe(true);
+    // What plays them is in a file of its own, which a replay needs only once sound is on.
+    const playing = all.filter(
+      (name) =>
+        name.endsWith('.js') && readFileSync(join(web, name), 'utf8').includes('copyToChannel'),
+    );
+    expect(playing).toEqual([expect.stringMatching(/^assets\/mixer-[^/]*\.js$/)]);
     // Words of the page and of a version that only it has.
     expect(files(web).join('\n')).not.toMatch(/Compare the sounds|A gliding rise/);
     const [page, home] = await Promise.all([fetch(`${address}/dev/sounds.html`), fetch(address)]);
