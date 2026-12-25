@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { arena1 } from '@bot-arena/contracts';
 import type { BotId, Program } from '@bot-arena/contracts';
 import { ENGINE_VERSIONS } from '@bot-arena/engine';
@@ -9,7 +10,8 @@ import { current, play } from './play.ts';
 
 // What version 1.0.0 gave, recorded with its own code before 1.1.0 was made (#90). Stored matches
 // have these hashes, so a line that no longer fits is a bug in the engine, never a reason to record
-// again (ADR-004). The scripts are in the file, because the tournament's bots can change.
+// again (ADR-004). The scripts are in the file, because the tournament's bots can change. For the
+// generated matches, it has a hash of what they were played from.
 
 const programs = new Map<string, Program>(
   Object.entries(recorded.scripts).map(([name, text]) => {
@@ -25,14 +27,19 @@ const botMatches = recorded.matches.map((line) => {
   const [a, b, seed = '', ...went] = line.split(' ');
   return { seed, scripts: { A: programOf(a), B: programOf(b) }, went: went.join(' ') };
 });
-const generated = generatedMatches.map(({ seed, scripts }, index) => {
-  return { seed, scripts, went: recorded.generated[index] };
-});
-const all = [...botMatches, ...generated];
+/** Fails if these aren't the matches that were recorded, which says nothing about the engine. */
+function generatedAsRecorded() {
+  const inputs = generatedMatches.map(({ seed, scripts }) => ({ seed, scripts }));
+  const hash = createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
+  const changed =
+    'packages/engine/test/generated.ts makes other matches than those recorded, so they can’t be compared. The engine may be fine. Keep a copy of the old generator for this test.';
+  expect(hash, changed).toBe(recorded.generatedInputs);
+  return inputs.map((input, index) => ({ ...input, went: recorded.generated[index] }));
+}
 
 function playAs(
   engineVersion: string,
-  { seed, scripts }: Pick<(typeof all)[number], 'seed' | 'scripts'>,
+  { seed, scripts }: Pick<(typeof botMatches)[number], 'seed' | 'scripts'>,
 ) {
   const played = play({ engineVersion, mapId: arena1.id, seed, scripts });
   if (!played) throw new Error('There is no such engine.');
@@ -43,16 +50,21 @@ const wentOf = ({ log: { result }, hash }: ReturnType<typeof playAs>) =>
 
 describe('matches from version 1.0.0', () => {
   it('are 1,300, from ten bots and from generated scripts', () => {
-    expect([programs.size, botMatches.length, generated.length]).toEqual([10, 300, 1_000]);
+    const counts = [programs.size, botMatches.length, generatedAsRecorded().length];
+    expect(counts).toEqual([10, 300, 1_000]);
+    expect(recorded.generated).toHaveLength(1_000);
   });
 
-  it('are played again with the same result and the same hash', () => {
-    expect(all.filter((match) => wentOf(playAs('1.0.0', match)) !== match.went)).toEqual([]);
+  it.each([
+    ['of the ten bots', () => botMatches],
+    ['from generated scripts', generatedAsRecorded],
+  ])('%s are played again with the same result and the same hash', (_, matches) => {
+    expect(matches().filter((match) => wentOf(playAs('1.0.0', match)) !== match.went)).toEqual([]);
   });
 
   it('include both kinds of tie that energy would break now, and are still draws', () => {
     const broken = new Map<string, number>();
-    for (const match of all) {
+    for (const match of [...botMatches, ...generatedAsRecorded()]) {
       const { winner, reason } = playAs(current.engineVersion, match).log.result;
       if (!reason.endsWith('-energy')) continue;
       expect(match.went).toMatch(new RegExp(`^nobody ${reason.replace('-energy', '')} `));
