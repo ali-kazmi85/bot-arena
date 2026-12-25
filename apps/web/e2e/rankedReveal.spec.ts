@@ -5,11 +5,12 @@ import { apiExamples } from '../../../packages/contracts/fixtures/index.ts';
 import type { Outcome, Version } from '../../../packages/contracts/src/index.ts';
 import { pretend } from './accounts.ts';
 import { put } from './challenges.ts';
-import { arrive, layoutProblems, open, openStill, runUntil, stored } from './page.ts';
+import { textScript } from './practicePage.ts';
+import { arrive, layoutProblems, open, openStill, runUntil, store, stored } from './page.ts';
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
-const [, halfway, ranked, failed] = apiExamples.getVersion.success as [
+const [waiting, halfway, ranked, failed] = apiExamples.getVersion.success as [
   ...[Version, Version, Version, Version],
 ];
 if (ranked.ranking.status !== 'ranked') throw new Error('The example has changed');
@@ -201,8 +202,30 @@ test('results that were seen, or that nothing is known about, are there at once'
   }
 });
 
+test('results that are ready before the page asks are turned over too', async ({ page }) => {
+  await pretend(page, { version: () => ranked });
+  await page.route('**/api/versions', (route) =>
+    route.fulfill({ status: 201, json: { ...waiting, id: ranked.id } }),
+  );
+  await store(page, { a: textScript('Hunter', 'loop { shoot }') });
+  await open(page, '/workshop/submit?script=a');
+  await page.getByRole('button', { name: 'Submit to ranked play' }).click();
+  await expect(page).toHaveURL(address);
+  await expect(heading(page)).toHaveText('The results of Hunter');
+  await expect(showAll(page)).toBeVisible();
+});
+
 test('with less motion, new results are there at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The clock stands still, so nothing here waited for it.
+  await pretend(page, { version: () => ranked });
+  await put(page, marker(0));
+  await openStill(page, address);
+  await expect(turned(page)).toHaveCount(50);
+  await expect(heading(page)).toHaveText('Hunter climbed to 1220');
+  await page.clock.resume();
+  await page.unrouteAll();
+  await put(page, {});
   let version = halfway;
   await pretend(page, { version: () => version });
   await open(page, address);
@@ -226,6 +249,7 @@ test('a ranking that stopped counts what it has, and only the rest is new after 
   await open(page, address);
   const played = failed.ranking.series.flatMap(({ matches }) => matches);
   expect(played.length).toBeGreaterThan(0);
+  await expect(main(page)).toContainText(/\d+ wins?, \d+ draws?, \d+ loss(es)?\./);
   const said = await main(page)
     .getByText(/^\d+ wins?, \d+ draws?, \d+ loss(es)?\.$/)
     .innerText();

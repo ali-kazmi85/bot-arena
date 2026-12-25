@@ -77,8 +77,9 @@ function Ladder({ id, script }: { id: string; script: Script }) {
   if (!isBusy && known !== beaten) setKnown(beaten);
 
   const challenge = (rival: Rival) => {
-    if (isBusy || problem !== null || stop.current) return;
-    // Another tab may have started one since. It has to be seen first, or a win could be lost.
+    if (problem !== null || stop.current) return;
+    // One is still being turned over, here or since a moment ago in another tab. It has to be seen
+    // first, or a win could be lost.
     const unfinished = challenges.unfinished();
     if (unfinished) {
       setLast(challenges.last());
