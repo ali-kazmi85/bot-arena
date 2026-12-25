@@ -170,6 +170,93 @@ for (const view of VIEWS) {
   });
 }
 
+/** The shots of `lose` and `bothDie`, which only hurt. The player's bot goes on to act. */
+const hurt: TestTurn = {
+  events: [
+    { type: 'shot', bot: 'B', x: 4, y: 5 },
+    { type: 'hit', bot: 'A', health: 2 },
+    { type: 'turn', bot: 'A', facing: 'north' },
+  ],
+  A: at(4, 5, 'north', 2),
+};
+const bothHurt: TestTurn = {
+  events: bothDie.events.map((event) => (event.type === 'hit' ? { ...event, health: 2 } : event)),
+  A: at(4, 5, 'east', 2),
+  B: at(6, 5, 'west', 2),
+};
+const LAST = 9;
+
+for (const view of VIEWS) {
+  test(`a last turn is the same page as that turn of a longer match, in the ${view}`, async ({
+    page,
+  }) => {
+    test.slow();
+    const typed = 'loop { turn left }';
+    const { program } = parseScript(typed);
+    if (!program) throw new Error('The script has errors.');
+    const scripts = { A: program, B: builtInPrograms.sentry };
+    const { traces } = playMatch({ map: arena1, seed: '000004', scripts });
+    const script = { id: 'a', content: { type: 'text' as const, text: typed } };
+    const near = { A: at(4, 5, 'east'), B: at(6, 5, 'west') };
+    const match = (turns: TestTurn[], end: End) =>
+      testLog(near, [...waits(LAST - 1), ...turns], end);
+
+    /** The page in each step of two frames from the start of the turn, and once it's over. */
+    const watch = async (log: EventLog, count: number) => {
+      const turns = traces.A.turns.slice(0, log.turns.length);
+      // The script only turns, so it's there if the bot does nothing else.
+      const shoots = log.turns.some(({ events }) =>
+        events.some((event) => event.type === 'shot' && event.bot === 'A'),
+      );
+      const own = shoots ? {} : { traces: { A: { ...traces.A, turns } }, script };
+      await show(page, { log, ...own, isHidden: true }, { view, isSteady: true });
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect(page.locator('pre')).toHaveCount(shoots ? 0 : 1);
+      await goTo(page, LAST - 1);
+      await button(page, 'Play').click();
+      const pages = [await everything(page)];
+      for (let step = 0; step < count; step += 1) {
+        await page.clock.runFor(32);
+        pages.push(await everything(page));
+      }
+      await expect(counter(page)).toHaveText(`Turn ${LAST}`);
+      await expect(button(page, 'Step forward')).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(result(page)).toBeVisible();
+      return pages;
+    };
+    const more = [...waits(5), lose];
+    const won: End = { winner: 'A', reason: 'destroyed' };
+    const lost: End = { winner: 'B', reason: 'destroyed' };
+    for (const [name, last, other, end, count] of [
+      // The same all through the turn, which takes 800 ms.
+      ['a hit', hurt, hurt, won, 23],
+      ['two hits', bothHurt, bothHurt, won, 23],
+      ['nothing', wait, wait, lost, 23],
+      // The same until the shot lands, after 240 ms.
+      ['the end of the player’s bot', lose, hurt, lost, 6],
+      ['the end of both bots', bothDie, bothHurt, lost, 6],
+    ] as const) {
+      const short = await watch(match([last], end), count);
+      const long = await watch(match([other, ...more], lost), count);
+      for (const [step, one] of short.entries()) {
+        expect(one, `${name}, step ${step}`).toEqual(long[step]);
+      }
+    }
+  });
+}
+
+test('“Step forward” during the last turn finishes it and tells the result', async ({ page }) => {
+  const { log, heading: said } = futures['a win'] ?? { log: null, heading: '' };
+  await show(page, { log, isHidden: true });
+  await goTo(page, 9);
+  await button(page, 'Play').click();
+  await page.clock.runFor(100);
+  await button(page, 'Step forward').click();
+  await expect(heading(page)).toHaveText(said);
+  await expect(counter(page)).toHaveText('Turn 10 of 10');
+  await expect(button(page, 'Step forward')).toHaveAttribute('aria-disabled', 'true');
+});
+
 const TELLING =
   /beat|lost|drew|draw|\bwon\b|destroyed|limit|(more|less|equal) energy| of \d+ ?turns?|Turn \d+ of/;
 

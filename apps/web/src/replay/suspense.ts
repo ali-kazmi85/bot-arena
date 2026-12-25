@@ -20,20 +20,22 @@ export function versusHeading({ names, you = 'A' }: Cast): Sentence {
 export const momentsUntil = (moments: readonly Moment[], seen: number) =>
   moments.filter(({ turn }) => turn <= seen);
 
-/** Whether the account of a turn may tell an event by now: only once it can be seen in the arena. */
+/**
+ * Whether the account of a turn may tell an event by now: only once it can be seen in the arena. Until
+ * the shots have landed it tells nothing at all. Without a word on a shot or a move, the player would
+ * know that a hit is coming, or that the bot is about to be destroyed.
+ */
 export function isTold(
   { type }: MatchEvent,
   { hasActed, hasArrived }: Pick<Phase, 'hasActed' | 'hasArrived'>,
 ): boolean {
   switch (type) {
-    case 'hit':
-      return hasActed;
     case 'pickup':
       return hasArrived;
     case 'match-end':
       return false;
     default:
-      return true;
+      return hasActed;
   }
 }
 

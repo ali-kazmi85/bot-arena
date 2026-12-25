@@ -203,7 +203,8 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink }: Props) 
               </Button>
               <Button
                 variant="secondary"
-                aria-disabled={turn === lastTurn}
+                // While the length is hidden, this mustn't tell that the last turn has begun.
+                aria-disabled={!isHidden && turn === lastTurn}
                 onClick={() => {
                   playback.goTo(turn + 1);
                 }}

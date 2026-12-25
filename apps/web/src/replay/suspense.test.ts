@@ -44,7 +44,7 @@ it('tells a hit, a pickup and the end only once they’re shown', () => {
         tell(log, turn, { hasActed: true, hasArrived: true }),
       ].map((account) => account.join(' '));
       const has = (type: string) => events.filter((event) => event.type === type).length;
-      expect(start).not.toMatch(/ damage|picked up|destroyed|draw| won/);
+      expect(start).toBe('');
       expect(acted?.match(/ damage/g)?.length ?? 0).toBe(has('hit'));
       expect(acted).not.toMatch(/picked up|destroyed|draw| won/);
       expect(arrived?.match(/picked up/g)?.length ?? 0).toBe(has('pickup'));
