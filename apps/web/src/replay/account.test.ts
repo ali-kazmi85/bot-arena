@@ -1,4 +1,4 @@
-import { matchEventSchema, type MatchEvent } from '@bot-arena/contracts';
+import { isWonByEnergy, matchEventSchema, type MatchEvent } from '@bot-arena/contracts';
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
 import { describe, expect, it } from 'vitest';
 import { accountOf, plainText, resultHeading, sentenceFor } from './account.ts';
@@ -45,13 +45,19 @@ const before = testLog({ A: at(5, 5, 'north'), B: at(5, 4, 'south') }, [
 ]).initialState;
 
 describe('every event and reason in the contract', () => {
-  const events = allEvents();
+  // Energy decides only for a winner: the log's schema refuses anything else.
+  const events = allEvents().filter(
+    (event) => event.type !== 'match-end' || event.winner !== null || !isWonByEnergy(event.reason),
+  );
   it.each([...new Set(events.map(({ type }) => type))])('has a sentence: %s', (type) => {
     for (const event of events.filter((option) => option.type === type)) {
       for (const cast of casts) {
-        const text = plainText(sentenceFor(event, { events: [event], before }, cast) ?? []);
-        expect(text, JSON.stringify(event)).toMatch(/^[A-Z].*\.$/);
-        expect(text).not.toMatch(/undefined|null|NaN|\[object|-/);
+        for (const logVersion of [1, 2] as const) {
+          const context = { events: [event], before, logVersion };
+          const text = plainText(sentenceFor(event, context, cast) ?? []);
+          expect(text, JSON.stringify(event)).toMatch(/^[A-Z].*\.$/);
+          expect(text).not.toMatch(/undefined|null|NaN|\[object|-/);
+        }
       }
     }
   });
@@ -61,11 +67,12 @@ describe('every event and reason in the contract', () => {
     for (const event of events) {
       if (!('reason' in event) || ('bot' in event && event.bot === 'B')) continue;
       const winner = 'winner' in event ? String(event.winner) : '';
-      const text = plainText(sentenceFor(event, { events: [event], before }, yours) ?? []);
+      const context = { events: [event], before, logVersion: 2 as const };
+      const text = plainText(sentenceFor(event, context, yours) ?? []);
       byReason.set(`${event.type} ${event.reason} ${winner}`, text);
     }
-    expect(byReason.size).toBe(12);
-    expect(new Set(byReason.values()).size).toBe(12);
+    expect(byReason.size).toBe(16);
+    expect(new Set(byReason.values()).size).toBe(16);
   });
 });
 
@@ -234,6 +241,64 @@ describe('the end', () => {
     expect(plainText(resultHeading(log, cast))).toBe(heading);
     expect(accountOf(log, 1, cast).map(plainText).join(' ')).toBe(account);
   });
+
+  it.each<['A' | 'B', 'destroyed-energy' | 'turn-limit-energy', Cast, string, string]>([
+    [
+      'A',
+      'destroyed-energy',
+      yours,
+      'You beat Sentry on turn 1, with more energy',
+      'Both bots were destroyed. You had taken more energy, so you won.',
+    ],
+    [
+      'B',
+      'turn-limit-energy',
+      yours,
+      'You lost to Sentry on turn 1, with less energy',
+      'The turn limit was reached with equal health. Sentry had taken more energy, so it won.',
+    ],
+    [
+      'B',
+      'destroyed-energy',
+      { names },
+      'Sentry beat Hunter on turn 1, with more energy',
+      'Both bots were destroyed. Sentry had taken more energy, so it won.',
+    ],
+    [
+      'A',
+      'turn-limit-energy',
+      { names },
+      'Hunter beat Sentry on turn 1, with more energy',
+      'The turn limit was reached with equal health. Hunter had taken more energy, so it won.',
+    ],
+  ])('says that energy decided it: %s, %s', (winner, reason, cast, heading, account) => {
+    const log = testLog(place, [{ events: [] }], { winner, reason });
+    expect(plainText(resultHeading(log, cast))).toBe(heading);
+    expect(accountOf(log, 1, cast).map(plainText)).toEqual([account]);
+  });
+
+  it.each([
+    ['destroyed', 'Both bots were destroyed, and both had taken equal energy, so it’s a draw.'],
+    [
+      'turn-limit',
+      'The turn limit was reached with equal health, and both bots had taken equal energy, so it’s a draw.',
+    ],
+  ] as const)(
+    'says of a draw that energy was equal, but only from log version 2: %s',
+    (reason, now) => {
+      const draw = { winner: null, reason };
+      expect(accountOf(testLog(place, [{ events: [] }], draw, 2), 1, yours).map(plainText)).toEqual(
+        [now],
+      );
+      // An old match with energy taken by one bot alone, which was still a draw.
+      const pickup: MatchEvent = { type: 'pickup', bot: 'A', x: 5, y: 5, health: 3 };
+      const old = accountOf(testLog(place, [{ events: [pickup] }], draw, 1), 1, yours).map(
+        plainText,
+      );
+      expect(old.at(-1)).toMatch(/so it’s a draw\.$/);
+      expect(old.at(-1)).not.toMatch(/energy/);
+    },
+  );
 });
 
 it('tells both shots before it says that only one bot was destroyed', () => {

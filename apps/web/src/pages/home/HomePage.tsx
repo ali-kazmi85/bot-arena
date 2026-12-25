@@ -12,7 +12,11 @@ import { readHomeState, type HomeState } from './homeState.ts';
 const key = [
   { label: 'Your bot', color: 'var(--color-you)', shape: 'M8 1l7 14H1z' },
   { label: 'Opponent', color: 'var(--color-opponent)', shape: 'M1 1h14v14H1z' },
-  { label: 'Energy, restores 1 health', color: 'var(--color-energy)', shape: 'M8 0l8 8-8 8-8-8z' },
+  {
+    label: 'Energy, restores 1 health and breaks ties',
+    color: 'var(--color-energy)',
+    shape: 'M8 0l8 8-8 8-8-8z',
+  },
 ];
 
 export function HomePage() {

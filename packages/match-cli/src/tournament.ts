@@ -15,6 +15,10 @@ export interface Tally {
   losses: number;
   /** Wins and losses by health after the last turn, instead of by destroying the other bot. */
   decidedOnHealth: number;
+  /** Wins and losses by energy taken, after the last turn with equal health. */
+  decidedOnEnergy: number;
+  /** Wins and losses by energy taken, where both bots were destroyed on the same turn. */
+  destroyedOnEnergy: number;
   /** Draws where both bots were destroyed on the same turn. */
   bothDestroyed: number;
   /** Draws after the last turn where no shot ever hit. */
@@ -31,6 +35,8 @@ export const emptyTally = (): Tally => ({
   wins: 0,
   losses: 0,
   decidedOnHealth: 0,
+  decidedOnEnergy: 0,
+  destroyedOnEnergy: 0,
   bothDestroyed: 0,
   noHits: 0,
   evenAfterHits: 0,
@@ -63,11 +69,12 @@ function programOf({ name, text }: TournamentBot): Program {
 export function countMatch(tally: Tally, { result, turns }: EventLog, firstIs: 'A' | 'B'): void {
   tally.matches += 1;
   tally.turns += result.turns;
-  const onTurnLimit = result.reason === 'turn-limit';
   if (result.winner !== null) {
     tally[result.winner === firstIs ? 'wins' : 'losses'] += 1;
-    if (onTurnLimit) tally.decidedOnHealth += 1;
-  } else if (!onTurnLimit) {
+    if (result.reason === 'turn-limit') tally.decidedOnHealth += 1;
+    if (result.reason === 'turn-limit-energy') tally.decidedOnEnergy += 1;
+    if (result.reason === 'destroyed-energy') tally.destroyedOnEnergy += 1;
+  } else if (result.reason === 'destroyed') {
     tally.bothDestroyed += 1;
   } else {
     const wasHit = turns.some(({ events }) => events.some(({ type }) => type === 'hit'));

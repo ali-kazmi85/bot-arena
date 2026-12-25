@@ -1,4 +1,4 @@
-import type { BotId, EventLog } from '@bot-arena/contracts';
+import { isWonByEnergy, type BotId, type EventLog } from '@bot-arena/contracts';
 import { isTriangle, labelOf, type Cast } from './cast.ts';
 import { otherBot } from './turnView.ts';
 
@@ -29,16 +29,19 @@ export function keyMoments({ turns }: EventLog, cast: Cast): Moment[] {
         words.push(`${labelOf(cast, event.bot)} took energy`);
       } else if (event.type === 'match-end') {
         const { winner, reason } = event;
+        const isDestroyed = reason === 'destroyed' || reason === 'destroyed-energy';
+        const byEnergy = isWonByEnergy(reason);
         // As in the design, the cross takes the place of the hit that caused it.
-        if (reason === 'destroyed') marks.length = 0;
+        if (isDestroyed) marks.length = 0;
         const tone = winner === null ? 'neutral' : toneOf(winner);
-        marks.push({ mark: reason === 'destroyed' ? 'cross' : 'flag', tone });
-        if (reason === 'turn-limit') words.push('the turn limit ended the match');
-        else if (winner === null) words.push('both bots were destroyed');
+        marks.push({ mark: isDestroyed ? 'cross' : 'flag', tone });
+        if (!isDestroyed) words.push('the turn limit ended the match');
+        else if (winner === null || byEnergy) words.push('both bots were destroyed');
         else {
           const loser = otherBot(winner);
           words.push(`${object(loser)} ${loser === cast.you ? 'were' : 'was'} destroyed`);
         }
+        if (winner !== null && byEnergy) words.push(`${object(winner)} won with more energy`);
       }
     }
     if (marks.length) moments.push({ turn, marks, words: words.join(', ') });

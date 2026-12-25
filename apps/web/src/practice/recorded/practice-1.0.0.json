@@ -1,0 +1,98 @@
+{
+  "matches": [
+    {
+      "story": "A destroyed ",
+      "result": {
+        "winner": "A",
+        "reason": "destroyed",
+        "turns": 35
+      },
+      "key": "bot-arena:practice:450e1ecbafc21ff2",
+      "stored": "{\"format\":1,\"playedAt\":1798169146885,\"match\":{\"seed\":\"299e73\",\"opponent\":\"charger\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop {\\n  loop 4 {\\n    if scan is enemy {\\n      shoot\\n    } else if scan is energy {\\n      loop 5 {\\n        if scan is energy {\\n          move\\n        } else if scan is enemy {\\n          shoot\\n        }\\n      }\\n    } else {\\n      turn right\\n    }\\n  }\\n  loop 3 {\\n    if scan is enemy {\\n      shoot\\n    } else if radar is left {\\n      turn left\\n    } else if radar is right {\\n      turn right\\n    } else if radar is behind {\\n      turn right\\n    } else if scan is wall {\\n      turn left\\n      move\\n    } else {\\n      move\\n    }\\n  }\\n}\"}},\"name\":\"Collector\",\"engineVersion\":\"1.0.0\",\"checksum\":\"85defb36\"}}"
+    },
+    {
+      "story": "null turn-limit more",
+      "result": {
+        "winner": null,
+        "reason": "turn-limit",
+        "turns": 200
+      },
+      "key": "bot-arena:practice:e72c258769cbac36",
+      "stored": "{\"format\":1,\"playedAt\":1798169146886,\"match\":{\"seed\":\"299e73\",\"opponent\":\"sentry\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop {\\n  loop 4 {\\n    if scan is enemy {\\n      shoot\\n    } else if scan is energy {\\n      loop 5 {\\n        if scan is energy {\\n          move\\n        } else if scan is enemy {\\n          shoot\\n        }\\n      }\\n    } else {\\n      turn right\\n    }\\n  }\\n  loop 3 {\\n    if scan is enemy {\\n      shoot\\n    } else if radar is left {\\n      turn left\\n    } else if radar is right {\\n      turn right\\n    } else if radar is behind {\\n      turn right\\n    } else if scan is wall {\\n      turn left\\n      move\\n    } else {\\n      move\\n    }\\n  }\\n}\"}},\"name\":\"Collector\",\"engineVersion\":\"1.0.0\",\"checksum\":\"126c2900\"}}"
+    },
+    {
+      "story": "B destroyed ",
+      "result": {
+        "winner": "B",
+        "reason": "destroyed",
+        "turns": 39
+      },
+      "key": "bot-arena:practice:dd3d874a72d7fc2b",
+      "stored": "{\"format\":1,\"playedAt\":1798169146887,\"match\":{\"seed\":\"299e73\",\"opponent\":\"hunter\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop {\\n  loop 4 {\\n    if scan is enemy {\\n      shoot\\n    } else if scan is energy {\\n      loop 5 {\\n        if scan is energy {\\n          move\\n        } else if scan is enemy {\\n          shoot\\n        }\\n      }\\n    } else {\\n      turn right\\n    }\\n  }\\n  loop 3 {\\n    if scan is enemy {\\n      shoot\\n    } else if radar is left {\\n      turn left\\n    } else if radar is right {\\n      turn right\\n    } else if radar is behind {\\n      turn right\\n    } else if scan is wall {\\n      turn left\\n      move\\n    } else {\\n      move\\n    }\\n  }\\n}\"}},\"name\":\"Collector\",\"engineVersion\":\"1.0.0\",\"checksum\":\"5c4caff5\"}}"
+    },
+    {
+      "story": "null turn-limit equal",
+      "result": {
+        "winner": null,
+        "reason": "turn-limit",
+        "turns": 200
+      },
+      "key": "bot-arena:practice:d34366ee53c278b7",
+      "stored": "{\"format\":1,\"playedAt\":1798169146888,\"match\":{\"seed\":\"299e73\",\"opponent\":\"sentry\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop 30 {\\n  if scan is enemy {\\n    shoot\\n  } else if scan is wall {\\n    turn left\\n    if scan is wall {\\n      turn left\\n      loop {\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn left\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn right\\n      }\\n    } else {\\n      loop 2 {\\n        turn right\\n        if scan is enemy {\\n          shoot\\n        }\\n      }\\n    }\\n  } else {\\n    move\\n  }\\n}\\nloop {\\n  if scan is enemy {\\n    shoot\\n  } else {\\n    turn left\\n  }\\n}\"}},\"name\":\"Lookout\",\"engineVersion\":\"1.0.0\",\"checksum\":\"55a8f2bd\"}}"
+    },
+    {
+      "story": "null turn-limit less",
+      "result": {
+        "winner": null,
+        "reason": "turn-limit",
+        "turns": 200
+      },
+      "key": "bot-arena:practice:c7cd27b007905b9f",
+      "stored": "{\"format\":1,\"playedAt\":1798169146889,\"match\":{\"seed\":\"299e73\",\"opponent\":\"hunter\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop 30 {\\n  if scan is enemy {\\n    shoot\\n  } else if scan is wall {\\n    turn left\\n    if scan is wall {\\n      turn left\\n      loop {\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn left\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn right\\n      }\\n    } else {\\n      loop 2 {\\n        turn right\\n        if scan is enemy {\\n          shoot\\n        }\\n      }\\n    }\\n  } else {\\n    move\\n  }\\n}\\nloop {\\n  if scan is enemy {\\n    shoot\\n  } else {\\n    turn left\\n  }\\n}\"}},\"name\":\"Lookout\",\"engineVersion\":\"1.0.0\",\"checksum\":\"4d399d9a\"}}"
+    },
+    {
+      "story": "null destroyed more",
+      "result": {
+        "winner": null,
+        "reason": "destroyed",
+        "turns": 45
+      },
+      "key": "bot-arena:practice:49778b9ac7756b5e",
+      "stored": "{\"format\":1,\"playedAt\":1798169146890,\"match\":{\"seed\":\"18d61b\",\"opponent\":\"sentry\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop {\\n  loop 4 {\\n    if scan is enemy {\\n      shoot\\n    } else if scan is energy {\\n      loop 5 {\\n        if scan is energy {\\n          move\\n        } else if scan is enemy {\\n          shoot\\n        }\\n      }\\n    } else {\\n      turn right\\n    }\\n  }\\n  loop 3 {\\n    if scan is enemy {\\n      shoot\\n    } else if radar is left {\\n      turn left\\n    } else if radar is right {\\n      turn right\\n    } else if radar is behind {\\n      turn right\\n    } else if scan is wall {\\n      turn left\\n      move\\n    } else {\\n      move\\n    }\\n  }\\n}\"}},\"name\":\"Collector\",\"engineVersion\":\"1.0.0\",\"checksum\":\"28132aa2\"}}"
+    },
+    {
+      "story": "null destroyed equal",
+      "result": {
+        "winner": null,
+        "reason": "destroyed",
+        "turns": 16
+      },
+      "key": "bot-arena:practice:f32a6f7d076947ff",
+      "stored": "{\"format\":1,\"playedAt\":1798169146891,\"match\":{\"seed\":\"18d61b\",\"opponent\":\"sentry\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"blocks\",\"program\":{\"astVersion\":1,\"body\":[{\"id\":1,\"type\":\"loop\",\"count\":null,\"body\":[{\"id\":2,\"type\":\"if\",\"branches\":[{\"condition\":{\"id\":3,\"sensor\":\"scan\",\"value\":\"enemy\"},\"body\":[{\"id\":4,\"type\":\"shoot\"}]},{\"condition\":{\"id\":5,\"sensor\":\"scan\",\"value\":\"wall\"},\"body\":[{\"id\":6,\"type\":\"turn\",\"direction\":\"right\"},{\"id\":7,\"type\":\"move\"}]},{\"condition\":{\"id\":8,\"sensor\":\"radar\",\"value\":\"left\"},\"body\":[{\"id\":9,\"type\":\"turn\",\"direction\":\"left\"}]},{\"condition\":{\"id\":10,\"sensor\":\"radar\",\"value\":\"right\"},\"body\":[{\"id\":11,\"type\":\"turn\",\"direction\":\"right\"}]},{\"condition\":{\"id\":12,\"sensor\":\"radar\",\"value\":\"behind\"},\"body\":[{\"id\":13,\"type\":\"turn\",\"direction\":\"right\"}]}],\"else\":[{\"id\":14,\"type\":\"move\"}]}]}]}}},\"name\":\"Hunter blocks\",\"engineVersion\":\"1.0.0\",\"checksum\":\"e93fd378\"}}"
+    },
+    {
+      "story": "null destroyed less",
+      "result": {
+        "winner": null,
+        "reason": "destroyed",
+        "turns": 44
+      },
+      "key": "bot-arena:practice:f8fd13fb5f7a1bb9",
+      "stored": "{\"format\":1,\"playedAt\":1798169146892,\"match\":{\"seed\":\"692dcc\",\"opponent\":\"charger\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop 30 {\\n  if scan is enemy {\\n    shoot\\n  } else if scan is wall {\\n    turn left\\n    if scan is wall {\\n      turn left\\n      loop {\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn left\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn right\\n      }\\n    } else {\\n      loop 2 {\\n        turn right\\n        if scan is enemy {\\n          shoot\\n        }\\n      }\\n    }\\n  } else {\\n    move\\n  }\\n}\\nloop {\\n  if scan is enemy {\\n    shoot\\n  } else {\\n    turn left\\n  }\\n}\"}},\"name\":\"Lookout\",\"engineVersion\":\"1.0.0\",\"checksum\":\"6f832c78\"}}"
+    },
+    {
+      "story": "B turn-limit ",
+      "result": {
+        "winner": "B",
+        "reason": "turn-limit",
+        "turns": 200
+      },
+      "key": "bot-arena:practice:1f1a24b9cbe209ba",
+      "stored": "{\"format\":1,\"playedAt\":1798169146893,\"match\":{\"seed\":\"d66b01\",\"opponent\":\"sentry\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop 30 {\\n  if scan is enemy {\\n    shoot\\n  } else if scan is wall {\\n    turn left\\n    if scan is wall {\\n      turn left\\n      loop {\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn left\\n        loop 4 {\\n          if scan is enemy {\\n            shoot\\n          }\\n        }\\n        turn right\\n      }\\n    } else {\\n      loop 2 {\\n        turn right\\n        if scan is enemy {\\n          shoot\\n        }\\n      }\\n    }\\n  } else {\\n    move\\n  }\\n}\\nloop {\\n  if scan is enemy {\\n    shoot\\n  } else {\\n    turn left\\n  }\\n}\"}},\"name\":\"Lookout\",\"engineVersion\":\"1.0.0\",\"checksum\":\"0940f231\"}}"
+    }
+  ],
+  "test": {
+    "key": "bot-arena:starts:53b0cff2e456700c",
+    "stored": "{\"format\":1,\"playedAt\":1798169146911,\"match\":{\"opponent\":\"sentry\",\"script\":{\"id\":\"script-a\",\"content\":{\"type\":\"text\",\"text\":\"loop {\\n  loop 4 {\\n    if scan is enemy {\\n      shoot\\n    } else if scan is energy {\\n      loop 5 {\\n        if scan is energy {\\n          move\\n        } else if scan is enemy {\\n          shoot\\n        }\\n      }\\n    } else {\\n      turn right\\n    }\\n  }\\n  loop 3 {\\n    if scan is enemy {\\n      shoot\\n    } else if radar is left {\\n      turn left\\n    } else if radar is right {\\n      turn right\\n    } else if radar is behind {\\n      turn right\\n    } else if scan is wall {\\n      turn left\\n      move\\n    } else {\\n      move\\n    }\\n  }\\n}\"}},\"name\":\"Collector\",\"engineVersion\":\"1.0.0\",\"starts\":[{\"seed\":\"299e73\",\"checksum\":\"126c2900\",\"outcome\":\"draw\",\"reason\":\"turn-limit\",\"turns\":200},{\"seed\":\"18d61b\",\"checksum\":\"28132aa2\",\"outcome\":\"draw\",\"reason\":\"destroyed\",\"turns\":45},{\"seed\":\"2f1054\",\"checksum\":\"b192b38c\",\"outcome\":\"loss\",\"reason\":\"destroyed\",\"turns\":92},{\"seed\":\"b01867\",\"checksum\":\"7e56b91d\",\"outcome\":\"draw\",\"reason\":\"turn-limit\",\"turns\":200},{\"seed\":\"3e5c15\",\"checksum\":\"b5f48ab1\",\"outcome\":\"loss\",\"reason\":\"destroyed\",\"turns\":87},{\"seed\":\"a42b6b\",\"checksum\":\"0655e4ef\",\"outcome\":\"win\",\"reason\":\"destroyed\",\"turns\":45},{\"seed\":\"8eb292\",\"checksum\":\"894fa3de\",\"outcome\":\"loss\",\"reason\":\"destroyed\",\"turns\":70},{\"seed\":\"a2162b\",\"checksum\":\"1b8735a3\",\"outcome\":\"loss\",\"reason\":\"destroyed\",\"turns\":31},{\"seed\":\"703aa0\",\"checksum\":\"457fdb56\",\"outcome\":\"win\",\"reason\":\"destroyed\",\"turns\":71},{\"seed\":\"fe21bb\",\"checksum\":\"97f3a925\",\"outcome\":\"loss\",\"reason\":\"destroyed\",\"turns\":16}]}}"
+  }
+}

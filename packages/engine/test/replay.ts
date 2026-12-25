@@ -74,7 +74,13 @@ export function actionsIn({ body }: Program): Map<number, string> {
 }
 
 /** The events a turn should have, given what each bot did. Written from the rules as a list. */
-function expectedEvents(before: MatchState, did: [string, string], last: boolean): string[] {
+function expectedEvents(
+  before: MatchState,
+  did: [string, string],
+  last: boolean,
+  /** What each bot took on earlier turns, or `null` if energy doesn't break ties. */
+  energy: [number, number] | null,
+): string[] {
   const events: string[] = [];
   const pair = [
     [0, 1],
@@ -143,8 +149,14 @@ function expectedEvents(before: MatchState, did: [string, string], last: boolean
   }
   const [a, b] = health;
   if (a === 0 || b === 0 || last) {
-    const winner = a > b ? 'A' : a < b ? 'B' : 'nobody';
-    events.push(`match-end ${winner} ${a === 0 || b === 0 ? 'destroyed' : 'turn-limit'}`);
+    const best = (one: number, two: number) => (one > two ? 'A' : one < two ? 'B' : 'nobody');
+    const now = (id: BotId) => taken.filter((event) => event.startsWith(`pickup ${id}`)).length;
+    const most = energy ? best(energy[0] + now('A'), energy[1] + now('B')) : 'nobody';
+    const byEnergy = a === b && most !== 'nobody';
+    const reason = a === 0 || b === 0 ? 'destroyed' : 'turn-limit';
+    events.push(
+      `match-end ${byEnergy ? most : best(a, b)} ${byEnergy ? `${reason}-energy` : reason}`,
+    );
   }
   return events;
 }
@@ -175,6 +187,7 @@ export function checkMatch({ log, traces }: MatchOutput, scripts: Record<BotId, 
   const seen: string[] = [];
   const actions = { A: actionsIn(scripts.A), B: actionsIn(scripts.B) };
   let before = log.initialState;
+  const energy: [number, number] = [0, 0];
 
   for (const { turn, events, state } of log.turns) {
     const compare = (what: string, actual: string, expected: string) => {
@@ -185,7 +198,8 @@ export function checkMatch({ log, traces }: MatchOutput, scripts: Record<BotId, 
       const reason = steps.length === 100 ? 'instruction-limit' : 'script-ended';
       return actions[id].get(steps.at(-1)?.node ?? 0) ?? `idle ${reason}`;
     };
-    const expected = expectedEvents(before, [did('A'), did('B')], turn === 200);
+    const breaker = log.logVersion === 1 ? null : energy;
+    const expected = expectedEvents(before, [did('A'), did('B')], turn === 200, breaker);
     compare('events', events.map(brief).join('; '), expected.join('; '));
     compare('state', picture(state), picture(follow(before, events)));
 
@@ -194,6 +208,7 @@ export function checkMatch({ log, traces }: MatchOutput, scripts: Record<BotId, 
       if (event.type === 'pickup') {
         const { health } = before.bots[event.bot === 'A' ? 0 : 1];
         seen.push(health === 3 ? 'pickup at full health' : 'pickup that heals');
+        energy[event.bot === 'A' ? 0 : 1] += 1;
       }
       if (event.type === 'move') {
         const other = before.bots[event.bot === 'A' ? 1 : 0];
@@ -210,5 +225,6 @@ export function checkMatch({ log, traces }: MatchOutput, scripts: Record<BotId, 
   }
   if (turns !== log.turns.length) problems.push('the result has the wrong number of turns');
   seen.push(`${reason}, won by ${winner ?? 'nobody'}`);
+  if (winner === null && energy[0] > 0) seen.push(`${reason}, drawn after equal energy`);
   return { problems, seen };
 }

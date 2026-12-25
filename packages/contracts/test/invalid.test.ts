@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { matchFixtures } from '../fixtures/index.ts';
-import { arena1, eventLogSchema, mapSchema, programSchema, traceSchema } from '../src/index.ts';
+import {
+  arena1,
+  endReasonSchema,
+  eventLogSchema,
+  mapSchema,
+  programSchema,
+  traceSchema,
+} from '../src/index.ts';
 import type { EventLog, MatchTurn } from '../src/index.ts';
 import { prdExample } from './helpers.ts';
 
@@ -15,6 +22,7 @@ const documents: [string, z.ZodType, unknown][] = [
   ['the map', mapSchema, arena1],
   ['a log with idle turns and pickups', eventLogSchema, log],
   ['a log with failed moves', eventLogSchema, matchFixtures['move-failures'].log],
+  ['a log won by energy', eventLogSchema, matchFixtures['energy-mutual-destruction'].log],
   ['a trace', traceSchema, traces.B],
 ];
 
@@ -143,6 +151,33 @@ describe('an event log', () => {
     expect(eventLogSchema.safeParse(changed).success).toBe(false);
   });
 
+  // Every version with every reason and winner, whatever the match says otherwise.
+  it('can be won by energy only from version 2 on, and never without a winner', () => {
+    const accepted = [1, 2].flatMap((logVersion) =>
+      endReasonSchema.options.flatMap((reason) =>
+        (['A', 'B', null] as const).flatMap((winner) => {
+          const changed = structuredClone(log);
+          Object.assign(changed, { logVersion });
+          Object.assign(changed.result, { winner, reason });
+          Object.assign(turnAt(changed, -1).events.at(-1) ?? {}, { winner, reason });
+          return eventLogSchema.safeParse(changed).success
+            ? `${logVersion} ${reason} ${winner}`
+            : [];
+        }),
+      ),
+    );
+    const before = ['destroyed', 'turn-limit'].flatMap((reason) =>
+      ['A', 'B', null].map((winner) => `${reason} ${winner}`),
+    );
+    const byEnergy = ['destroyed-energy', 'turn-limit-energy'].flatMap((reason) =>
+      ['A', 'B'].map((winner) => `${reason} ${winner}`),
+    );
+    expect(accepted).toEqual([
+      ...before.map((ending) => `1 ${ending}`),
+      ...[...before, ...byEnergy].map((ending) => `2 ${ending}`),
+    ]);
+  });
+
   it('is rejected with 201 turns', () => {
     const long = structuredClone(matchFixtures['turn-limit-draw'].log);
     const last = turnAt(long, -1);
@@ -163,7 +198,7 @@ describe('an event log', () => {
       ['1', '1.0', '1.0.0.0', 'v1.0.0', '01.0.0', '1.0.0-move', '1.0.0\n', '1.0.10000'],
     ],
     ['mapId', ['arena-2', 'Arena-1', '../arena-1', 'toString']],
-    ['logVersion', [0, 2, '1']],
+    ['logVersion', [0, 3, 1.5, '1', '2', null, [2]]],
   ])('is rejected with a malformed %s', (field, values) => {
     const accepted = values.filter((v) => eventLogSchema.safeParse({ ...log, [field]: v }).success);
     expect(accepted).toEqual([]);

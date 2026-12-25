@@ -36,7 +36,19 @@ export const seriesSchema = z
     opponentRating: ratingSchema,
     /** In the order they were played. */
     matches: z
-      .array(z.strictObject({ id: idSchema, outcome: outcomeSchema }))
+      .array(
+        z
+          .strictObject({
+            id: idSchema,
+            outcome: outcomeSchema,
+            /** Only there if the winner won because it took more energy. */
+            byEnergy: z.literal(true).optional(),
+          })
+          .refine(({ outcome, byEnergy }) => !(byEnergy && outcome === 'draw'), {
+            path: ['byEnergy'],
+            error: 'Energy can’t have decided a draw.',
+          }),
+      )
       .length(MATCHES_PER_SERIES),
     /** 1 for a win and 0.5 for a draw. */
     points: z.number().min(0).max(MATCHES_PER_SERIES).multipleOf(0.5),

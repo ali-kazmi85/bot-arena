@@ -1,4 +1,4 @@
-import { MATCHES_PER_SERIES, versionSchema } from '@bot-arena/contracts';
+import { isWonByEnergy, MATCHES_PER_SERIES, versionSchema } from '@bot-arena/contracts';
 import type { Version } from '@bot-arena/contracts';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Database } from '../database/client.ts';
@@ -79,6 +79,7 @@ async function readSeries(db: Db, versionId: string) {
         playerBot: matches.playerBot,
         playedAt: matches.playedAt,
         winner: matches.winner,
+        reason: matches.reason,
       },
     })
     .from(series)
@@ -93,9 +94,12 @@ async function readSeries(db: Db, versionId: string) {
     const [{ opponent, opponentRating, ratingChange } = {}] = group;
     // Both are set when the series finishes.
     if (opponentRating == null || ratingChange == null) return [];
-    const results = group.flatMap(({ match }) =>
-      match ? [{ id: match.id, outcome: outcomeOf(match.winner, match.playerBot) }] : [],
-    );
+    const results = group.flatMap(({ match }) => {
+      if (!match) return [];
+      const { id, winner, playerBot, reason } = match;
+      const byEnergy = reason !== null && isWonByEnergy(reason);
+      return [{ id, outcome: outcomeOf(winner, playerBot), ...(byEnergy && { byEnergy }) }];
+    });
     return [
       {
         opponent,

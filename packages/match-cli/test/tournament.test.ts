@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { EventLog } from '@bot-arena/contracts';
+import { arena1 } from '@bot-arena/contracts';
+import type { EndReason, EventLog, Program } from '@bot-arena/contracts';
+import { playMatch } from '@bot-arena/engine';
 import { builtInBots, parseScript } from '@bot-arena/script';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { tournamentBots } from '../src/tournament-bots.ts';
@@ -21,6 +23,12 @@ function botNamed(name: string) {
   const bot = tournamentBots.find((other) => other.name === name);
   if (!bot) throw new Error(`There is no bot called ${name}.`);
   return bot;
+}
+
+function programOf({ text }: { text: string }): Program {
+  const { program } = parseScript(text);
+  if (!program) throw new Error('The script has errors.');
+  return program;
 }
 
 describe('the bots', () => {
@@ -67,14 +75,26 @@ describe('the command', () => {
 });
 
 describe('a pairing', () => {
+  // Those are from before energy broke ties, so it counts matches that engine 1.0.0 played.
   it('agrees with the results in issue #14, which came from other code', () => {
     const seeds = times(100, (index) => (index * 167_772).toString(16).padStart(6, '0'));
     const results = (first: string, second: string) => {
-      const tally = playPairing(botNamed(first), botNamed(second), seeds);
-      const { matches, wins, losses, turns, changedBySwap } = tally;
-      // Both positions were played, and each gave the same counts.
-      expect({ matches, changedBySwap }).toEqual({ matches: 200, changedBySwap: 0 });
+      const tally = emptyTally();
+      const [one, two] = [programOf(botNamed(first)), programOf(botNamed(second))];
+      for (const seed of seeds) {
+        const play = (A: Program, B: Program) =>
+          playMatch({ map: arena1, seed, scripts: { A, B } }, '1.0.0').log;
+        countMatch(tally, play(one, two), 'A');
+        countMatch(tally, play(two, one), 'B');
+      }
+      const { matches, wins, losses, turns } = tally;
       const draws = matches - wins - losses;
+      // Now, energy decides some of the draws, and nothing else is different.
+      const now = playPairing(botNamed(first), botNamed(second), seeds);
+      // Both positions were played, and each gave the same counts.
+      expect(now).toMatchObject({ matches: 200, turns, changedBySwap: 0 });
+      const byEnergy = now.decidedOnEnergy + now.destroyedOnEnergy;
+      expect(matches - now.wins - now.losses + byEnergy).toBe(draws);
       return [wins / 2, losses / 2, draws / 2, Math.round(turns / matches)];
     };
     expect(results('Charger', 'Sentry')).toEqual([26, 58, 16, 50]);
@@ -91,7 +111,7 @@ describe('a pairing', () => {
   });
 
   it('counts each way a match can end', () => {
-    const logOf = (winner: 'A' | 'B' | null, reason: 'destroyed' | 'turn-limit', hit = true) =>
+    const logOf = (winner: 'A' | 'B' | null, reason: EndReason, hit = true) =>
       ({
         result: { winner, reason, turns: 7 },
         turns: [{ events: hit ? [{ type: 'hit', bot: 'A', health: 2 }] : [] }],
@@ -105,6 +125,12 @@ describe('a pairing', () => {
     expect(counted(logOf('A', 'destroyed'))).toEqual({ ...one, wins: 1 });
     expect(counted(logOf('A', 'destroyed'), 'B')).toEqual({ ...one, losses: 1 });
     expect(counted(logOf('B', 'turn-limit'))).toEqual({ ...one, losses: 1, decidedOnHealth: 1 });
+    expect(counted(logOf('B', 'turn-limit-energy'))).toEqual({
+      ...{ ...one, losses: 1, decidedOnEnergy: 1 },
+    });
+    expect(counted(logOf('B', 'destroyed-energy'), 'B')).toEqual({
+      ...{ ...one, wins: 1, destroyedOnEnergy: 1 },
+    });
     expect(counted(logOf(null, 'destroyed'))).toEqual({ ...one, bothDestroyed: 1 });
     expect(counted(logOf(null, 'turn-limit', false))).toEqual({ ...one, noHits: 1 });
     expect(counted(logOf(null, 'turn-limit'))).toEqual({ ...one, evenAfterHits: 1 });
@@ -157,6 +183,23 @@ describe('the report', () => {
     expect(dominant([{ ...row, counters: ['Y'] }])).toEqual([]);
   });
 
+  it('has a row for each way to win, which add up to all wins', () => {
+    const wins = { decidedOnHealth: 5, decidedOnEnergy: 20, destroyedOnEnergy: 10 };
+    const text = report(
+      [
+        pairing('X', 'Y', { wins: 60, losses: 15, noHits: 25, ...wins }),
+        pairing('X', 'X', { noHits: 100 }),
+      ],
+      50,
+    );
+    expect(text.split('\n').filter((line) => line.startsWith('| Win'))).toEqual([
+      '| Win: the other bot was destroyed | 40.0% | 0.0% |',
+      '| Win: more health after turn 200 | 5.0% | 0.0% |',
+      '| Win: more energy, equal health after turn 200 | 20.0% | 0.0% |',
+      '| Win: more energy, both destroyed on the same turn | 10.0% | 0.0% |',
+    ]);
+  });
+
   it('says draws are too common only above 25%, without counting a bot against itself', () => {
     const withDraws = (drawn: number) =>
       report(
@@ -184,7 +227,7 @@ describe('docs/balance.md', () => {
     expect(tables.split('\n')[0]).toBe(describeInputs('000000', seeds));
   });
 
-  // Playing all of them takes half a minute, so this plays three of the quickest. They also
+  // Playing all of them takes about a minute, so this plays three of the quickest. They also
   // notice most rule changes that keep the engine's version. With Lookout, matches reach turn 200.
   it.each([
     ['Patrol', 'Flanker'],
@@ -200,7 +243,7 @@ describe('docs/balance.md', () => {
       const [drawn = NaN, share = NaN] = cells(line).slice(4, 6).map(parseFloat);
       return { a, b, drawn, share };
     });
-    expect(pairs).toHaveLength(45);
+    expect(pairs).toHaveLength(78);
     const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / values.length;
     for (const { name } of tournamentBots) {
       const shares = pairs.flatMap(({ a, b, share }) =>

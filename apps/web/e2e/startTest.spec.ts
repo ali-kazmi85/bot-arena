@@ -92,7 +92,10 @@ test('ten starts are played, counted and watched, and lead back to the results',
         ? 'Loss'
         : 'Draw';
     expect(name).toContain(`: ${outcome}`);
-    if (outcome !== 'Draw') expect(said).toContain(name.split(' on ')[1]);
+    // The heading has the turn, also where the mark says that it was the last one.
+    const how = name.split(outcome)[1]?.replace('at the turn limit', 'on turn 200') ?? '';
+    if (outcome === 'Draw') expect(how).not.toContain('energy');
+    else expect(said.endsWith(how), `${said}: ${name}`).toBe(true);
     seen[outcome] += 1;
     await page.goBack();
     await expect(page).toHaveURL(editor);
@@ -386,7 +389,9 @@ for (const [width, height] of [
     await expect(status(page)).toContainText('Before your changes');
     await code(page).fill('move');
     await expect(panel(page).getByText('You have changed the script')).toBeVisible();
-    await page.evaluate(() => {
+    // On a wide screen, the panel scrolls on its own.
+    await panel(page).evaluate((form) => {
+      form.closest('aside')?.scrollTo(0, 0);
       scrollTo(0, 0);
     });
     expect(await layoutProblems(page)).toEqual([]);

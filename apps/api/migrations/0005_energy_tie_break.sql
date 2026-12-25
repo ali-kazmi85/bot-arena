@@ -1,0 +1,2 @@
+ALTER TABLE "matches" DROP CONSTRAINT "matches_reason_valid";--> statement-breakpoint
+ALTER TABLE "matches" ADD CONSTRAINT "matches_reason_valid" CHECK ("matches"."reason" in ('destroyed', 'turn-limit', 'destroyed-energy', 'turn-limit-energy'));

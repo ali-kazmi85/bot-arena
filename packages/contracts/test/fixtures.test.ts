@@ -5,6 +5,7 @@ import {
   endReasonSchema,
   eventLogSchema,
   idleReasonSchema,
+  isWonByEnergy,
   matchEventSchema,
   MAX_EVENTS,
   moveFailureSchema,
@@ -51,8 +52,18 @@ describe('the fixtures cover', () => {
     expect(reasons('match-end')).toEqual(new Set(endReasonSchema.options));
     const results = matches.map(([, { log }]) => `${log.result.reason} ${log.result.winner}`);
     expect(new Set(results)).toEqual(
-      new Set(['destroyed A', 'destroyed B', 'destroyed null', 'turn-limit B', 'turn-limit null']),
+      new Set([
+        ...['destroyed A', 'destroyed B', 'destroyed null', 'turn-limit B', 'turn-limit null'],
+        ...['destroyed-energy A', 'turn-limit-energy B'],
+      ]),
     );
+  });
+
+  it('both versions of the log, each with a match where health was equal', () => {
+    const draws = matches.flatMap(([, { log }]) =>
+      log.result.winner === null || isWonByEnergy(log.result.reason) ? log.logVersion : [],
+    );
+    expect(new Set(draws)).toEqual(new Set([1, 2]));
   });
 
   it('every sensor result', () => {
@@ -101,6 +112,12 @@ describe('the rules check rejects', () => {
     return found;
   };
 
+  /** Changes the result in both places that have it. */
+  const end = ({ log }: MatchFixture, result: Pick<EventLog['result'], 'winner' | 'reason'>) => {
+    Object.assign(log.result, result);
+    Object.assign(log.turns.at(-1)?.events.at(-1) ?? {}, result);
+  };
+
   it.each<[string, keyof typeof matchFixtures, Change]>([
     ['a bot in the wrong cell', 'full-match', (m) => (turn(m, 2).state.bots[0].x = 3)],
     ['a bot facing the wrong way', 'full-match', (m) => (turn(m, 1).state.bots[0].facing = 'west')],
@@ -112,6 +129,28 @@ describe('the rules check rejects', () => {
     ['a missing event', 'full-match', (m) => turn(m, 2).events.pop()],
     ['the wrong winner', 'full-match', (m) => (m.log.result.winner = 'B')],
     ['the wrong end reason', 'full-match', (m) => (m.log.result.reason = 'turn-limit')],
+    [
+      'a tie that energy broke, as a draw',
+      'energy-turn-limit',
+      (m) => {
+        end(m, { winner: null, reason: 'turn-limit' });
+      },
+    ],
+    [
+      'the bot that took less energy as the winner',
+      'energy-mutual-destruction',
+      (m) => {
+        end(m, { winner: 'B', reason: 'destroyed-energy' });
+      },
+    ],
+    [
+      'a winner although both took equally much',
+      'energy-equal',
+      (m) => {
+        end(m, { winner: 'A', reason: 'destroyed-energy' });
+      },
+    ],
+    ['energy that breaks a tie in version 1', 'energy-turn-limit', (m) => (m.log.logVersion = 1)],
     ['a match that stops early', 'full-match', (m) => m.log.turns.pop()],
     ['a turn after the end', 'full-match', (m) => m.log.turns.push(turn(m, 47))],
     ['another script', 'full-match', (m) => (m.scripts.A = m.scripts.B)],

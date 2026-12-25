@@ -135,7 +135,9 @@ describe('a match', () => {
         'another result',
       ],
       ['matches', `turns = turns + 1`, 'another result'],
-      ['matches', `map_id = 'arena-2'`, '(engine 1.0.0)'],
+      ['matches', `map_id = 'arena-2'`, '(engine 1.1.0)'],
+      // The one before, which would give these scripts another log.
+      ['matches', `engine_version = '1.0.0'`, 'log'],
       ['matches', `engine_version = '0.9.0'`, '(engine 0.9.0)'],
       ['matches', `engine_version = 'First secret'`, '(engine unknown)'],
       ['versions', `script = '{"astVersion":1,"body":${bodies.other}}'`, 'log'],

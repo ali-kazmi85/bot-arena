@@ -39,7 +39,7 @@ describe('a match', () => {
     const { status, stdout, stderr } = runCli(playBots, folderWithBots());
     expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
     expect(stdout).toBe(
-      `Seed 8f3a2c on arena-1, engine 1.0.0\nA: hunter.txt\nB: charger.txt\n${describeResult(expected.log)}\n`,
+      `Seed 8f3a2c on arena-1, engine 1.1.0\nA: hunter.txt\nB: charger.txt\n${describeResult(expected.log)}\n`,
     );
   });
 
@@ -85,10 +85,30 @@ describe('a match', () => {
   it.each<[EventLog['result']['winner'], EventLog['result']['reason'], number, number, string]>([
     ['A', 'destroyed', 2, 0, 'A wins: B was destroyed on turn 1.'],
     ['B', 'destroyed', 0, 1, 'B wins: A was destroyed on turn 1.'],
-    [null, 'destroyed', 0, 0, 'Draw: both bots were destroyed on turn 1.'],
+    [null, 'destroyed', 0, 0, 'Draw: both bots were destroyed on turn 1, with equal energy taken.'],
     ['A', 'turn-limit', 3, 1, 'A wins on health after turn 1: A had 3 and B had 1.'],
     ['B', 'turn-limit', 1, 2, 'B wins on health after turn 1: A had 1 and B had 2.'],
-    [null, 'turn-limit', 2, 2, 'Draw: both bots had 2 health after turn 1.'],
+    [
+      null,
+      'turn-limit',
+      2,
+      2,
+      'Draw: both bots had 2 health after turn 1, with equal energy taken.',
+    ],
+    [
+      'A',
+      'destroyed-energy',
+      0,
+      0,
+      'A wins on energy: both bots were destroyed on turn 1, and A had taken more.',
+    ],
+    [
+      'B',
+      'turn-limit-energy',
+      3,
+      3,
+      'B wins on energy: both bots had 3 health after turn 1, and B had taken more.',
+    ],
   ])('describes winner %s by %s', (winner, reason, a, b, text) => {
     const [botA, botB] = expected.log.initialState.bots;
     const bots: typeof expected.log.initialState.bots = [

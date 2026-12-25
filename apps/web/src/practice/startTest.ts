@@ -1,5 +1,6 @@
 import {
   endReasonSchema,
+  isWonByEnergy,
   outcomeSchema,
   seedSchema,
   turnNumberSchema,
@@ -13,14 +14,16 @@ import type { PracticeSetup } from './setup.ts';
 /** How many starts a test plays. */
 export const STARTS = 10;
 
-const startSchema = z.strictObject({
-  seed: seedSchema,
-  checksum: practiceMatchSchema.shape.checksum,
-  /** How it went for the player, for the list. The replay shows what the engine says. */
-  outcome: outcomeSchema,
-  reason: endReasonSchema,
-  turns: turnNumberSchema,
-});
+const startSchema = z
+  .strictObject({
+    seed: seedSchema,
+    checksum: practiceMatchSchema.shape.checksum,
+    /** How it went for the player, for the list. The replay shows what the engine says. */
+    outcome: outcomeSchema,
+    reason: endReasonSchema,
+    turns: turnNumberSchema,
+  })
+  .refine(({ outcome, reason }) => !(isWonByEnergy(reason) && outcome === 'draw'));
 
 /**
  * Ten practice matches that differ only in where they start. It's kept as one, so that the script

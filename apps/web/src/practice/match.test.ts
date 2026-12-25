@@ -82,5 +82,9 @@ describe('a practice match', () => {
     expect(playAgain({ ...match, script: { id: 'a', content: text('move') } })).toBeNull();
     expect(playAgain({ ...match, script: { id: 'a', content: text('mvoe') } })).toBeNull();
     expect(playAgain({ ...match, checksum: checksum('') })).toBeNull();
+    // Another version of the engine, whether the game has it or not.
+    for (const engineVersion of ['1.0.0', '9.9.9']) {
+      expect(playAgain({ ...match, engineVersion })).toBeNull();
+    }
   });
 });

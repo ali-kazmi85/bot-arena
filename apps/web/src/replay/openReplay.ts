@@ -43,7 +43,8 @@ const WRONG_SCRIPT = 'The script doesn’t fit this match, so it isn’t shown.'
 function isUnsupported(log: unknown): boolean {
   if (typeof log !== 'object' || log === null) return false;
   const { logVersion, mapId } = log as Record<string, unknown>;
-  const isOtherVersion = Number.isInteger(logVersion) && logVersion !== 1;
+  const isKnown = eventLogSchema.shape.logVersion.safeParse(logVersion).success;
+  const isOtherVersion = Number.isInteger(logVersion) && !isKnown;
   return isOtherVersion || (typeof mapId === 'string' && !mapIdSchema.safeParse(mapId).success);
 }
 

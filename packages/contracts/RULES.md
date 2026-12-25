@@ -1,8 +1,10 @@
-# Execution rules, version 1
+# Execution rules, version 2
 
 How a script runs and how a turn resolves, in enough detail that two engines built from this page, given the same starting state, record the same events, states and traces. It doesn't cover how a seed becomes a starting state, which is under [Match setup](../../docs/architecture.md#match-setup), or how a log is written out byte for byte, which is under [Canonical event log](../../docs/architecture.md#canonical-event-log). The [PRD](../../docs/Bot%20Arena%20PRD.md) has the rules and the language, and [architecture.md](../../docs/architecture.md) has the owner's clarifications. This page adds the details they leave open, marked **(new)**.
 
 The schemas in `src` define the format. `fixtures` has whole matches that follow this page on every turn.
+
+In version 1, energy didn't break ties. That is the only difference, and [Version 1](#version-1) has it. A log's `logVersion` says which version its match followed.
 
 ## Script format
 
@@ -76,9 +78,30 @@ The first reason that applies is logged:
 
 ### The end
 
-- `destroyed`: a bot is at 0 health. The other bot wins. If both are at 0, `winner` is `null`.
-- `turn-limit`: turn 200 ended with both bots alive. The bot with more health wins. On equal health, `winner` is `null`.
-- If a bot is destroyed on turn 200, the reason is `destroyed`. **(new)**
+A match ends when a bot is at 0 health, or else after turn 200. The bot with more health wins. On equal health, which includes both bots at 0, the bot that took more energy wins. If they took equally much, it's a draw.
+
+| How it ended                                                   | `winner`                      | `reason`            |
+| -------------------------------------------------------------- | ----------------------------- | ------------------- |
+| One bot was destroyed                                          | The other bot                 | `destroyed`         |
+| Both were destroyed on the same turn, and one took more energy | The bot that took more energy | `destroyed-energy`  |
+| Both were destroyed on the same turn, with equal energy        | `null`                        | `destroyed`         |
+| Turn 200 ended, and one bot had more health                    | The bot with more health      | `turn-limit`        |
+| Turn 200 ended with equal health, and one bot took more energy | The bot that took more energy | `turn-limit-energy` |
+| Turn 200 ended with equal health and equal energy              | `null`                        | `turn-limit`        |
+
+If a bot is destroyed on turn 200, it counts as destroyed, not as the turn limit. **(new)**
+
+**Energy taken** is the number of pickups that a bot took in the whole match: its `pickup` events. **(new)**
+
+- A pickup taken at full health counts, although it restores nothing.
+- A pickup taken on turn 200 counts, because pickups come before the end check.
+- If both bots try to enter a pickup's cell on the same turn, both moves fail, so neither takes it and it stays.
+- A bot destroyed on a turn doesn't move on it, so it takes nothing on that turn. What it took earlier counts.
+- Health that a bot lost again doesn't matter: only the number of pickups does.
+
+#### Version 1
+
+Energy didn't decide anything: on equal health, `winner` was `null`, whatever the bots had taken. So logs with `logVersion` 1 never have `destroyed-energy` or `turn-limit-energy`. Those matches keep their results. **(new)**
 
 ## Event log
 
@@ -86,4 +109,5 @@ The first reason that applies is logged:
 - A turn has at most 5 events: each bot's action logs up to 2 (`shot` and `hit`, or `move` and `pickup`), and the last turn adds `match-end`.
 - `pickups` lists each pickup followed by its rotated partner. Taken pickups are removed and the rest keep their order. **(new)**
 - The log is public, so it never holds script text, node IDs or sensor results. Traces do, and go only to the bot's owner.
+- `logVersion` is 2. Logs with 1 are still valid: they have the same fields, and follow [version 1](#version-1). **(new)**
 - The schema checks the format and that the parts of a log agree. It doesn't replay the match.

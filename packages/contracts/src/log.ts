@@ -33,9 +33,25 @@ export type MoveFailure = z.infer<typeof moveFailureSchema>;
 export const idleReasonSchema = z.enum(['instruction-limit', 'script-ended']);
 export type IdleReason = z.infer<typeof idleReasonSchema>;
 
-/** `destroyed` also covers both bots being destroyed on the same turn, with no winner. */
-export const endReasonSchema = z.enum(['destroyed', 'turn-limit']);
+/**
+ * - `destroyed`: one bot was destroyed, or both on the same turn, with no winner.
+ * - `turn-limit`: the last turn ended. The bot with more health won, or nobody.
+ * - `destroyed-energy`: both bots were destroyed on the same turn, and the winner took more energy.
+ * - `turn-limit-energy`: the last turn ended with equal health, and the winner took more energy.
+ *
+ * Only logs from version 2 have the last two. In those, a match without a winner had equal energy.
+ */
+export const endReasonSchema = z.enum([
+  'destroyed',
+  'turn-limit',
+  'destroyed-energy',
+  'turn-limit-energy',
+]);
 export type EndReason = z.infer<typeof endReasonSchema>;
+
+/** Whether the winner won because it took more energy, and not by health. */
+export const isWonByEnergy = (reason: EndReason): boolean =>
+  reason === 'destroyed-energy' || reason === 'turn-limit-energy';
 
 const outcome = { winner: botIdSchema.nullable(), reason: endReasonSchema };
 
@@ -114,7 +130,8 @@ export type MatchTurn = z.infer<typeof matchTurnSchema>;
  */
 export const eventLogSchema = z
   .strictObject({
-    logVersion: z.literal(1),
+    /** Version 1 is from before energy broke ties. Both have the same fields. */
+    logVersion: z.literal([1, 2]),
     engineVersion: engineVersionSchema,
     mapId: mapIdSchema,
     seed: seedSchema,
@@ -122,7 +139,11 @@ export const eventLogSchema = z
     turns: z.array(matchTurnSchema).min(1).max(MAX_TURNS),
     result: z.strictObject({ ...outcome, turns: turnNumberSchema }),
   })
-  .superRefine(({ turns, result }, context) => {
+  .superRefine(({ logVersion, turns, result }, context) => {
+    if (isWonByEnergy(result.reason) && (logVersion === 1 || result.winner === null)) {
+      const message = 'Only a match with a winner, from log version 2 on, can be won by energy.';
+      context.addIssue({ code: 'custom', path: ['result', 'reason'], message });
+    }
     if (result.turns !== turns.length) {
       const message = `The result says ${result.turns} turns, but the log has ${turns.length}.`;
       context.addIssue({ code: 'custom', path: ['result', 'turns'], message });
