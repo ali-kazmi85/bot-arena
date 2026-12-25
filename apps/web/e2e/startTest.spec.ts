@@ -449,7 +449,8 @@ test.describe('after a match, the changes from before it can be undone', () => {
     await expect(text).toContainText('else if scan is energy');
     for (let match = 0; match < 2; match += 1) {
       await run(page).click();
-      await expect(timeline(page)).toBeVisible();
+      // From the start, since “Edit line N” would scroll the blocks to that line.
+      await timeline(page).fill('0');
       await edit(page).click();
       await expect(text).toContainText('else if scan is energy');
     }
