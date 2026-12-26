@@ -2,9 +2,15 @@ import type { EventLog } from '@bot-arena/contracts';
 import { playMatch } from '@bot-arena/engine';
 import { expect, it } from 'vitest';
 import { generatedMatches } from '../../../../packages/engine/test/generated.ts';
-import { accountOf, plainText } from './account.ts';
+import { accountOf, plainText, resultHeading } from './account.ts';
 import { keyMoments } from './moments.ts';
-import { isTold, longTurn, momentsUntil, versusHeading } from './suspense.ts';
+import {
+  isTold,
+  momentsUntil,
+  possibleAccounts,
+  possibleHeadings,
+  versusHeading,
+} from './suspense.ts';
 
 const names = { A: 'Hunter', B: 'Sentry' };
 const cast = { names, you: 'A' as const };
@@ -57,14 +63,43 @@ it('tells a hit, a pickup and the end only once they’re shown', () => {
   expect(Math.min(...Object.values(counts))).toBeGreaterThan(20);
 });
 
-it('keeps the same room for the account in every match', () => {
-  const rooms = logs.map((log) => {
-    const { turns, ...rest } = longTurn(log);
-    expect(rest.initialState).toBe(log.initialState);
-    return accountOf({ turns, ...rest }, 1, cast)
-      .map(plainText)
-      .join('\n');
-  });
-  expect(new Set(rooms).size).toBe(1);
-  expect(rooms[0]).toContain('You tried to move, but Sentry tried to enter the same cell.');
+/** How many lines a text takes that breaks between words, if so many letters fit in one. */
+function linesOf(text: string, letters: number) {
+  let [lines, used] = [1, 0];
+  for (const { length } of text.split(' ')) {
+    if (used > 0 && used + 1 + length > letters) [lines, used] = [lines + 1, 0];
+    used += (used > 0 ? 1 : 0) + length;
+  }
+  return lines;
+}
+
+const casts = [
+  cast,
+  { names: { A: 'Al', B: 'W'.repeat(20) }, you: 'B' as const },
+  { names: { A: 'Same name', B: 'Same name' } },
+];
+
+it('keeps room for the heading and the account of any match, without saying how it ends', () => {
+  for (const seen of casts) {
+    const rooms = possibleAccounts(seen);
+    const headings = possibleHeadings(seen).map(plainText);
+    for (const letters of [24, 40, 46, 80]) {
+      /** Lines, and the gaps between paragraphs, which are a fifth of a line. */
+      const heightOf = (account: string[]) =>
+        account.reduce((sum, text) => sum + linesOf(text, letters) + 0.2, 0);
+      const room = rooms.reduce(
+        (sum, accounts) =>
+          sum + Math.max(...accounts.map((account) => heightOf(account.map(plainText)))),
+        0,
+      );
+      const lines = Math.max(...headings.map((text) => linesOf(text, letters)));
+      for (const log of logs) {
+        for (const { turn } of log.turns) {
+          const told = accountOf({ ...log, logVersion: 2 }, turn, seen).map(plainText);
+          expect(heightOf(told), told.join(' ')).toBeLessThanOrEqual(room + 1e-9);
+        }
+        expect(linesOf(plainText(resultHeading(log, seen)), letters)).toBeLessThanOrEqual(lines);
+      }
+    }
+  }
 });

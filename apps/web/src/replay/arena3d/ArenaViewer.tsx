@@ -15,7 +15,6 @@ import { useReducedMotion } from '../useReducedMotion.ts';
 import { drawsSensors, phaseIn, type ViewerProps } from '../viewer.ts';
 import { followedAt, openArena } from './arena.ts';
 import styles from './ArenaViewer.module.css';
-import { CameraSwitch } from './CameraSwitch.tsx';
 
 export interface ArenaViewerProps extends ViewerProps {
   camera: CameraModel;
@@ -72,14 +71,6 @@ export function ArenaViewer({
     };
   }, [replay.log, map, yellow, nameA, nameB]);
 
-  // Whichever way it closes, the next arena opens with the overhead camera.
-  useLayoutEffect(
-    () => () => {
-      camera.choose('overhead');
-    },
-    [camera],
-  );
-
   useLayoutEffect(() => {
     let view: TurnView | null = null;
     let last = '';
@@ -131,20 +122,17 @@ export function ArenaViewer({
   };
 
   return (
-    <div className={`${styles.place} ${cameraName === 'overhead' ? styles.overhead : ''}`}>
-      <CameraSwitch {...{ camera, cast }} />
-      <div
-        className={`${styles.stage} ${cameraName === 'orbit' ? styles.orbit : ''}`}
-        ref={stage}
-        role="img"
-        // Not where the bots will be at the end of this turn, while that can't be seen yet.
-        aria-label={describeState(cast, stateAt(replay.log, shown))}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-      >
-        <BotName cast={cast} bot="A" ref={nameA} />
-        <BotName cast={cast} bot="B" ref={nameB} />
-      </div>
+    <div
+      className={`${styles.stage} ${cameraName === 'orbit' ? styles.orbit : ''}`}
+      ref={stage}
+      role="img"
+      // Not where the bots will be at the end of this turn, while that can't be seen yet.
+      aria-label={describeState(cast, stateAt(replay.log, shown))}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+    >
+      <BotName cast={cast} bot="A" ref={nameA} />
+      <BotName cast={cast} bot="B" ref={nameB} />
     </div>
   );
 }

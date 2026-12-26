@@ -396,6 +396,71 @@ for (const [width, height] of [
   });
 }
 
+/** Hunter against Charger, which goes on to the last turn there can be. */
+const whole = (() => {
+  const scripts = { A: builtInPrograms.hunter, B: builtInPrograms.charger };
+  return playMatch({ map: arena1, seed: '000000', scripts });
+})();
+/** The same with this end, which takes more words to tell. */
+function endedBy(winner: 'A' | 'B') {
+  const reason = 'turn-limit-energy' as const;
+  const { log } = whole;
+  const turns = log.turns.map((turn) => ({
+    ...turn,
+    events: turn.events.map((event) =>
+      event.type === 'match-end' ? { ...event, winner, reason } : event,
+    ),
+  }));
+  return { ...log, logVersion: 2 as const, turns, result: { ...log.result, winner, reason } };
+}
+
+for (const [width, height] of [
+  [1440, 1000],
+  [1280, 800],
+  [390, 844],
+] as const) {
+  test(`the script and “Edit line” stay in place when the result appears, at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await keep(page, hunter.script.content);
+    for (const [log, told] of [
+      [whole.log, 'You drew with Charger on turn 200'],
+      [endedBy('A'), 'You beat Charger on turn 200, with more energy'],
+      [endedBy('B'), 'You lost to Charger on turn 200, with less energy'],
+    ] as const) {
+      for (const way of ['Show result', 'the last turn'] as const) {
+        await show(page, {
+          log,
+          traces: { A: whole.traces.A },
+          script: hunter.script,
+          cast: { names: { A: 'Hunter', B: 'Charger' }, you: 'A', builtIn: { B: 'charger' } },
+          isHidden: true,
+        });
+        const places = async () => {
+          await page.evaluate(() => {
+            scrollTo(0, 0);
+          });
+          const title = page.getByRole('heading', { name: 'Your script this turn' });
+          return Promise.all([title, code(page), edit(page), arena(page)].map(boxOf));
+        };
+        const heading = page.getByRole('heading', { level: 1 });
+        await goTo(page, 199);
+        await expect(heading).toHaveText('Hunter against Charger');
+        const before = await places();
+        if (way === 'Show result') await button(page, way).click();
+        else {
+          await button(page, 'Play').click();
+          await page.clock.runFor(1500);
+        }
+        await expect(heading).toHaveText(told);
+        expect(await places(), `${told}, ${way}`).toEqual(before);
+        expect(await layoutProblems(page)).toEqual([]);
+      }
+    }
+  });
+}
+
 test('while it plays, the panel follows, and a screen reader hears only where it stops', async ({
   page,
 }) => {

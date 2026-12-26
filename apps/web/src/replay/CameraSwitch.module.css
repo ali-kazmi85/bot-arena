@@ -1,0 +1,9 @@
+/* The name is whole in the list of the bots' health. */
+.name {
+  display: inline-block;
+  max-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}

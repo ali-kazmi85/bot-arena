@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import { loadArena, loadedArena } from './arena3d/load.ts';
 import type { CameraModel } from './cameraModel.ts';
 import { GridViewer } from './GridViewer.tsx';
@@ -44,6 +44,11 @@ export function Viewers({ choice: { is3D, problem, fail }, camera, ...match }: P
       isWanted = false;
     };
   }, [isMissing]);
+
+  // Every arena opens with the overhead camera, whichever way the one before it closed.
+  useLayoutEffect(() => {
+    if (!is3D) camera.choose('overhead');
+  }, [is3D, camera]);
 
   return (
     <div className={`${styles.viewers} ${isOpening ? styles.opening : ''}`}>

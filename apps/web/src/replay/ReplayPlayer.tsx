@@ -10,8 +10,10 @@ import {
 import { flushSync } from 'react-dom';
 import { Button } from '../ui/Button.tsx';
 import { resultHeading } from './account.ts';
-import { CameraModel, type CameraName } from './cameraModel.ts';
+import { CameraModel } from './cameraModel.ts';
+import { CameraSwitch } from './CameraSwitch.tsx';
 import { Health } from './Health.tsx';
+import { KeyHelp } from './KeyHelp.tsx';
 import { keyMoments } from './moments.ts';
 import { openingTurn, type Pace } from './pace.ts';
 import { SPEEDS } from './playback.ts';
@@ -20,7 +22,7 @@ import { useShortcuts } from './shortcuts.ts';
 import { SoundControls, SoundNote } from './sound/SoundControls.tsx';
 import { useSound } from './sound/useSound.ts';
 import { steadySetting } from './steadySetting.ts';
-import { momentsUntil, versusHeading } from './suspense.ts';
+import { momentsUntil, possibleHeadings, versusHeading } from './suspense.ts';
 import { Timeline } from './Timeline.tsx';
 import { TurnAccount } from './TurnAccount.tsx';
 import { TurnScript, type EditPlace } from './TurnScript.tsx';
@@ -29,7 +31,7 @@ import { Viewers } from './Viewers.tsx';
 import { ViewerSwitch } from './ViewerSwitch.tsx';
 import { useTurn } from './useTurn.ts';
 import { useViewerChoice } from './useViewerChoice.ts';
-import { Words } from './Words.tsx';
+import { Room, Words } from './Words.tsx';
 
 export const MATCH_KINDS = { practice: 'Practice match', ranked: 'Ranked match' };
 
@@ -41,22 +43,15 @@ interface Props extends Omit<ViewerProps, 'showSensors'> {
   next?: ReactNode;
 }
 
-/** What the keyboard does. Each fits in one line at 1280 pixels, so that the arena keeps its size. */
-const KEYS: Record<CameraName, string> = {
-  overhead:
-    'Space plays or pauses, left and right arrows step, Home and End jump to the start or finish.',
-  orbit:
-    'Space plays or pauses, arrows step, Home and End jump, Shift+arrows orbit, Escape ends orbit.',
-  follow:
-    'Space plays or pauses, left and right arrows step, Home and End jump, Escape goes overhead.',
-};
-
 /** Why the replay is faster than the player asked for. */
 const NOTES: Record<Pace, string | null> = {
   chosen: null,
   quiet: 'Nothing much happens for a while, so this part plays faster.',
   ending: 'No more hits or energy before the end, so the rest plays quickly.',
 };
+
+const SHOW_RESULT = 'Show result';
+const FROM_START = 'Watch from the beginning';
 
 const ICONS = {
   back: 'M1.5 2v12M14 2L5 8l9 6z',
@@ -126,62 +121,86 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: P
       <div className={styles.main}>
         <div className={styles.header}>
           <div>
-            <h1 ref={heading} tabIndex={-1}>
-              <Words
-                sentence={isHidden ? versusHeading(cast) : resultHeading(replay.log, cast)}
-                cast={cast}
-              />
-            </h1>
+            <div className={styles.heading}>
+              <h1 ref={heading} tabIndex={-1}>
+                <Words
+                  sentence={isHidden ? versusHeading(cast) : resultHeading(replay.log, cast)}
+                  cast={cast}
+                />
+              </h1>
+              {/* So that the arena keeps its place when the result takes more lines. */}
+              {wasHidden &&
+                possibleHeadings(cast).map((sentence, index) => (
+                  <Room key={index} sentence={sentence} />
+                ))}
+            </div>
             <div className={styles.about}>
               <p>
                 {MATCH_KINDS[kind]}, seed <code>{replay.log.seed}</code>
               </p>
               {/* One button, so that the focus stays on it when the match ends. */}
               {(wasHidden || openingTurn(replay.log) > 0) && (
-                <button type="button" onClick={onHeaderButton}>
-                  {isHidden ? 'Show result' : 'Watch from the beginning'}
-                </button>
+                <div>
+                  <button type="button" onClick={onHeaderButton}>
+                    {isHidden ? SHOW_RESULT : FROM_START}
+                  </button>
+                  {wasHidden && <Room sentence={[FROM_START]} />}
+                </div>
               )}
-              {/* Its room is kept, so that the arena doesn't jump when the match ends. */}
+              {/* Its room is kept too. */}
               {next && <span className={isHidden ? styles.later : undefined}>{next}</span>}
             </div>
           </div>
           <div className={styles.view}>
-            {Object.keys(replay.traces).length > 0 && (
-              <label className={styles.sensors}>
-                <input
-                  type="checkbox"
-                  checked={showSensors}
-                  onChange={(event) => {
-                    setShowSensors(event.currentTarget.checked);
-                  }}
-                />
-                Show sensors
-              </label>
-            )}
-            <ViewerSwitch choice={choice} />
+            <div>
+              {Object.keys(replay.traces).length > 0 && (
+                <label className={styles.sensors}>
+                  <input
+                    type="checkbox"
+                    checked={showSensors}
+                    onChange={(event) => {
+                      setShowSensors(event.currentTarget.checked);
+                    }}
+                  />
+                  Show sensors
+                </label>
+              )}
+              <ViewerSwitch choice={choice} />
+            </div>
+            {choice.is3D && <CameraSwitch {...{ camera, cast }} />}
           </div>
         </div>
         <div className={styles.play}>
           <Viewers {...{ choice, camera, replay, playback, cast, showSensors }} />
           <div className={styles.controls}>
-            <Timeline
-              {...{ playback, turn, isHidden }}
-              moments={isHidden ? momentsUntil(moments, seen) : moments}
-            >
-              <label className={styles.steady}>
-                <input
-                  type="checkbox"
-                  checked={isSteady}
-                  onChange={({ currentTarget: { checked } }) => {
-                    steadySetting.save(checked);
-                    playback.setSteady(checked);
-                  }}
-                />
-                Steady speed
-              </label>
+            <div className={styles.top}>
+              <SoundNote sound={sound} now={note} others={Object.values(NOTES)}>
+                <p className={styles.caption}>
+                  {cameraName === 'orbit'
+                    ? 'Drag the arena to turn the camera'
+                    : isHidden
+                      ? 'Key moments appear here as they happen'
+                      : 'Key moments: select a marker to jump to it'}
+                </p>
+              </SoundNote>
               <SoundControls sound={sound} />
-            </Timeline>
+              <KeyHelp camera={cameraName} />
+            </div>
+            <div className={styles.time}>
+              <Timeline
+                {...{ playback, turn, isHidden }}
+                moments={isHidden ? momentsUntil(moments, seen) : moments}
+              />
+              <p className={styles.turn}>
+                <strong>{turn === 0 ? 'Start' : `Turn ${turn}`}</strong>{' '}
+                {!isHidden && (
+                  <span>
+                    of {lastTurn}
+                    {turn === 0 && (lastTurn === 1 ? ' turn' : ' turns')}
+                  </span>
+                )}
+              </p>
+            </div>
             <div className={styles.row}>
               {/* A disabled button would lose the focus, and with it the keyboard. */}
               <Button
@@ -233,18 +252,18 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: P
                   ))}
                 </select>
               </div>
-              <p className={styles.turn}>
-                <strong>{turn === 0 ? 'Start' : `Turn ${turn}`}</strong>{' '}
-                {isHidden
-                  ? null
-                  : turn === 0
-                    ? `of ${lastTurn} ${lastTurn === 1 ? 'turn' : 'turns'}`
-                    : `of ${lastTurn}`}
-              </p>
+              <label className={styles.steady}>
+                <input
+                  type="checkbox"
+                  checked={isSteady}
+                  onChange={({ currentTarget: { checked } }) => {
+                    steadySetting.save(checked);
+                    playback.setSteady(checked);
+                  }}
+                />
+                Steady speed
+              </label>
             </div>
-            <SoundNote sound={sound} now={note}>
-              <p className={styles.keys}>Keyboard: {KEYS[cameraName]}</p>
-            </SoundNote>
           </div>
         </div>
       </div>
@@ -254,7 +273,7 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: P
         </div>
         <div className={styles.turnPanel}>
           <TurnAccount
-            {...{ log: replay.log, turn, isPlaying, cast, isHidden }}
+            {...{ log: replay.log, turn, isPlaying, cast, isHidden, wasHidden }}
             phase={now}
             note={pace === 'ending' ? note : null}
           />

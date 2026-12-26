@@ -1,0 +1,68 @@
+.help {
+  position: relative;
+  flex: none;
+}
+
+.help button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-line-control);
+  background: var(--color-control);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.help [aria-expanded='true'] {
+  color: var(--color-text);
+}
+
+.help svg {
+  width: 24px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+/* Over the arena, so that nothing moves for it. */
+.keys {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 56px);
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line-control);
+  background: var(--color-surface);
+  font-size: var(--text-small);
+}
+
+.keys div {
+  display: grid;
+  grid-template-columns: 7.5em 1fr;
+}
+
+.keys dt {
+  font-weight: 600;
+}
+
+.keys dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Big enough for a finger. */
+@media (width < 1000px) {
+  .help button {
+    width: 48px;
+    height: 44px;
+  }
+}

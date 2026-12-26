@@ -14,3 +14,21 @@ export function Words({ sentence, cast }: { sentence: Sentence; cast: Cast }) {
     );
   });
 }
+
+/**
+ * The room that a sentence takes in its place, with nothing to see, read or find in the page. The
+ * same rooms are kept whatever happens in a match, so they don't tell anything about it.
+ */
+export function Room({ sentence }: { sentence: Sentence }) {
+  return (
+    <p className={styles.room} aria-hidden="true">
+      {sentence.map((part, index) =>
+        typeof part === 'string' ? (
+          <span key={index} data-room={part} />
+        ) : (
+          <bdi key={index} data-room={part.name} />
+        ),
+      )}
+    </p>
+  );
+}

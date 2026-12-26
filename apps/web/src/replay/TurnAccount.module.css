@@ -16,10 +16,6 @@
   overflow-wrap: anywhere;
 }
 
-.account .room {
-  visibility: hidden;
-}
-
 /* For screen readers only. */
 .spoken {
   position: absolute;

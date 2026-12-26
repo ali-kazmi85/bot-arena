@@ -19,7 +19,13 @@ const switchOf = (page: Page) => page.getByRole('group', { name: 'Camera' });
 const cameraButton = (page: Page, name: string) =>
   switchOf(page).getByRole('button', { name, exact: true });
 const canvas = (page: Page) => arena(page).locator('canvas');
-const help = (page: Page) => page.getByText('Keyboard:');
+/** What the keyboard does by now. It's behind a button, which this presses with the mouse. */
+async function keysNow(page: Page) {
+  await button(page, 'Keyboard help').click();
+  const text = await page.locator('dl[aria-label=Keyboard]').innerText();
+  await button(page, 'Keyboard help').click();
+  return text.replaceAll(/\s+/g, ' ');
+}
 const speed = (page: Page) => page.getByRole('combobox', { name: 'Speed' });
 const read = (page: Page) => page.evaluate(() => window.replay.arena.read());
 async function drawn(page: Page) {
@@ -67,11 +73,13 @@ test('a camera is chosen by mouse or keyboard, and Escape goes back to overhead 
   await show(page, { log: fight.log, ...you });
   const last = fight.log.turns.length;
   await expectCamera(page, 'Overhead');
-  await expect(help(page)).not.toContainText('Escape');
+  expect(await keysNow(page)).not.toContain('Escape');
 
   await cameraButton(page, 'Orbit').click();
   await expectCamera(page, 'Orbit');
-  await expect(help(page)).toContainText('Shift+arrows orbit, Escape ends orbit');
+  expect(await keysNow(page)).toContain(
+    'Shift + arrows Turn the camera Escape Go back to the overhead camera',
+  );
   // Playback has its keys as before, also right after the click.
   await page.keyboard.press('End');
   await expectTurn(page, last);
@@ -105,7 +113,6 @@ test('a camera is chosen by mouse or keyboard, and Escape goes back to overhead 
   await page.keyboard.press('Space');
   await expectCamera(page, 'Follow you');
   await expect(button(page, 'Pause')).toBeVisible();
-  await expect(help(page)).toContainText('Escape goes overhead');
   await page.keyboard.press('Space');
   await expect(button(page, 'Play')).toBeVisible();
   await page.keyboard.press('Shift+Tab');
@@ -116,6 +123,9 @@ test('a camera is chosen by mouse or keyboard, and Escape goes back to overhead 
   await page.keyboard.press('Escape');
   await expectCamera(page, 'Overhead');
   await cameraButton(page, 'Follow you').click();
+  const keys = await keysNow(page);
+  expect(keys).toContain('Escape Go back to the overhead camera');
+  expect(keys).not.toContain('Shift');
   await cameraButton(page, 'Overhead').click();
   await expectCamera(page, 'Overhead');
 });
@@ -140,7 +150,7 @@ test('every arena opens on the overhead camera, and only 3D has cameras', async 
   await button(page, '2D grid').click();
   await expect(canvas(page)).toHaveCount(0);
   await expect(switchOf(page)).toHaveCount(0);
-  await expect(help(page)).not.toContainText('Escape');
+  expect(await keysNow(page)).not.toContain('Escape');
   await button(page, '3D arena').click();
   await expectFresh();
   expect(await drawn(page)).toMatchObject({ state, effects });
@@ -456,10 +466,10 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     // The site's header isn't made for phones yet.
     if (width < 500) await page.addStyleTag({ content: 'header { display: none !important }' });
-    // From overhead the arena has all the room that it had before there were cameras.
+    // The arena has at least the room that it had before there were cameras.
     await show(page, { log: walk, ...you });
     const room = { 1440: 570, 1280: 401, 360: 388 }[width];
-    expect(Math.round((await boxOf(arena(page))).height)).toBe(room);
+    expect((await boxOf(arena(page))).height).toBeGreaterThanOrEqual(room);
 
     await show(page, { log: walk, cast: { names: longNames } });
     const controls = button(page, 'Play');
