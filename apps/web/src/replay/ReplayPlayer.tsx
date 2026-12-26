@@ -14,6 +14,7 @@ import { CameraModel } from './cameraModel.ts';
 import { CameraSwitch } from './CameraSwitch.tsx';
 import { Health } from './Health.tsx';
 import { KeyHelp } from './KeyHelp.tsx';
+import { loadedArena } from './arena3d/load.ts';
 import { keyMoments } from './moments.ts';
 import { openingTurn, type Pace } from './pace.ts';
 import { SPEEDS } from './playback.ts';
@@ -77,6 +78,7 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: P
   const moments = useMemo(() => keyMoments(replay.log, cast), [replay, cast]);
   const speedId = useId();
   const choice = useViewerChoice();
+  const [Arena, setArena] = useState(loadedArena);
   const [camera] = useState(() => new CameraModel());
   const cameraName = useSyncExternalStore(camera.subscribe, () => camera.name);
   const sound = useSound(replay.log, cast.you, playback);
@@ -167,11 +169,21 @@ export function ReplayPlayer({ replay, playback, cast, kind, editLink, next }: P
               )}
               <ViewerSwitch choice={choice} />
             </div>
-            {choice.is3D && <CameraSwitch {...{ camera, cast }} />}
+            {choice.is3D && (
+              // Its room is kept while the arena loads.
+              <div className={Arena ? undefined : styles.later}>
+                <CameraSwitch {...{ camera, cast }} />
+              </div>
+            )}
           </div>
         </div>
         <div className={styles.play}>
-          <Viewers {...{ choice, camera, replay, playback, cast, showSensors }} />
+          <Viewers
+            {...{ choice, Arena, camera, replay, playback, cast, showSensors }}
+            onLoaded={(loaded) => {
+              setArena(() => loaded);
+            }}
+          />
           <div className={styles.controls}>
             <div className={styles.top}>
               <SoundNote sound={sound} now={note} others={Object.values(NOTES)}>

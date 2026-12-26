@@ -180,6 +180,17 @@ test('the keyboard help moves nothing and fits on a phone', async ({ page }) => 
   expect(await layoutProblems(page)).toEqual([]);
 });
 
+test('all of the keyboard help is in view in a small window', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await show(page, everyEffect);
+  await camera(page, 'Orbit').click();
+  await sound(page).click();
+  await help(page).scrollIntoViewIfNeeded();
+  await help(page).click();
+  const { x, y, right, bottom } = await boxOf(keys(page));
+  expect(x >= 0 && y >= 0 && right <= 320 && bottom <= 640).toBe(true);
+});
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true });
 

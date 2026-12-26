@@ -16,6 +16,11 @@ const CAMERA: Record<CameraName, readonly (readonly [keys: string, what: string]
   follow: [['Escape', 'Go back to the overhead camera']],
 };
 
+/** In a small window, the top of the list may be out of view. */
+const bringIntoView = (list: HTMLElement | null) => {
+  list?.scrollIntoView({ block: 'nearest' });
+};
+
 /** A small button that shows what the keyboard does. The keys go on working while that is open. */
 export function KeyHelp({ camera }: { camera: CameraName }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -58,7 +63,7 @@ export function KeyHelp({ camera }: { camera: CameraName }) {
         </svg>
       </button>
       {isOpen && (
-        <dl id={id} className={styles.keys} aria-label="Keyboard">
+        <dl ref={bringIntoView} id={id} className={styles.keys} aria-label="Keyboard">
           {[...PLAYBACK, ...CAMERA[camera]].map(([keys, what]) => (
             <div key={keys}>
               <dt>{keys}</dt>

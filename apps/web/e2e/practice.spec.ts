@@ -243,6 +243,33 @@ test('the 2D grid stays while the 3D arena loads, if it can’t be loaded, and u
   await expect(page.getByText('Turn 21 of 27', { exact: true })).toBeVisible();
 });
 
+test('the cameras can be chosen only once the 3D arena is there, and nothing moves for them', async ({
+  page,
+}) => {
+  await open(page, '/workshop?bot=hunter&editor=text');
+  await seed(page).fill('000004');
+  await run(page).click();
+  await expectReplay(page, '000004');
+  let answer: (() => void) | null = null;
+  await page.route(ARENA_FILE, async (route) => {
+    await new Promise<void>((resolve) => (answer = resolve));
+    await route.fallback();
+  });
+  await page.reload();
+  await expect(page.getByText('The 3D arena is loading…')).toBeVisible();
+  const cameras = page.getByRole('group', { name: 'Camera' });
+  await expect(cameras).toHaveCount(0);
+  const before = await boxOf(timeline(page));
+  await expect.poll(() => answer).not.toBeNull();
+  (answer as (() => void) | null)?.();
+  await expect(canvas(page)).toHaveCount(1);
+  await expect(cameras.getByRole('button', { name: 'Overhead' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await boxOf(timeline(page))).toEqual(before);
+});
+
 test('a replay doesn’t show the 2D grid first if the 3D arena is there in a moment', async ({
   page,
 }) => {
