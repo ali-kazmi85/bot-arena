@@ -3,13 +3,21 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { PoolClient, QueryConfig } from 'pg';
 import { codeOf } from '../errorCode.ts';
+import { limitedClient } from './limitedClient.ts';
 
+/**
+ * How many connections one copy of the API has at most. It protects the database, which all copies
+ * share, so it holds for what Postgres sees, and not just for what the pool counts.
+ */
+const MAX_CONNECTIONS = 5;
 /** How long to wait for a connection, in milliseconds. A database that slept needs a moment. */
 const CONNECT_TIMEOUT = 5_000;
 /** How long `isReachable` takes at most. */
 const ANSWER_TIMEOUT = 3_000;
 /** How long any other query can take, so that a database that went silent can't hold a request. */
 const QUERY_TIMEOUT = 10_000;
+/** How long a connection can take to close. After that, nothing can be known of it. */
+const CLOSE_TIMEOUT = 1_000;
 /** How long undoing a failed transaction can take, on top of that. */
 const ROLLBACK_TIMEOUT = 1_000;
 
@@ -18,8 +26,8 @@ type Db = Omit<NodePgDatabase, 'transaction'>;
 
 export interface Database {
   /**
-   * A query that gets no answer for ten seconds fails, but the database may still carry it out. So
-   * after such an error, nobody knows whether a write happened.
+   * A query that gets no answer for ten seconds fails, and the database is asked to cancel it. It
+   * may have carried it out by then. So after such an error, nobody knows whether a write happened.
    */
   db: Db;
   /**
@@ -41,12 +49,16 @@ export interface Database {
  * The API's connections to its database. It opens the first one when something asks for it, so
  * this is safe to call while a module loads. `url` can be a pooler's address.
  */
-export function openDatabase(url: string, { queryTimeout = QUERY_TIMEOUT } = {}): Database {
+export function openDatabase(
+  url: string,
+  { queryTimeout = QUERY_TIMEOUT, closeTimeout = CLOSE_TIMEOUT } = {},
+): Database {
   // Each running copy of the API has a pool of its own, so it keeps few connections, and gives
   // them back soon after the last request.
   const pool = new Pool({
     connectionString: url,
-    max: 5,
+    max: MAX_CONNECTIONS,
+    Client: limitedClient(MAX_CONNECTIONS, closeTimeout),
     idleTimeoutMillis: 5_000,
     connectionTimeoutMillis: CONNECT_TIMEOUT,
     query_timeout: queryTimeout,
@@ -64,7 +76,7 @@ export function openDatabase(url: string, { queryTimeout = QUERY_TIMEOUT } = {})
   });
 
   // `pg` stops waiting for a query that takes too long, but the query goes on, and keeps its
-  // connection busy. Drizzle's `transaction` gives such a connection back to the pool, where the
+  // connection busy until that is closed. Drizzle's `transaction` gives such a connection back to the pool, where the
   // open transaction would swallow the next request's writes, or never gives it back at all.
   async function transaction<T>(run: (tx: Db) => Promise<T>): Promise<T> {
     const client = await pool.connect();

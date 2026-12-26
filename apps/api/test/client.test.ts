@@ -5,7 +5,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import {
+  afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -18,12 +20,16 @@ import type { MockInstance } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
 import { connect, postgres, withDatabase } from './database.ts';
+import { certificateFor, hurryCommits, withProxy } from './databaseProxy.ts';
+import type { Certificate } from './databaseProxy.ts';
 
+/** The name that a test's own connection gives, if it isn't to be counted. */
+const TESTS_OWN = 'test';
 let log: MockInstance<typeof console.error>;
 const logged = () => log.mock.calls.flat().join('\n');
 const opened: Database[] = [];
 
-const open = (url: string, limits?: { queryTimeout: number }) => {
+const open = (url: string, limits?: Parameters<typeof openDatabase>[1]) => {
   const database = openDatabase(url, limits);
   opened.push(database);
   return database;
@@ -47,6 +53,12 @@ const within = <T>(milliseconds: number, answer: Promise<T>) =>
 /** Stands between the API and Postgres, so that a test can take the database away. */
 class Network {
   silent = false;
+  /** Of its address. */
+  get port() {
+    return String(this.#port);
+  }
+  /** What Postgres says is lost, but it still hears everything. */
+  isMuted = false;
   readonly #sockets = new Set<Socket>();
   readonly #server = createServer((socket) => {
     const target = new URL(postgres ?? 'postgres://localhost');
@@ -57,7 +69,7 @@ class Network {
     ] as const) {
       this.#sockets.add(from);
       from.on('data', (data) => {
-        if (!this.silent) to.write(data);
+        if (!this.silent && !(this.isMuted && from === other)) to.write(data);
       });
       from.on('error', () => undefined);
       from.on('close', () => {
@@ -98,6 +110,7 @@ describe('an address that can not work', () => {
     ['postgres://owner:s3cret@db-host:99999/arena-db', 'ERR_INVALID_URL'],
     ['postgres://owner:s3cret%zz@db-host.invalid/arena-db', ''],
     ['postgres://owner:s3cret@db-host.invalid/arena-db?sslrootcert=/s3cret', 'ENOENT'],
+    ['postgres://owner:s3cret@db-host.invalid/arena-db?port=99999', 'ERR_SOCKET_BAD_PORT'],
     ['"postgres://owner:s3cret@db-host.invalid/arena-db"', ''],
     ['owner s3cret', ''],
   ])('%s is unreachable, and the log says only why', async (url, reason) => {
@@ -133,14 +146,75 @@ describe('an address that can not work', () => {
   });
 });
 
+/** Asks for more often than there are places, and returns why each attempt failed. */
+async function failOften(url: string) {
+  const database = open(url, { closeTimeout: 100 });
+  const reasons: unknown[] = [];
+  for (let round = 0; round < 4; round += 1) {
+    const queries = Array.from({ length: 5 }, async () => database.db.execute('select 1'));
+    const results = await within(20_000, Promise.allSettled(queries));
+    if (results === 'too late') throw new Error(`Round ${round} got no answer.`);
+    for (const result of results) {
+      if (result.status === 'rejected') reasons.push((result.reason as Error).cause);
+    }
+  }
+  // None was ever open, so none was lost.
+  expect(logged()).toBe('');
+  return reasons;
+}
+
+/** Runs `use` with the address of a server that answers like this, and never hangs up. */
+async function withStandIn(answer: string, search: string, use: (url: string) => Promise<void>) {
+  const sockets: Socket[] = [];
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
+    sockets.push(socket);
+    socket.on('error', () => undefined);
+    socket.once('data', () => socket.write(answer));
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  try {
+    await use(`postgres://a:b@127.0.0.1:${(server.address() as AddressInfo).port}/c${search}`);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await once(server.close(), 'close');
+  }
+}
+
+describe('a connection that fails while it opens', () => {
+  const fatal = 'SFATAL\0VFATAL\0C53300\0Mtoo many connections\0\0';
+  it.each([
+    [
+      'an error',
+      `E\0\0\0${String.fromCharCode(fatal.length + 4)}${fatal}`,
+      '',
+      { code: '53300', message: 'too many connections' },
+    ],
+    [
+      'no encryption',
+      'N',
+      '?sslmode=require',
+      { message: 'The server does not support SSL connections' },
+    ],
+  ])('gives its place back if the answer is %s, and nobody hangs up', async (...given) => {
+    const [, answer, search, reason] = given;
+    await withStandIn(answer, search, async (url) => {
+      expect(await failOften(url)).toMatchObject(Array(20).fill(reason));
+    });
+  });
+});
+
 describe.skipIf(postgres === undefined)('with a database', () => {
-  /** How many connections the server has to a database. */
+  /**
+   * How many connections the server has to a database, without those of `connect(url, TESTS_OWN)`.
+   * Postgres lists its own processes there too, such as the one that tidies up now and then.
+   */
   async function countConnections(url: string): Promise<number> {
     const client = await connect(postgres ?? '');
     try {
       const { rows } = await client.query<{ count: number }>(
-        'select count(*)::int as count from pg_stat_activity where datname = $1',
-        [new URL(url).pathname.slice(1)],
+        `select count(*)::int as count from pg_stat_activity
+         where datname = $1 and backend_type = 'client backend' and application_name <> $2`,
+        [new URL(url).pathname.slice(1), TESTS_OWN],
       );
       return rows[0]?.count ?? 0;
     } finally {
@@ -165,6 +239,137 @@ describe.skipIf(postgres === undefined)('with a database', () => {
       expect(logged()).toBe('');
     });
   }, 60_000);
+
+  it('has no more than five while queries that it gave up on wait for a lock', async () => {
+    await withDatabase(async (url) => {
+      const admin = await connect(url, TESTS_OWN);
+      try {
+        await admin.query('create table busy ()');
+        await admin.query('begin; lock table busy');
+        const database = open(url, { queryTimeout: 300, closeTimeout: 30_000 });
+        for (let round = 0; round < 3; round += 1) {
+          const queries = Array.from({ length: 5 }, async () =>
+            database.db.execute('select from busy'),
+          );
+          for (const result of await Promise.allSettled(queries)) {
+            expect(result).toMatchObject({ reason: { cause: { message: 'Query read timeout' } } });
+          }
+          expect(await countConnections(url)).toBeLessThanOrEqual(5);
+        }
+        // They are gone although the lock is still there.
+        await expect.poll(() => countConnections(url)).toBe(0);
+        expect(logged()).toBe('');
+      } finally {
+        await admin.end();
+      }
+    });
+  });
+
+  /**
+   * Runs ten queries that fail, whose connections the pool closes, then ten good ones, three times.
+   * Postgres seems to take so many milliseconds to close its side of a connection, or for ever.
+   */
+  async function closeSlowly(milliseconds: number, closeTimeout: number) {
+    let [now, most] = [0, 0];
+    const results: string[] = [];
+    const sockets: Socket[] = [];
+    await withDatabase(async (url) => {
+      const server = createServer({ allowHalfOpen: true }, (socket) => {
+        sockets.push(socket);
+        now += 1;
+        most = Math.max(most, now);
+        const other = connectSocket(Number(new URL(url).port || 5432), '127.0.0.1');
+        for (const side of [socket, other]) side.on('error', () => undefined);
+        socket.on('data', (data) => other.write(data));
+        other.on('data', (data) => socket.write(data));
+        socket.on('end', () => {
+          if (milliseconds === Infinity) return;
+          setTimeout(() => {
+            now -= 1;
+            socket.end();
+          }, milliseconds);
+        });
+        socket.on('close', () => other.destroy());
+      });
+      await once(server.listen(0, '127.0.0.1'), 'listening');
+      const address = new URL(url);
+      address.host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const database = open(address.href, { closeTimeout });
+      const all = (query: string) =>
+        Promise.allSettled(Array.from({ length: 10 }, async () => database.db.execute(query)));
+      for (let round = 0; round < 3; round += 1) {
+        await all('select 1 / 0');
+        results.push(...(await all('select 1')).map(({ status }) => status));
+      }
+      await database.close();
+      opened.splice(0);
+      for (const socket of sockets) socket.destroy();
+      await once(server.close(), 'close');
+    });
+    return { most, results };
+  }
+
+  it('has no more than five while others are still closing', async () => {
+    const { most, results } = await closeSlowly(50, 30_000);
+    expect(most).toBe(5);
+    expect(results).toEqual(Array(30).fill('fulfilled'));
+  });
+
+  it('doesn’t wait for ever for one that never closes', async () => {
+    const { results } = await closeSlowly(Infinity, 100);
+    expect(results).toEqual(Array(30).fill('fulfilled'));
+  });
+
+  it('gives its place back if it has no password', async () => {
+    const address = new URL(postgres ?? '');
+    address.password = '';
+    const reason = { message: expect.stringContaining('password must be a string') as string };
+    expect(await failOften(address.href)).toMatchObject(Array(20).fill(reason));
+  });
+
+  describe('encrypted', () => {
+    let trusted: Certificate;
+    let otherName: Certificate;
+    beforeAll(() => {
+      trusted = certificateFor('IP:127.0.0.1');
+      otherName = certificateFor('DNS:db.example.com');
+    });
+    afterAll(() => {
+      trusted.remove();
+      otherName.remove();
+    });
+    const trusting = (url: string, { path }: Certificate) =>
+      `${url}?sslmode=require&sslrootcert=${path}`;
+
+    it('gives its place back if the certificate is for another name', async () => {
+      await withProxy(postgres ?? '', { certificate: otherName }, async ({ href }) => {
+        const reasons = await failOften(trusting(href, otherName));
+        const reason = { code: 'ERR_TLS_CERT_ALTNAME_INVALID' };
+        expect(reasons).toMatchObject(Array(20).fill(reason));
+      });
+    });
+
+    it.each([
+      ['in the middle of a query', 'select 2', 'Query read timeout', { queryTimeout: 2_000 }],
+      ['while it closes', 'X\0\0\0\x04', 'division by zero', {}],
+    ])('gives its place back if the network goes silent %s', async (...given) => {
+      const [, last, message, limits] = given;
+      const silentFrom = (data: Buffer) => data.includes(last);
+      await withProxy(postgres ?? '', { silentFrom, certificate: trusted }, async ({ href }) => {
+        const database = open(trusting(href, trusted), { ...limits, closeTimeout: 100 });
+        const all = (query: string) =>
+          Promise.allSettled(Array.from({ length: 5 }, async () => database.db.execute(query)));
+        for (let round = 0; round < 3; round += 1) {
+          const failed = await all(last.startsWith('select') ? last : 'select 1 / 0');
+          expect(failed).toMatchObject(Array(5).fill({ reason: { cause: { message } } }));
+          // It says no after three seconds, also if only the computer is busy.
+          await expect.poll(() => database.isReachable()).toBe(true);
+        }
+        await database.close();
+        opened.splice(0);
+      });
+    });
+  });
 
   it('notices a database that goes away between requests, and one that returns', async () => {
     await withDatabase(async (url) => {
@@ -239,10 +444,59 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     });
   });
 
+  it('gives the place of a lost connection to a request that waits for one', async () => {
+    await withDatabase(async (url) => {
+      const database = open(url);
+      const admin = await connect(url, TESTS_OWN);
+      const emit = vi.spyOn(Client.prototype, 'emit');
+      // Only a pool's connections can be released.
+      const lost = () =>
+        emit.mock.contexts.filter(
+          (client, index) =>
+            emit.mock.calls[index]?.[0] === 'end' && 'release' in (client as object),
+        ).length;
+      try {
+        // They hold every connection until all are lost.
+        let held = 0;
+        const holders = Array.from({ length: 5 }, () =>
+          database.transaction(async (tx) => {
+            await tx.execute('select 1');
+            held += 1;
+            await vi.waitUntil(() => lost() === 5, { timeout: 30_000 });
+          }),
+        );
+        const results = Promise.allSettled(holders);
+        await vi.waitUntil(() => held === 5, { timeout: 30_000 });
+        const waiting = database.transaction((tx) => tx.execute('select 1'));
+        await admin.query(
+          `select pg_terminate_backend(pid) from pg_stat_activity
+           where datname = current_database() and pid <> pg_backend_pid()`,
+        );
+        expect((await results).map(({ status }) => status)).toEqual(Array(5).fill('rejected'));
+        await expect(waiting).resolves.toMatchObject({ rowCount: 1 });
+      } finally {
+        emit.mockRestore();
+        await admin.end();
+      }
+    });
+  });
+
   describe('a transaction', () => {
     const add = (text: string) => sql`insert into notes values (${text})`;
     const pidOf = async (db: Pick<Database['db'], 'execute'>) =>
       (await db.execute<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]?.pid;
+
+    /** The limit for a query, in tests where only the commit is to take too long. */
+    const PATIENT = 30_000;
+
+    /** How many connections other than `admin` are doing something. */
+    const busyConnections = async (admin: Client) => {
+      const { rows } = await admin.query(
+        `select from pg_stat_activity where datname = current_database()
+         and pid <> pg_backend_pid() and state <> 'idle'`,
+      );
+      return rows.length;
+    };
 
     /** With an empty table `notes`, and `admin`, a connection that isn't the pool's. */
     async function withNotes(
@@ -311,15 +565,7 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         await database.transaction((tx) => tx.execute(add('together')));
         expect(await notes()).toEqual(['single', 'together']);
         // Nor does its first query take effect later.
-        await expect
-          .poll(async () => {
-            const { rows } = await admin.query(
-              `select from pg_stat_activity where datname = current_database()
-               and pid <> pg_backend_pid() and state <> 'idle'`,
-            );
-            return rows.length;
-          })
-          .toBe(0);
+        await expect.poll(() => busyConnections(admin)).toBe(0);
         expect(await notes()).toEqual(['single', 'together']);
       });
     });
@@ -340,11 +586,28 @@ describe.skipIf(postgres === undefined)('with a database', () => {
         expect(await database.isReachable()).toBe(true);
         await database.transaction((tx) => tx.execute(add('kept')));
         expect(await notes()).toEqual(['kept']);
+        // They weren't lost, but given up on.
+        expect(logged()).toBe('');
       });
     });
 
     it('may be stored although its end got no answer, and the next one is separate', async () => {
-      await withNotes(async ({ database, admin, notes }) => {
+      await withNotes(async ({ database, network, notes }) => {
+        const stopHurrying = hurryCommits(network, 1_000);
+        const failed = database.transaction(async (tx) => {
+          await tx.execute(add('stored'));
+          network.isMuted = true;
+        });
+        await expect(failed).rejects.toThrow('Query read timeout');
+        stopHurrying();
+        network.isMuted = false;
+        await database.transaction((tx) => tx.execute(add('next')));
+        expect(await notes()).toEqual(['next', 'stored']);
+      }, PATIENT);
+    });
+
+    it('is undone if its end takes too long, and the next one is separate', async () => {
+      await withNotes(async ({ database, network, admin, notes }) => {
         // The commit waits for as long as the test has this lock.
         await admin.query('select pg_advisory_lock(1)');
         await admin.query(`
@@ -352,13 +615,16 @@ describe.skipIf(postgres === undefined)('with a database', () => {
             as 'begin perform pg_advisory_xact_lock(1); return null; end';
           create constraint trigger slow after insert on notes deferrable initially deferred
             for each row when (new.text = 'slow') execute function wait()`);
+        const stopHurrying = hurryCommits(network, 1_000);
         const failed = database.transaction((tx) => tx.execute(add('slow')));
         await expect(failed).rejects.toThrow('Query read timeout');
+        stopHurrying();
         await database.transaction((tx) => tx.execute(add('next')));
-        expect(await notes()).toEqual(['next']);
+        // It can't be stored any more once the lock is gone.
+        await expect.poll(() => busyConnections(admin)).toBe(0);
         await admin.query('select pg_advisory_unlock(1)');
-        await expect.poll(notes).toEqual(['next', 'slow']);
-      });
+        expect(await notes()).toEqual(['next']);
+      }, PATIENT);
     });
 
     it('is undone if our own code or a query fails, and keeps its connection', async () => {

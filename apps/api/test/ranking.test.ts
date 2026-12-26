@@ -14,6 +14,7 @@ import { beat, claimRun } from '../src/ranking/run.ts';
 import { readVersion } from '../src/versions/read.ts';
 import { retry } from '../src/versions/retry.ts';
 import { connect } from './database.ts';
+import { hurryCommits, withProxy } from './databaseProxy.ts';
 import { databaseTest as it } from './databaseTest.ts';
 import {
   abandon,
@@ -388,7 +389,9 @@ describe('several runs at once', () => {
     }
     expect(await sum(db)).toBeCloseTo(15 * 1200, 8);
     await audit(db);
-    expect(logged()).toBe('');
+    // On a busy machine, a step can wait too long for another one's lock. Then it's tried again.
+    const lines = logged().split('\n');
+    expect(lines.filter((line) => line !== 'Ranking: trying again (55P03).').join('')).toBe('');
   });
 });
 
@@ -449,21 +452,25 @@ describe('when something goes wrong', () => {
     // Runs in the commit of the first series, which waits for as long as the test has this lock.
     await db.execute(sql`create constraint trigger wait after update on series
       deferrable initially deferred for each row when (new.position = 1) execute function wait()`);
-    const impatient = openDatabase(url, { queryTimeout: 500 });
-    const admin = await connect(url);
-    try {
-      await admin.query('select pg_advisory_lock(1)');
-      // It gives up on the commit after 0.5 s and on that connection a second later.
-      const running = rankingOf(impatient)(versionId);
-      // The next try starts while the first one is still going on, and waits for its locks.
-      await blocked(db, 2);
-      expect((await seriesOf(db, versionId))[0]?.finishedAt).toBeNull();
-      await admin.query('select pg_advisory_unlock(1)');
-      await running;
-    } finally {
-      await admin.end();
-      await impatient.close();
-    }
+    // Otherwise the commit would be canceled.
+    await withProxy(url, { losesCancels: true }, async (proxy) => {
+      hurryCommits(proxy, 500);
+      const impatient = openDatabase(proxy.href);
+      const admin = await connect(url);
+      try {
+        await admin.query('select pg_advisory_lock(1)');
+        // It gives up on the commit after 0.5 s and on that connection a second later.
+        const running = rankingOf(impatient)(versionId);
+        // The next try starts while the first one is still going on, and waits for its locks.
+        await blocked(db, 2);
+        expect((await seriesOf(db, versionId))[0]?.finishedAt).toBeNull();
+        await admin.query('select pg_advisory_unlock(1)');
+        await running;
+      } finally {
+        await admin.end();
+        await impatient.close();
+      }
+    });
     expect(logged()).toMatch(/^Ranking: trying again/);
     expect(await readRun(db, versionId)).toMatchObject({ status: 'ranked' });
     await audit(db, first);

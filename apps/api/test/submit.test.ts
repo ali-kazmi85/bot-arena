@@ -7,6 +7,7 @@ import { randomFrom, randomProgram, times } from '../../../packages/script/test/
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
 import { connect } from './database.ts';
+import { hurryCommits, withProxy } from './databaseProxy.ts';
 import type { TestDatabase } from './databaseTest.ts';
 import { signInTest as it } from './signInTest.ts';
 import type { Browser, World } from './signInTest.ts';
@@ -344,23 +345,27 @@ describe('when something goes wrong meanwhile', () => {
     // Runs in the commit, which waits for as long as the test has this lock.
     await db.execute(sql`create constraint trigger wait after insert on ranking_runs
       deferrable initially deferred for each row execute function wait()`);
-    const impatient = openDatabase(url, { queryTimeout: 1_000 });
-    const admin = await connect(url);
-    let again: Response;
-    try {
-      await admin.query('select pg_advisory_lock(1)');
-      const response = await submit(elsewhere(browser, world, { database: impatient }));
-      expect(response.status).toBe(500);
-      expect(await response.json()).toEqual({ error: 'internal' });
-      const waiting = submit(browser);
-      // The commit waits for the test, and the second try for the commit.
-      await blocked(db, 2);
-      await admin.query('select pg_advisory_unlock(1)');
-      again = await waiting;
-    } finally {
-      await admin.end();
-      await impatient.close();
-    }
+    let again = new Response();
+    // Otherwise the commit would be canceled.
+    await withProxy(url, { losesCancels: true }, async (proxy) => {
+      hurryCommits(proxy, 1_000);
+      const impatient = openDatabase(proxy.href);
+      const admin = await connect(url);
+      try {
+        await admin.query('select pg_advisory_lock(1)');
+        const response = await submit(elsewhere(browser, world, { database: impatient }));
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ error: 'internal' });
+        const waiting = submit(browser);
+        // The commit waits for the test, and the second try for the commit.
+        await blocked(db, 2);
+        await admin.query('select pg_advisory_unlock(1)');
+        again = await waiting;
+      } finally {
+        await admin.end();
+        await impatient.close();
+      }
+    });
     expect(again.status).toBe(409);
     const { versionId } = apiErrors['ranking-in-progress'].body.parse(await again.json());
     expect(await versionIn(await read(browser, versionId))).toMatchObject({

@@ -6,6 +6,8 @@ import type { AddressInfo, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TLSSocket } from 'node:tls';
+import { Client } from 'pg';
+import { onTestFinished, vi } from 'vitest';
 
 export interface Certificate {
   key: string;
@@ -46,14 +48,40 @@ interface ProxyOptions {
   silentFrom?: (data: Buffer) => boolean;
   /** How long to keep what a client sends first, in milliseconds, like a database that wakes up. */
   wakesIn?: number;
+  /** Loses every request to cancel a query, so that Postgres goes on with it. */
+  losesCancels?: boolean;
   /** Lets clients ask for an encrypted connection, and answers with this. */
   certificate?: Certificate;
 }
 
+/**
+ * Gives up on each commit over this proxy after so many milliseconds, and on nothing else, until the
+ * test ends or calls what it returns. A limit for every query could end another one on a busy machine.
+ */
+export function hurryCommits({ port }: Pick<URL, 'port'>, milliseconds: number): () => void {
+  const { query } = Client.prototype as { query: (...given: unknown[]) => unknown };
+  const spy = vi.spyOn(Client.prototype, 'query').mockImplementation(function (
+    this: Client,
+    ...given: unknown[]
+  ) {
+    const isHurried = given[0] === 'commit' && this.port === Number(port);
+    if (isHurried) given[0] = { text: 'commit', query_timeout: milliseconds };
+    return query.apply(this, given);
+  });
+  const stop = () => {
+    spy.mockRestore();
+  };
+  onTestFinished(stop);
+  return stop;
+}
+
+/** Whether this is a request to cancel a query, which has a connection of its own. */
+const isCancel = (data: Buffer) => data.length === 16 && data.readInt32BE(4) === 80_877_102;
+
 /** Runs `use` with the address of a database at `url` that is reached through a proxy. */
 export async function withProxy(
   url: string,
-  { silentFrom = () => false, wakesIn = 0, certificate }: ProxyOptions,
+  { silentFrom = () => false, wakesIn = 0, losesCancels = false, certificate }: ProxyOptions,
   use: (url: URL, received: () => string) => Promise<void>,
 ): Promise<void> {
   const target = new URL(url);
@@ -71,7 +99,7 @@ export async function withProxy(
     let ready = Promise.resolve();
     if (wakesIn > 0) ready = new Promise((done) => setTimeout(done, wakesIn));
     client.on('data', (data) => {
-      if (silent) return;
+      if (silent || (losesCancels && isCancel(data))) return;
       silent = silentFrom(data);
       received += data.toString('latin1');
       void ready.then(() => server.write(data));
