@@ -27,6 +27,10 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 
 CI runs the full suite in every round, and must pass on the final commit before a merge. The exact rules are in step 3 of `/next-task`, `reviewer.md` and `qa.md`.
 
+## One heavy suite at a time
+
+The computer has memory for one full or timed test suite at a time, so the coordinator gives one agent the turn: the builder while nobody is checking its work, then QA, or the reviewer if there is no QA. Everyone else keeps working meanwhile, on everything but those suites: the builder already fixes the first findings, and runs `pnpm check` and commits once QA and the reviewer have both reported. An agent that is lost, or silent for too long (2 hours for QA or the reviewer, 6 for the builder), is replaced once; the second time, the run ends in Blocked. **Heavy suites** in `builder.md` says what counts, and the top of `/next-task` says who has the turn when.
+
 ## The draft PR
 
 A run opens a **draft PR** when its first round of QA and review starts, so that CI on Linux finds problems early. A CI failure goes to the builder with that round's other findings. If the builder shows that the branch didn't cause it, the run files an issue for a failing test that has none and runs CI again, up to 3 times for a commit. A fix made after the last round is checked again too.

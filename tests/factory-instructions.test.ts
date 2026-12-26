@@ -149,10 +149,109 @@ it('the builder finds the cause first, and repeats new browser tests under load'
     /Before a wait, a longer limit or a retry .* what the page did .* whether a player could hit it.* fix the page/,
   );
   expect(line('- **Stress-test.**')).toMatch(
-    /Before the first report.* new and changed .* timing or layout 20 times.* twice as many workers .* cores.*--repeat-each=20 --workers=.*Report the counts/,
+    /Before the first report.* new and changed .* timing or layout 20 times.* one to two times as many workers .* cores \(fewer only if swap grows\).*--repeat-each=20 --workers=.*Report the counts/,
   );
   expect(report).toMatch(/^- repeats: .*<passed>\/<runs> with <number> workers$/m);
   expect(skill).toMatch(/first report has no full end-to-end run or no `repeats` line/);
+});
+
+it('the builder tests what a time limit or a cancel leaves behind', () => {
+  const builder = read('.claude/agents/builder.md');
+  const checks = builder.slice(
+    builder.indexOf('\n## Self-check'),
+    builder.indexOf('\n## Input-space tests'),
+  );
+  const rules = checks.split('\n').filter((line) => line.startsWith('**After a time limit'));
+
+  expect(rules).toHaveLength(1);
+  for (const part of [
+    /time limit or cancel fires/,
+    /connection, lock, file or process is released/,
+    /the next use works/,
+    /limit also fires when what it guards never started properly/,
+  ]) {
+    expect(rules[0]).toMatch(part);
+  }
+});
+
+it('says once what a heavy suite is, and what an agent does without the turn', () => {
+  const builder = read('.claude/agents/builder.md');
+  const from = builder.indexOf('\n## Heavy suites\n');
+  expect(from).not.toBe(-1);
+  const section = builder.slice(from, builder.indexOf('\n## ', from + 1));
+
+  expect(section).toMatch(
+    /\*\*Heavy:\*\* a full `pnpm check` or `pnpm test:e2e`, .*repeats of a test, .*measures time\. \*\*Not heavy:\*\* .*a few other affected test files\. CI doesn't count/,
+  );
+  expect(section).toMatch(
+    /^- \*\*You have the turn\*\* from a `SUITES: yes` .* until you report\./m,
+  );
+  expect(section).toMatch(
+    /^- \*\*Without it\*\*, run none and never wait for it: .*leaves its fix uncommitted.*`not run \(no turn\)`.*gets the turn, it runs them, commits/m,
+  );
+  expect(builder).toMatch(/^- pnpm check: pass\|fail\|not run \(no turn\)$/m);
+
+  for (const path of [SKILL, '.claude/agents/qa.md', '.claude/agents/reviewer.md']) {
+    expect(read(path), path).toContain('**Heavy suites** in `.claude/agents/builder.md`');
+    expect(read(path), path).toContain('`SUITES: yes`');
+    expect(read(path), path).not.toContain('**Heavy:**');
+  }
+  expect(read('.claude/agents/reviewer.md')).toContain(
+    'With `SUITES: yes` you may run `pnpm check`',
+  );
+});
+
+it('gives one agent at a time the turn for heavy suites', () => {
+  const from = skill.indexOf('**One heavy suite at a time.**');
+  expect(from).toBeGreaterThan(-1);
+  const [intro, ...cases] = skill.slice(from, skill.indexOf('\n\n', from)).split('\n');
+
+  expect(intro).toMatch(/One agent at a time has the \*\*turn\*\* .* until it reports/);
+  expect(intro).toMatch(/Every brief and message says `SUITES: yes` or `SUITES: no`/);
+  expect(cases).toEqual([
+    expect.stringMatching(/No verifier is running:\*\* yes for the builder/),
+    expect.stringMatching(
+      /Verifiers are running\*\* \(steps 3 and 4\): yes for QA, or for the reviewer if there is no QA\. No for the builder/,
+    ),
+    expect.stringMatching(
+      /Every verifier launched has reported:\*\* yes for the builder, with the last findings\. If there are none, wait until it has reported, .*alone if it has uncommitted fixes/,
+    ),
+  ]);
+  // A fix made without the turn is checked in full before the next round builds on it.
+  expect(skill).toMatch(
+    /the builder has reported after the last batch, with nothing uncommitted, and its gates passing if it committed anything\./,
+  );
+  expect(skill).toContain('a report without the turn may say `not run`');
+  expect(read('docs/factory.md')).toContain('## One heavy suite at a time');
+});
+
+it('replaces a lost agent, and cleans up only what that agent left', () => {
+  const from = skill.indexOf('**Replace a lost agent:**');
+  expect(from).toBeGreaterThan(-1);
+  const rule = skill.slice(from, skill.indexOf('\n## ', from));
+
+  expectInOrder(rule, [
+    'ended without a report',
+    "can't be messaged",
+    'silent for 2 hours (a verifier) or 6 (the builder)',
+    'one background `sleep`',
+    'Stop the agent',
+    '`.claude/worktrees/agent-<id>`, by PID',
+    'only processes its own output shows it started',
+    '`bot-arena-<role>-<n>` (`docker rm -f -v`)',
+    'Leave anything else running, and report it',
+    'Launch a fresh one',
+    'issue, branch and findings',
+    "uncommitted changes are its predecessor's",
+    'same role is lost twice in a run, go to **Blocked**',
+  ]);
+  expectInOrder(part('## Blocked'), [
+    'uncommitted fixes',
+    'once no verifier is running',
+    '`git stash push -u -m "#<n>"`',
+    'push it',
+    'any gate not run and any stash',
+  ]);
 });
 
 /** The part of the skill from the heading `start` to the heading `end`. */
