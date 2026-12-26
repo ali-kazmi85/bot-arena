@@ -55,10 +55,10 @@ interface ProxyOptions {
 }
 
 /**
- * Gives up on each commit over this proxy after so many milliseconds, and on nothing else. A limit
- * for every query could end an earlier one on a busy machine, and there would be no commit.
+ * Gives up on each commit over this proxy after so many milliseconds, and on nothing else, until the
+ * test ends or calls what it returns. A limit for every query could end another one on a busy machine.
  */
-export function hurryCommits({ port }: URL, milliseconds: number) {
+export function hurryCommits({ port }: Pick<URL, 'port'>, milliseconds: number): () => void {
   const { query } = Client.prototype as { query: (...given: unknown[]) => unknown };
   const spy = vi.spyOn(Client.prototype, 'query').mockImplementation(function (
     this: Client,
@@ -68,9 +68,11 @@ export function hurryCommits({ port }: URL, milliseconds: number) {
     if (isHurried) given[0] = { text: 'commit', query_timeout: milliseconds };
     return query.apply(this, given);
   });
-  onTestFinished(() => {
+  const stop = () => {
     spy.mockRestore();
-  });
+  };
+  onTestFinished(stop);
+  return stop;
 }
 
 /** Whether this is a request to cancel a query, which has a connection of its own. */

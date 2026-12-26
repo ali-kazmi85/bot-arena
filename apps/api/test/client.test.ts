@@ -20,7 +20,7 @@ import type { MockInstance } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
 import { connect, postgres, withDatabase } from './database.ts';
-import { certificateFor, withProxy } from './databaseProxy.ts';
+import { certificateFor, hurryCommits, withProxy } from './databaseProxy.ts';
 import type { Certificate } from './databaseProxy.ts';
 
 /** The name that a test's own connection gives, if it isn't to be counted. */
@@ -53,6 +53,10 @@ const within = <T>(milliseconds: number, answer: Promise<T>) =>
 /** Stands between the API and Postgres, so that a test can take the database away. */
 class Network {
   silent = false;
+  /** Of its address. */
+  get port() {
+    return String(this.#port);
+  }
   /** What Postgres says is lost, but it still hears everything. */
   isMuted = false;
   readonly #sockets = new Set<Socket>();
@@ -346,18 +350,20 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     });
 
     it.each([
-      ['in the middle of a query', 'select 2', 'Query read timeout'],
-      ['while it closes', 'X\0\0\0\x04', 'division by zero'],
-    ])('gives its place back if the network goes silent %s', async (_when, last, message) => {
+      ['in the middle of a query', 'select 2', 'Query read timeout', { queryTimeout: 2_000 }],
+      ['while it closes', 'X\0\0\0\x04', 'division by zero', {}],
+    ])('gives its place back if the network goes silent %s', async (...given) => {
+      const [, last, message, limits] = given;
       const silentFrom = (data: Buffer) => data.includes(last);
       await withProxy(postgres ?? '', { silentFrom, certificate: trusted }, async ({ href }) => {
-        const database = open(trusting(href, trusted), { queryTimeout: 2_000, closeTimeout: 100 });
+        const database = open(trusting(href, trusted), { ...limits, closeTimeout: 100 });
         const all = (query: string) =>
           Promise.allSettled(Array.from({ length: 5 }, async () => database.db.execute(query)));
         for (let round = 0; round < 3; round += 1) {
           const failed = await all(last.startsWith('select') ? last : 'select 1 / 0');
           expect(failed).toMatchObject(Array(5).fill({ reason: { cause: { message } } }));
-          expect(await database.isReachable()).toBe(true);
+          // It says no after three seconds, also if only the computer is busy.
+          await expect.poll(() => database.isReachable()).toBe(true);
         }
         await database.close();
         opened.splice(0);
@@ -480,6 +486,9 @@ describe.skipIf(postgres === undefined)('with a database', () => {
     const pidOf = async (db: Pick<Database['db'], 'execute'>) =>
       (await db.execute<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]?.pid;
 
+    /** The limit for a query, in tests where only the commit is to take too long. */
+    const PATIENT = 30_000;
+
     /** How many connections other than `admin` are doing something. */
     const busyConnections = async (admin: Client) => {
       const { rows } = await admin.query(
@@ -584,19 +593,21 @@ describe.skipIf(postgres === undefined)('with a database', () => {
 
     it('may be stored although its end got no answer, and the next one is separate', async () => {
       await withNotes(async ({ database, network, notes }) => {
+        const stopHurrying = hurryCommits(network, 1_000);
         const failed = database.transaction(async (tx) => {
           await tx.execute(add('stored'));
           network.isMuted = true;
         });
         await expect(failed).rejects.toThrow('Query read timeout');
+        stopHurrying();
         network.isMuted = false;
         await database.transaction((tx) => tx.execute(add('next')));
         expect(await notes()).toEqual(['next', 'stored']);
-      });
+      }, PATIENT);
     });
 
     it('is undone if its end takes too long, and the next one is separate', async () => {
-      await withNotes(async ({ database, admin, notes }) => {
+      await withNotes(async ({ database, network, admin, notes }) => {
         // The commit waits for as long as the test has this lock.
         await admin.query('select pg_advisory_lock(1)');
         await admin.query(`
@@ -604,14 +615,16 @@ describe.skipIf(postgres === undefined)('with a database', () => {
             as 'begin perform pg_advisory_xact_lock(1); return null; end';
           create constraint trigger slow after insert on notes deferrable initially deferred
             for each row when (new.text = 'slow') execute function wait()`);
+        const stopHurrying = hurryCommits(network, 1_000);
         const failed = database.transaction((tx) => tx.execute(add('slow')));
         await expect(failed).rejects.toThrow('Query read timeout');
+        stopHurrying();
         await database.transaction((tx) => tx.execute(add('next')));
         // It can't be stored any more once the lock is gone.
         await expect.poll(() => busyConnections(admin)).toBe(0);
         await admin.query('select pg_advisory_unlock(1)');
         expect(await notes()).toEqual(['next']);
-      });
+      }, PATIENT);
     });
 
     it('is undone if our own code or a query fails, and keeps its connection', async () => {
