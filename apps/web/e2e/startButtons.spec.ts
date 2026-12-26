@@ -14,7 +14,6 @@ import { asText } from './editorPage.ts';
 import { boxOf, KEY, open, store } from './page.ts';
 import {
   blockScript,
-  code,
   edit,
   expectReplay,
   fresh,
@@ -26,6 +25,7 @@ import {
   startTest,
   test,
   textScript,
+  enterScript,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -86,7 +86,7 @@ test('“Same start” is there only while the field has another seed', async ({
     await expect(same(page), typed).toHaveCount(count);
   }
   // Another opponent, or another script text, starts from the same places.
-  await code(page).fill('move');
+  await enterScript(page, 'move');
   await panel(page).getByRole('combobox').selectOption('Hunter');
   await expect(same(page)).toHaveCount(0);
   await page.reload();

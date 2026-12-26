@@ -59,6 +59,16 @@ export const press = (button: Locator) => button.click({ force: true });
 export const workspace = (page: Page) => page.getByRole('region', { name: 'Blocks workspace' });
 export const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 export const code = (page: Page) => page.getByRole('textbox', { name: 'Script' });
+/**
+ * Replaces the whole text of a script, as a player does. Playwright's `fill` selects it without a
+ * key. CodeMirror hears of that a moment later, and until then, a check that it still had to do
+ * after an earlier focus puts the old cursor back, so the text would go in there (#136).
+ */
+export async function enterScript(page: Page, text: string) {
+  await code(page).press('ControlOrMeta+a');
+  if (text === '') await page.keyboard.press('Backspace');
+  else await page.keyboard.insertText(text);
+}
 export const timeline = (page: Page) => page.getByRole('slider', { name: 'Turn' });
 export const canvas = (page: Page) => page.getByRole('img', { name: 'health' }).locator('canvas');
 export const view = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

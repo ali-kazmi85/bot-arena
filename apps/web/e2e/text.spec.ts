@@ -9,6 +9,7 @@ import {
   KEY,
   layoutProblems,
   open,
+  openStill,
   store,
   stored,
   textSmallerThan,
@@ -246,6 +247,53 @@ test('“Change to move” fixes the text in one step, and undo restores it', as
   await expect(problems(page).getByRole('heading')).toHaveText('1 error, 1 warning');
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => savedText(page)).toBe(designScript);
+});
+
+test.describe('right after a fix', () => {
+  test.use({ hasTouch: true });
+  const fix = (page: Page) => page.getByRole('button', { name: 'Change to move' });
+  const ways: Record<string, (page: Page) => Promise<void>> = {
+    'a click': (page) => fix(page).click(),
+    Enter: (page) => fix(page).press('Enter'),
+    Space: (page) => fix(page).press('Space'),
+    'a tap': (page) => fix(page).tap(),
+  };
+  /** What the player does, and the text after that and after one more key, at the cursor. */
+  const actions: [string, (page: Page) => Promise<void>, string, string][] = [
+    ['typing', (page) => page.keyboard.type(' #a'), 'move #a\nshot', 'move #a!\nshot'],
+    // As the keyboard of a phone does.
+    ['a word', (page) => page.keyboard.insertText(' #a'), 'move #a\nshot', 'move #a!\nshot'],
+    ['pasting', (page) => paste(page, ' #a\n#b'), 'move #a\n#b\nshot', 'move #a\n#b!\nshot'],
+    // The cursor goes back too, here to the start.
+    ['undo', (page) => page.keyboard.press('ControlOrMeta+z'), 'mvoe\nshot', '!mvoe\nshot'],
+    [
+      'replacing all',
+      async (page) => {
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.keyboard.type('#a');
+      },
+      '#a',
+      '#a!',
+    ],
+  ];
+  for (const [way, press] of Object.entries(ways)) {
+    test(`what the player does goes where it should, after ${way}`, async ({ page }) => {
+      for (const [name, act, text, later] of actions) {
+        await store(page, { a: textScript('Mine', 'mvoe\nshot') });
+        // All that the editor does later waits until after the player's keys, as on a busy page.
+        await openStill(page, '/workshop?script=a');
+        await press(page);
+        await act(page);
+        expect(await savedText(page), name).toBe(text);
+        await page.clock.runFor(1000);
+        expect(await savedText(page), name).toBe(text);
+        await expect(code(page).locator('.cm-line'), name).toHaveText(text.split('\n'));
+        await expect(fix(page), name).toHaveCount(name === 'undo' ? 1 : 0);
+        await page.keyboard.type('!');
+        expect(await savedText(page), name).toBe(later);
+      }
+    });
+  }
 });
 
 test('a double click on a fix changes one line, and the text shows as it was typed', async ({
