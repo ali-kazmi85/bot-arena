@@ -112,48 +112,42 @@ for (const camera of CAMERAS) {
   });
 }
 
-for (const turns of [
-  [5, 13],
-  [60, 199],
-]) {
-  test(`names don’t jump about while the camera is dragged, paused at turns ${turns.join(' and ')}`, async ({
+for (const turn of [5, 13, 60, 199]) {
+  test(`names don’t jump about while the camera is dragged, paused at turn ${turn}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, circling, 'Orbit');
+    await goTo(page, turn);
+    const { x = 0, y = 0, height = 0 } = (await arena(page).boundingBox()) ?? {};
+    await page.mouse.move(x + 100, y + height / 2);
+    await page.mouse.down();
     const jumps: number[] = [];
     let again = 0;
-    for (const turn of turns) {
-      await open(page, circling, 'Overhead');
-      await open(page, circling, 'Orbit');
-      await goTo(page, turn);
-      const { x = 0, y = 0, height = 0 } = (await arena(page).boundingBox()) ?? {};
-      await page.mouse.move(x + 100, y + height / 2);
-      await page.mouse.down();
-      const before: { x: number; y: number }[] = [];
-      const jumped = [-99, -99];
-      for (let step = 0; step <= 200; step += 1) {
-        await page.mouse.move(x + 100 + 2 * step, y + height / 2);
-        const measured = await measure(page);
-        for (const index of [0, 1]) {
-          const [name, place] = [measured.names[index], measured.places[index]];
-          if (!name || !place) throw new Error('There are two bots with names.');
-          const { own, other } = gapsOf(measured, index);
-          expect(other, `turn ${turn}, step ${step}`).toBeGreaterThan(own);
-          const [from, to] = [middleOf(place), middleOf(name)];
-          const offset = { x: to.x - from.x, y: to.y - from.y };
-          const last = before[index] ?? offset;
-          const far = Math.hypot(offset.x - last.x, offset.y - last.y);
-          before[index] = offset;
-          if (far <= 15) continue;
-          jumps.push(far);
-          if (step - (jumped[index] ?? 0) <= 7) again += 1;
-          jumped[index] = step;
-        }
+    const before: { x: number; y: number }[] = [];
+    const jumped = [-99, -99];
+    for (let step = 0; step <= 100; step += 1) {
+      await page.mouse.move(x + 100 + 4 * step, y + height / 2);
+      const measured = await measure(page);
+      for (const index of [0, 1]) {
+        const [name, place] = [measured.names[index], measured.places[index]];
+        if (!name || !place) throw new Error('There are two bots with names.');
+        const { own, other } = gapsOf(measured, index);
+        expect.soft(other, `step ${step}`).toBeGreaterThan(own);
+        const [from, to] = [middleOf(place), middleOf(name)];
+        const offset = { x: to.x - from.x, y: to.y - from.y };
+        const last = before[index] ?? offset;
+        const far = Math.hypot(offset.x - last.x, offset.y - last.y);
+        before[index] = offset;
+        if (far <= 15) continue;
+        jumps.push(far);
+        if (step - (jumped[index] ?? 0) <= 4) again += 1;
+        jumped[index] = step;
       }
-      await page.mouse.up();
     }
-    // Before this arena, there were about 2 in 100 pixels, of 49 in the middle.
-    expect(jumps.length).toBeLessThanOrEqual(12);
+    await page.mouse.up();
+    // In the smaller arena before this one, there were about 7, of 49 pixels, and some right again.
+    expect(jumps.length).toBeLessThanOrEqual(5);
     expect(Math.max(0, ...jumps)).toBeLessThan(49);
     expect(again).toBe(0);
   });
