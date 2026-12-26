@@ -20,6 +20,8 @@ import { arrow, block, BLOCK_HEIGHT, tile, triangle, TRIANGLE_HEIGHT } from './s
  * it's as far up the screen from the bot, where it's never on the bot itself.
  */
 const HEALTH = { height: 1.33, bar: 0.18, tall: 0.12, gap: 0.09 };
+/** In pixels. In a small arena the bars are higher than that, so that they can still be told apart. */
+const LOWEST = 4;
 
 /**
  * A bot, and a function that puts it where it is at a moment. `yellow` is the viewer's own, or the first
@@ -60,7 +62,9 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
   const health = new Group();
   health.name = 'health';
   const [full, empty] = [kit.paint(color), kit.paint('background')];
-  const barShape = kit.own(new PlaneGeometry(HEALTH.bar, HEALTH.tall));
+  const barShape = kit.own(
+    new PlaneGeometry(HEALTH.bar, HEALTH.tall).translate(0, HEALTH.tall / 2, 0),
+  );
   const [barEdge, barInk] = [kit.lineShape(kit.edgesOf(barShape)), kit.mark(color, LINE)];
   const step = HEALTH.bar + HEALTH.gap;
   const bars = Array.from({ length: MAX_HEALTH }, (_, index) => {
@@ -76,7 +80,13 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
   });
   // Keeps the bars apart from a bot behind them.
   const plate = new Mesh(
-    kit.own(new PlaneGeometry(MAX_HEALTH * step - 0.03, HEALTH.tall + 0.06)),
+    kit.own(
+      new PlaneGeometry(MAX_HEALTH * step - 0.03, HEALTH.tall + 0.06).translate(
+        0,
+        HEALTH.tall / 2,
+        0,
+      ),
+    ),
     empty,
   );
   health.add(plate, ...bars, ...barEdges);
@@ -102,7 +112,7 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
     group.position.copy(placeOf({ x, y }));
     health.quaternion.copy(toCamera);
     health.position
-      .set(aside.health, HEALTH.height * up, HEALTH.height * near)
+      .set(aside.health, HEALTH.height * up - HEALTH.tall / 2, HEALTH.height * near)
       .applyQuaternion(toCamera);
     turning.rotation.y = (-angle * Math.PI) / 180;
     const look = left > 0 ? looks.alive : looks.destroyed;
@@ -113,5 +123,9 @@ export function createBot(kit: Kit, isYellow: boolean, toCamera: Quaternion) {
       bar.material = index < left ? full : empty;
     });
   };
-  return { group, show };
+  /** Health grows upwards, away from its bot, if a cell is only this many pixels. */
+  const setCell = (pixels: number) => {
+    health.scale.y = Math.max(LOWEST / (HEALTH.tall * pixels), 1);
+  };
+  return { group, show, setCell };
 }

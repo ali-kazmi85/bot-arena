@@ -1,23 +1,6 @@
-/* If both don't fit side by side, the caption stays next to the markers. */
-.top {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 12px;
-  container-type: inline-size;
-}
-
-/* So that the controls beside the caption don't need a row of their own. */
-@container (width < 610px) {
-  .hint {
-    display: none;
-  }
-}
-
-.caption {
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
+.place {
+  flex: 1;
+  min-width: 0;
 }
 
 .moments {
@@ -87,7 +70,6 @@
 .timeline {
   position: relative;
   height: 24px;
-  margin-bottom: 8px;
 }
 
 .track {
@@ -112,6 +94,8 @@
   background: none;
   appearance: none;
   cursor: pointer;
+  /* A drag along it is never the start of a scroll, which would use up the next tap. */
+  touch-action: pan-y;
 }
 
 .timeline input::-webkit-slider-thumb {

@@ -1,0 +1,245 @@
+// Bots close to each other: both names and both health bars can be read, in both viewers and with
+// every camera, also during a hit, and names don't jump about.
+import { expect } from '@playwright/test';
+import { arena1, type EventLog, type MatchEvent } from '../../../packages/contracts/src/index.ts';
+import { playMatch } from '../../../packages/engine/src/index.ts';
+import { builtInPrograms } from '../../../packages/script/src/index.ts';
+import { at, testLog, testTrace, type TestTurn } from '../src/replay/testMatch.ts';
+import { cameraButton, measure, problemsOf, showOpen as show } from './arenaNames.ts';
+import { colorsAt, distance } from './page.ts';
+import { button, goTo, names, test } from './replayPage.ts';
+
+const YELLOW = 'rgb(255, 225, 74)';
+const PINK = 'rgb(255, 92, 147)';
+
+const isWall = (x: number, y: number) => arena1.walls.some((wall) => wall.x === x && wall.y === y);
+const isFree = ({ x, y }: { x: number; y: number }) =>
+  x >= 0 && y >= 0 && x < 12 && y < 12 && !isWall(x, y);
+/** In every corner, at every edge and in the middle. */
+const ANCHORS = [0, 5, 11].flatMap((x) => [0, 6, 11].map((y) => ({ x, y })));
+const OFFSETS = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })));
+/** Two bots beside each other in every direction, and two cells apart in the same row or column. */
+const pairs = ANCHORS.flatMap((a) =>
+  [...OFFSETS, { x: 2, y: 0 }, { x: 0, y: 2 }, { x: -2, y: 0 }, { x: 0, y: -2 }]
+    .filter(({ x, y }) => x !== 0 || y !== 0)
+    .map(({ x, y }) => ({ a, b: { x: a.x + x, y: a.y + y } })),
+).filter(({ a, b }) => isFree(a) && isFree(b));
+
+/** Both shoot and hit each other. In every third pair, a bot is destroyed by that. */
+const hits = (
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  index: number,
+): TestTurn => {
+  const [healthA, healthB] = [index % 3 === 1 ? 0 : 2, index % 3 === 2 ? 0 : 2];
+  const events: MatchEvent[] = [
+    { type: 'shot', bot: 'A', ...b },
+    { type: 'shot', bot: 'B', ...a },
+    { type: 'hit', bot: 'A', health: healthA },
+    { type: 'hit', bot: 'B', health: healthB },
+  ];
+  // Energy all around the first bot, wherever there is room.
+  const pickups = [
+    { x: a.x + 1, y: a.y - 1 },
+    { x: a.x - 1, y: a.y - 1 },
+    { x: a.x - 1, y: a.y + 1 },
+    { x: a.x + 1, y: a.y + 1 },
+  ].filter((cell) => isFree(cell) && (cell.x !== b.x || cell.y !== b.y));
+  return { events, A: at(a.x, a.y, 'east', healthA), B: at(b.x, b.y, 'west', healthB), pickups };
+};
+const [first] = pairs;
+if (!first) throw new Error('There are no pairs.');
+const close: EventLog = testLog(
+  { A: at(first.a.x, first.a.y), B: at(first.b.x, first.b.y) },
+  pairs.map(({ a, b }, index) => hits(a, b, index)),
+);
+/** The radar and a scan of the cell of the other bot, on every turn. */
+const traces = {
+  A: testTrace(
+    'A',
+    pairs.map(({ b }) => [
+      { node: 1, sensor: 'radar', result: 'ahead' },
+      { node: 2, sensor: 'scan', result: 'enemy', ...b },
+    ]),
+  ),
+};
+
+const casts = {
+  'usual names': { names, you: 'A' as const },
+  'long names': { names: { A: 'W'.repeat(20), B: 'M'.repeat(20) } },
+  'two equal names': { names: { A: 'Hunter', B: 'Hunter' } },
+};
+/** The keys to press with Shift and how often, for each angle after the one before it. */
+const TURNS = [
+  { around: 0, up: 0 },
+  { around: 5, up: 1 },
+  { around: 7, up: 6 },
+  { around: 5, up: -6 },
+];
+const CAMERAS = ['the 2D grid', 'Overhead', 'Follow', 'Orbit'] as const;
+
+for (const size of ['1280x800', '390x844']) {
+  for (const [kind, cast] of Object.entries(casts)) {
+    for (const camera of CAMERAS) {
+      test(`${kind} and health can be read when the bots are close and hit, at ${size}, with ${camera}`, async ({
+        page,
+      }) => {
+        const [width = 0, height = 0] = size.split('x').map(Number);
+        await page.setViewportSize({ width, height });
+        const isFlat = camera === 'the 2D grid';
+        await show(page, { log: close, traces, cast }, isFlat ? '2D grid' : '3D arena');
+        if (!isFlat) await cameraButton(page, new RegExp(`^${camera}`)).click();
+        const wrong: string[] = [];
+        let checked = 0;
+        // Each angle has a quarter of the pairs. `labels.test.ts` has all of them, from 30 angles.
+        const turns = camera === 'Orbit' ? TURNS : [{ around: 0, up: 0 }];
+        for (const [part, { around, up }] of turns.entries()) {
+          for (let time = 0; time < around; time += 1) {
+            await page.keyboard.press('Shift+ArrowRight');
+          }
+          for (let time = 0; time < Math.abs(up); time += 1) {
+            await page.keyboard.press(up > 0 ? 'Shift+ArrowUp' : 'Shift+ArrowDown');
+          }
+          for (const [index, { a, b }] of pairs.entries()) {
+            if (index % turns.length !== part) continue;
+            await goTo(page, index + 1);
+            const measured = await measure(page);
+            expect(measured.names).toHaveLength(2);
+            expect(measured.rays).toHaveLength(2);
+            checked += 1;
+            for (const problem of problemsOf(measured)) {
+              wrong.push(`${a.x},${a.y} and ${b.x},${b.y}, angle ${part}: ${problem}`);
+            }
+          }
+        }
+        expect(checked).toBe(pairs.length);
+        expect(wrong).toEqual([]);
+      });
+    }
+  }
+}
+
+test('the bars of the 2D grid are at least 4 pixels high in the smallest window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await show(page, { log: close, cast: casts['usual names'] }, '2D grid');
+  const heights = await page
+    .locator('[data-part^=bars-] rect:not(:first-child)')
+    .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().height));
+  expect(heights).toHaveLength(6);
+  // Its outline is half outside of this.
+  expect(Math.min(...heights)).toBeGreaterThan(3.4);
+});
+
+for (const view of ['3D arena', '2D grid'] as const) {
+  test(`every bar has its color on the screen while both bots are hit, in the ${view}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await show(page, { log: close, traces, cast: casts['usual names'] }, view);
+    for (const [index, { a, b }] of pairs.entries()) {
+      // In the middle of the arena, where the bots are beside each other.
+      if (a.x !== 5 || a.y !== 6) continue;
+      await goTo(page, index + 1);
+      const { health } = await measure(page);
+      const points = health.flatMap(({ left, right, top, bottom }) =>
+        [1, 3, 5].map((part) => [left + ((right - left) * part) / 6, (top + bottom) / 2] as const),
+      );
+      const colors = await colorsAt(page, points);
+      const [healthA, healthB] = [index % 3 === 1 ? 0 : 2, index % 3 === 2 ? 0 : 2];
+      const isFull = colors.map((color, bar) => distance(color, bar < 3 ? YELLOW : PINK) < 40);
+      const expected = [healthA, healthB].flatMap((left) => [0, 1, 2].map((bar) => bar < left));
+      expect(isFull, `${a.x},${a.y} and ${b.x},${b.y}`).toEqual(expected);
+    }
+  });
+}
+
+/** A real match in which the bots go around each other from turn 12 on, with every second turn. */
+const { log: dance } = playMatch({
+  map: arena1,
+  seed: '000002',
+  scripts: { A: builtInPrograms.hunter, B: builtInPrograms.hunter },
+});
+
+for (const view of ['3D arena', '2D grid'] as const) {
+  for (const speed of ['1x', '4x'] as const) {
+    test(`names glide with the bots and never flicker, in the ${view} at ${speed}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await show(page, { log: dance, cast: casts['usual names'] }, view);
+      await page.getByRole('combobox', { name: 'Speed' }).selectOption(speed);
+      await goTo(page, 11);
+      await button(page, 'Play').click();
+      // The first frame only starts the clock.
+      await page.clock.runFor(16);
+      let last = await measure(page);
+      let [farthest, travelled, back] = [0, 0, 0];
+      /** The way that each name went in the last frame. */
+      const ways: (readonly [number, number])[] = [];
+      // Whole frames of the browser: three of them at 1x, where a move takes 25, and each of 6 at 4x.
+      const step = speed === '1x' ? 48 : 16;
+      const length = speed === '1x' ? 1000 : 250;
+      for (let time = 0; time < 3 * length; time += step) {
+        await page.clock.runFor(step);
+        const now = await measure(page);
+        now.names.forEach((name, index) => {
+          const before = last.names[index] ?? name;
+          const [across, down] = [name.left - before.left, name.top - before.top];
+          farthest = Math.max(farthest, Math.hypot(across, down));
+          travelled += Math.hypot(across, down);
+          // Forth and back again in two frames would be a flicker.
+          const [x, y] = ways[index] ?? [0, 0];
+          if (across * x < -1 || down * y < -1) back += 1;
+          ways[index] = [across, down];
+        });
+        last = now;
+      }
+      expect(back).toBe(0);
+      // From one side of a bot to the other, with a cell on the way, a name goes about 230 pixels at
+      // most, and fastest in the middle, at 1.5 times the average. A jump would be all of it at once.
+      expect(farthest).toBeLessThan((230 * 1.5) / (speed === '1x' ? 8 : 6));
+      // Or there would have been nothing to see.
+      expect(travelled).toBeGreaterThan(60);
+    });
+  }
+}
+
+test('names stay where they are while the replay is paused', async ({ page }) => {
+  for (const view of ['3D arena', '2D grid'] as const) {
+    await show(page, { log: dance, cast: casts['usual names'] }, view);
+    for (const turn of [5, 6, 7]) {
+      await goTo(page, turn);
+      const before = await measure(page);
+      await page.clock.runFor(2000);
+      expect(await measure(page)).toEqual(before);
+    }
+  }
+});
+
+test('with reduced motion, a name is at once where it stays until the next turn', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const view of ['3D arena', '2D grid'] as const) {
+    await show(page, { log: dance, cast: casts['usual names'] }, view);
+    const jumped = [];
+    for (let turn = 1; turn <= 12; turn += 1) {
+      await goTo(page, turn);
+      jumped.push((await measure(page)).names);
+    }
+    await goTo(page, 0);
+    await button(page, 'Play').click();
+    const seen: string[] = [];
+    const settled = new Set([...jumped].map((places) => JSON.stringify(places)));
+    for (let time = 0; time < 11_000; time += 100) {
+      await page.clock.runFor(100);
+      seen.push(JSON.stringify((await measure(page)).names));
+    }
+    // Before the first turn it's where it is at the start.
+    const others = [...new Set(seen)].filter((places) => !settled.has(places));
+    expect(others.length).toBeLessThanOrEqual(1);
+    expect(new Set(seen).size).toBeGreaterThan(3);
+  }
+});

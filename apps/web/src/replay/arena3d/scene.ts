@@ -106,5 +106,10 @@ export function createScene({ map, yellow, colors, toCamera }: Options) {
     effects.show(picture, asides);
     scene.updateMatrixWorld();
   };
-  return { scene, show, setCell: kit.setCell, dispose: kit.dispose };
+  /** Keeps lines and health as big as they should be for a cell that is this many pixels wide. */
+  const setCell = (pixels: number) => {
+    kit.setCell(pixels);
+    for (const bot of bots) bot.setCell(pixels);
+  };
+  return { scene, show, setCell, dispose: kit.dispose };
 }

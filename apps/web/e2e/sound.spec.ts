@@ -544,7 +544,7 @@ for (const [width, height] of [
     // Big enough for a finger, where there may be one.
     const size = await boxOf(sound(page));
     expect(size.height).toBeGreaterThanOrEqual(width < 1000 ? 44 : 28);
-    // Each message takes the place of the line about the keys, and has its room.
+    // Each message takes the place of the line about key moments, and has its room.
     await volume(page).fill('0');
     await check('silent');
     expect(await places()).toEqual(off);

@@ -1,5 +1,5 @@
 import { MAX_TURNS } from '@bot-arena/contracts';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Mark, Moment } from './moments.ts';
 import { placeInRow } from './moments.ts';
 import type { Playback } from './playback.ts';
@@ -39,8 +39,6 @@ interface Props {
   moments: readonly Moment[];
   /** Whether the length of the match is a secret. The timeline is then as long as a match can be. */
   isHidden: boolean;
-  /** What is above the timeline, on its right. */
-  children: ReactNode;
 }
 
 /**
@@ -69,7 +67,7 @@ function useScale(lastTurn: number, isHidden: boolean) {
   return [held ?? scale, hold] as const;
 }
 
-export function Timeline({ playback, turn, moments, isHidden, children }: Props) {
+export function Timeline({ playback, turn, moments, isHidden }: Props) {
   const { lastTurn } = playback;
   const [scale, hold] = useScale(lastTurn, isHidden);
   const [row, room] = useWidth();
@@ -80,16 +78,7 @@ export function Timeline({ playback, turn, moments, isHidden, children }: Props)
   const places = placeInRow(boxes, room);
 
   return (
-    <>
-      <div className={styles.top}>
-        <p className={styles.caption}>
-          Key moments
-          <span className={styles.hint}>
-            {isHidden ? ' appear here as they happen' : ': select a marker to jump to it'}
-          </span>
-        </p>
-        {children}
-      </div>
+    <div className={styles.place}>
       <ul className={styles.moments} ref={row} aria-label="Key moments">
         {room > 0 &&
           moments.map(({ turn: at, marks, words }, index) => (
@@ -137,6 +126,6 @@ export function Timeline({ playback, turn, moments, isHidden, children }: Props)
           }}
         />
       </div>
-    </>
+    </div>
   );
 }

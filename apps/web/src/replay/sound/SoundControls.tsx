@@ -62,22 +62,28 @@ interface NoteProps {
   sound: SoundModel;
   /** Something that is only true for a moment, so it comes before what is about the sound. */
   now: string | null;
+  /** All that `now` can be. */
+  others: readonly (string | null)[];
   children: ReactNode;
 }
 
+const SILENT = 'Sound is on, but its volume is 0.';
+
 /**
- * Why nothing can be heard. It takes the place of the line below the controls, which keeps its room,
- * so that nothing moves.
+ * Why nothing can be heard. It takes the place of the line above the timeline, which has room for
+ * the longest text at any time, so that nothing moves.
  */
-export function SoundNote({ sound, now, children }: NoteProps) {
+export function SoundNote({ sound, now, others, children }: NoteProps) {
   const problem = useSyncExternalStore(sound.subscribe, () => sound.problem);
   const isSilent = useVolume(sound) === 0;
   const isOn = useIsOn(sound);
+  const texts = [...others, ...Object.values(PROBLEMS), SILENT].map((text) => text ?? '');
+  const longest = texts.reduce((one, other) => (other.length > one.length ? other : one));
   return (
-    <div className={styles.line}>
+    <div className={styles.line} data-room={longest}>
       {now !== null && <p>{now}</p>}
       {problem && <p role="alert">{PROBLEMS[problem]}</p>}
-      {isOn && isSilent && <p>Sound is on, but its volume is 0.</p>}
+      {isOn && isSilent && <p>{SILENT}</p>}
       {children}
     </div>
   );

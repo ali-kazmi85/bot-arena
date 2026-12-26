@@ -49,5 +49,6 @@ export async function openTestPage(page: Page, address: string, files: PageFiles
     return route.fulfill({ contentType: 'text/html', body });
   });
   await page.goto(address);
-  await page.evaluate(() => document.fonts.ready);
+  // All of them now, or the first texts would be measured in another font.
+  await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())));
 }

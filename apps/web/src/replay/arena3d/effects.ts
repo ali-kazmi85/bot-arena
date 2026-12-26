@@ -22,7 +22,7 @@ import { BLOCK_HEIGHT, tile } from './shapes.ts';
 /** Just over the walls and the bots, so that none of them hides what happens beside it. */
 const HIGH = BLOCK_HEIGHT + 0.04;
 /** The middle of a bot. */
-const MIDDLE = 0.4;
+export const MIDDLE = 0.4;
 /** How much wider than an effect its dark edge is. */
 const EDGE = 0.08;
 

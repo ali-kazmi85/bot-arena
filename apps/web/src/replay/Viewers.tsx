@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useState } from 'react';
-import { loadArena, loadedArena } from './arena3d/load.ts';
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import { loadArena, type loadedArena } from './arena3d/load.ts';
 import type { CameraModel } from './cameraModel.ts';
 import { GridViewer } from './GridViewer.tsx';
 import type { ArenaProblem, ViewerChoice } from './useViewerChoice.ts';
@@ -13,15 +13,20 @@ const PROBLEMS: Record<ArenaProblem, string> = {
   lost: 'The browser stopped the 3D graphics, so this is the 2D grid. You can switch back to 3D.',
 };
 
+export type LoadedArena = ReturnType<typeof loadedArena>;
+
 interface Props extends ViewerProps {
   choice: ViewerChoice;
-  /** Of the 3D arena. */
+  /** The 3D arena, once it's there, and its camera. */
+  Arena: LoadedArena;
+  onLoaded: (arena: LoadedArena) => void;
   camera: CameraModel;
 }
 
 /** The arena that the player chose. The 2D grid stays while the other loads, or if it can't be shown. */
-export function Viewers({ choice: { is3D, problem, fail }, camera, ...match }: Props) {
-  const [Arena, setArena] = useState(loadedArena);
+export function Viewers({ choice, Arena, onLoaded, camera, ...match }: Props) {
+  const { is3D, problem, fail } = choice;
+  const onArena = useEffectEvent(onLoaded);
   const onNotLoaded = useEffectEvent(() => {
     fail('not-loaded');
   });
@@ -34,7 +39,7 @@ export function Viewers({ choice: { is3D, problem, fail }, camera, ...match }: P
     let isWanted = true;
     loadArena().then(
       (loaded) => {
-        if (isWanted) setArena(() => loaded);
+        if (isWanted) onArena(loaded);
       },
       () => {
         if (isWanted) onNotLoaded();
@@ -44,6 +49,11 @@ export function Viewers({ choice: { is3D, problem, fail }, camera, ...match }: P
       isWanted = false;
     };
   }, [isMissing]);
+
+  // Every arena opens with the overhead camera, whichever way the one before it closed.
+  useLayoutEffect(() => {
+    if (!is3D) camera.choose('overhead');
+  }, [is3D, camera]);
 
   return (
     <div className={`${styles.viewers} ${isOpening ? styles.opening : ''}`}>

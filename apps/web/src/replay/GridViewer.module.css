@@ -1,23 +1,24 @@
-/* The arena is the biggest square that fits, with room above and below it for the bots' names. */
+/* The arena is the biggest square that fits, with room above and below it for the bots' names, past
+   the rays of a hit. */
 .stage {
   container-type: size;
   flex: 1 1 0;
-  min-height: 320px;
+  min-height: 336px;
 }
 
 /* On a phone the page scrolls, so the arena can be as wide as the window. */
 @media (width < 1000px) {
   .stage {
     flex: none;
-    height: min(100vw + 28px, 60vh);
+    height: min(100vw + 48px, 60vh + 20px);
   }
 }
 
 .arena {
   position: relative;
-  width: min(100cqw - 32px, 100cqh - 60px);
+  width: min(100cqw - 32px, 100cqh - 80px);
   aspect-ratio: 1;
-  margin: 30px auto;
+  margin: 40px auto;
 }
 
 .arena svg {
@@ -26,11 +27,6 @@
   height: 100%;
   overflow: visible;
   stroke-linejoin: round;
-}
-
-.arena .pickups {
-  position: absolute;
-  inset: 0;
 }
 
 .floor {
@@ -97,4 +93,20 @@
 
 [data-destroyed] .front {
   stroke: currentColor;
+}
+
+/* Keeps the bars apart from what is behind them. */
+.plate {
+  fill: var(--color-background);
+}
+
+.full,
+.empty {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0.03;
+}
+
+.empty {
+  fill: var(--color-background);
 }
