@@ -77,8 +77,12 @@ const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
 /** From a point to the nearest one of a box. */
-export const distanceTo = ({ left, top, right, bottom }: Box, { x, y }: Offset) =>
-  Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+export function distanceTo({ left, top, right, bottom }: Box, { x, y }: Offset) {
+  const across = Math.max(left - x, 0, x - right);
+  const down = Math.max(top - y, 0, y - bottom);
+  // `hypot` would say the same, but takes far longer.
+  return across === 0 ? down : down === 0 ? across : Math.hypot(across, down);
+}
 
 /** Part of the way from one box to another. */
 export function between(from: Box, to: Box, share: number): Box {
@@ -120,7 +124,25 @@ function ring({ width, height }: Size, reach: number): Offset[] {
   });
 }
 
+/** The places around a bot at every distance. They're the same all match, so the last ones are kept. */
+function placesAround(name: Size, reach: number): Offset[] {
+  const known = lastPlaces.get(name);
+  if (known?.reach === reach) return known.places;
+  const places = RINGS.flatMap((share) => ring(name, reach * share));
+  lastPlaces.set(name, { reach, places });
+  return places;
+}
+const lastPlaces = new WeakMap<Size, { reach: number; places: Offset[] }>();
+
 type Settled = Two<Offset>;
+
+/** A place for one name, and how bad it is without regard to the other name. */
+interface Option {
+  place: Offset;
+  box: Box;
+  cost: number;
+}
+const cheapest = (options: Option[]) => options.reduce((a, b) => (b.cost < a.cost ? b : a));
 
 const boxAt = (bot: Offset, { width, height }: Size, { x, y }: Offset): Box => ({
   left: bot.x + x - width / 2,
@@ -139,59 +161,63 @@ function settle(
   last?: Settled,
   from?: Two<Box>,
 ): Settled {
-  const optionsFor = (which: 0 | 1) => {
+  const optionsFor = (which: 0 | 1): Option[] => {
     const [bot, other, name] = [bots[which], bots[which === 0 ? 1 : 0], names[which]];
     const before = last?.[which];
-    const places = RINGS.flatMap((share) => ring(name, bot.reach * share));
+    const places = placesAround(name, bot.reach);
+    const parts = [...bot.parts, ...other.parts];
     const above = -bot.reach - name.height / 2;
-    return [...(before ? [before] : []), ...places]
-      .map((place) => {
-        const box = inside(boxAt(bot, name, place), stage);
-        const x = (box.left + box.right) / 2 - bot.x;
-        const y = (box.top + box.bottom) / 2 - bot.y;
-        const [own, others] = [distanceTo(box, bot), distanceTo(box, other)];
-        const covered = [...bot.parts, ...other.parts].reduce(
-          (sum, part) => sum + overlap(box, part),
-          0,
-        );
-        const moved = before ? Math.hypot(x - before.x, y - before.y) : 0;
-        const cost =
-          Math.max(own * CLEARLY - others, 0) * COSTS.unclear +
-          covered * COSTS.covered +
-          (Math.max(bot.reach - own - 0.01, 0) + Math.max(other.reach - others - 0.01, 0)) *
-            COSTS.inRays +
-          energy.reduce((sum, gem) => sum + overlap(box, gem), 0) * COSTS.energy +
-          Math.max(own - bot.reach, 0) +
-          Math.hypot(x, y - above) * COSTS.notAbove +
-          (moved > 1 ? COSTS.leaving + moved * COSTS.moving : 0);
-        return { place: { x, y }, box, cost };
-      })
-      .sort((a, b) => a.cost - b.cost);
+    return (before ? [before, ...places] : places).map((place) => {
+      const box = inside(boxAt(bot, name, place), stage);
+      const x = (box.left + box.right) / 2 - bot.x;
+      const y = (box.top + box.bottom) / 2 - bot.y;
+      const [own, others] = [distanceTo(box, bot), distanceTo(box, other)];
+      const covered = parts.reduce((sum, part) => sum + overlap(box, part), 0);
+      const moved = before ? Math.hypot(x - before.x, y - before.y) : 0;
+      const cost =
+        Math.max(own * CLEARLY - others, 0) * COSTS.unclear +
+        covered * COSTS.covered +
+        (Math.max(bot.reach - own - 0.01, 0) + Math.max(other.reach - others - 0.01, 0)) *
+          COSTS.inRays +
+        energy.reduce((sum, gem) => sum + overlap(box, gem), 0) * COSTS.energy +
+        Math.max(own - bot.reach, 0) +
+        Math.hypot(x, y - above) * COSTS.notAbove +
+        (moved > 1 ? COSTS.leaving + moved * COSTS.moving : 0);
+      return { place: { x, y }, box, cost };
+    });
   };
-  const [forA, forB] = [optionsFor(0), optionsFor(1)];
-  let best: { cost: number; places: Settled } | null = null;
-  for (const a of forA) {
-    if (best && a.cost + (forB[0]?.cost ?? 0) >= best.cost) break;
+  const costOf = (a: Option, b: Option) => {
     const wide = {
       left: a.box.left - GAP,
       top: a.box.top - GAP,
       right: a.box.right + GAP,
       bottom: a.box.bottom + GAP,
     };
+    const meetings = from
+      ? ON_THE_WAY.filter(
+          (share) => overlap(between(from[0], a.box, share), between(from[1], b.box, share)) > 0,
+        ).length
+      : 0;
+    return a.cost + b.cost + overlap(wide, b.box) * COSTS.covered + meetings * COSTS.meeting;
+  };
+  const [allA, allB] = [optionsFor(0), optionsFor(1)];
+  // Nearly always, the best place for each name is also the best for both. If not, only those can be
+  // better that are cheaper with the other name's best place, so few are left to sort and to pair.
+  let best = [cheapest(allA), cheapest(allB)] as const;
+  let least = costOf(...best);
+  const [bestA, bestB] = best;
+  const byCost = (a: Option, b: Option) => a.cost - b.cost;
+  const forA = allA.filter((a) => a.cost + bestB.cost < least).sort(byCost);
+  const forB = allB.filter((b) => bestA.cost + b.cost < least).sort(byCost);
+  for (const a of forA) {
+    if (a.cost + bestB.cost >= least) break;
     for (const b of forB) {
-      if (best && a.cost + b.cost >= best.cost) break;
-      const meetings = from
-        ? ON_THE_WAY.filter(
-            (share) => overlap(between(from[0], a.box, share), between(from[1], b.box, share)) > 0,
-          ).length
-        : 0;
-      const cost =
-        a.cost + b.cost + overlap(wide, b.box) * COSTS.covered + meetings * COSTS.meeting;
-      if (!best || cost < best.cost) best = { cost, places: [a.place, b.place] };
+      if (a.cost + b.cost >= least) break;
+      const cost = costOf(a, b);
+      if (cost < least) [best, least] = [[a, b], cost];
     }
   }
-  if (!best) throw new Error('A name has no place.');
-  return best.places;
+  return [best[0].place, best[1].place];
 }
 
 type SituationAt = (turn: number) => Situation;

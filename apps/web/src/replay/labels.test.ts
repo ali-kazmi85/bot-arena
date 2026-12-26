@@ -269,6 +269,16 @@ it('gives the same places whatever comes later, and however a turn is reached', 
   expect(early(30)).toEqual(all[30]);
 });
 
+it('gives the same places whatever size the same names were placed at before', () => {
+  const log = testLog({ A: at(5, 5), B: at(6, 5) }, [{ events: [] }]);
+  const names = sizes(...SHORT);
+  for (const measured of [...ROOMS, ...ROOMS]) {
+    const placesOf = (these: [Size, Size]) =>
+      placeNames((turn) => gridSituation(log, turn, roomFor(measured, SHORT)), these).after(0);
+    expect(placesOf(names)).toEqual(placesOf(sizes(...SHORT)));
+  }
+});
+
 it('places only the turn on the screen and the one before it while the camera turns', () => {
   const room = roomFor(ROOMS[2], SHORT);
   const [log] = logs.filter(({ turns }) => turns.length > 60);
