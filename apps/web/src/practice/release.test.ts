@@ -144,12 +144,12 @@ describe('the counts of a test before the player’s changes, after a release', 
   const seeds = generatedMatches.slice(0, STARTS).map(({ seed }) => seed);
   const testOf = (text: string, opponent: OpponentId = 'sentry'): StartTest => {
     vi.useFakeTimers();
-    let test: StartTest | null = null;
+    const onDone = vi.fn<(test: StartTest | null) => void>();
     const script = { name: 'Mine', content: { type: 'text', text } } as const;
-    playStarts('a', script, { opponent, seeds }, (done) => (test = done));
+    playStarts('a', script, { opponent, seeds }, onDone);
     vi.runAllTimers();
     vi.useRealTimers();
-    return test ?? raise();
+    return onDone.mock.lastCall?.[0] ?? raise();
   };
   const turnLeft = 'loop { turn left }';
   /** Another engine without another version, which changes one of the ten matches. */
@@ -162,9 +162,27 @@ describe('the counts of a test before the player’s changes, after a release', 
     });
   };
   const releases: [string, OpponentId, () => void][] = [
-    ['a built-in bot', 'sentry', () => change(builtInPrograms, 'sentry', newSentry)],
-    ['a rival', 'patrol', () => change(rivalPrograms, 'patrol', newSentry)],
-    ['a wall', 'sentry', () => change(arena1, 'walls', arena1.walls.slice(1))],
+    [
+      'a built-in bot',
+      'sentry',
+      () => {
+        change(builtInPrograms, 'sentry', newSentry);
+      },
+    ],
+    [
+      'a rival',
+      'patrol',
+      () => {
+        change(rivalPrograms, 'patrol', newSentry);
+      },
+    ],
+    [
+      'a wall',
+      'sentry',
+      () => {
+        change(arena1, 'walls', arena1.walls.slice(1));
+      },
+    ],
     ['the rules, in one of the ten matches', 'sentry', changeOneMatch],
   ];
 
