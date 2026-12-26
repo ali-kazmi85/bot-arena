@@ -61,3 +61,26 @@ test('where sign-in isn’t set up, the button says so and practice works', asyn
   await expect(page).toHaveURL(/\/replays\/practice\//);
   await expect(message).toBeHidden();
 });
+
+test('where sign-in isn’t set up, a visitor is just signed out, and a player keeps their session', async ({
+  page,
+  site,
+}) => {
+  await page.goto(`${site}/replays`);
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Sign in to see your ranked matches.');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  // From before the settings were lost, for instance.
+  const cookies = ['bot-arena-session', 'bot-arena-signed-in'].map((name) => ({
+    ...{ name, value: 'x', domain: '127.0.0.1', path: '/' },
+    httpOnly: name === 'bot-arena-session',
+  }));
+  await page.context().addCookies(cookies);
+  await page.reload();
+  await expect(header.getByText('Your account can’t be reached')).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  const kept = (await page.context().cookies()).map(({ name }) => name);
+  expect(kept.toSorted()).toEqual(cookies.map(({ name }) => name));
+});

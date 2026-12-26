@@ -33,7 +33,11 @@ export function ReplaysPage() {
         )}
         {account.kind === 'signed-out' && (
           <div className={styles.way}>
-            <p>Sign in to see your ranked matches. Anyone’s latest one is on the leaderboard.</p>
+            <p>
+              {account.hasExpired
+                ? 'You’re signed out. Sign in again to see your ranked matches.'
+                : 'Sign in to see your ranked matches. Anyone’s latest one is on the leaderboard.'}
+            </p>
             <SignInLink>Sign in with Google</SignInLink>
           </div>
         )}

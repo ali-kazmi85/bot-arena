@@ -25,6 +25,11 @@ export const screens = [
 /** Opens a screen and waits until all of it is there, with its text drawn in its own fonts. */
 export async function open(page: Page, path: string) {
   await page.goto(path);
+  await allThere(page);
+}
+
+/** Waits until all of the screen that is open is there, with nothing still on its way. */
+export async function allThere(page: Page) {
   await page.getByRole('heading', { level: 1 }).waitFor();
   await page.getByText('is loading…').waitFor({ state: 'detached' });
   await page.evaluate(() => document.fonts.ready);

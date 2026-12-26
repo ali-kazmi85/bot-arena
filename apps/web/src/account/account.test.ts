@@ -120,6 +120,10 @@ describe('the account', () => {
     const timers = new Map<() => void, number>();
     const page = {
       cookie,
+      /** As in a browser that doesn't let a page change its cookies. */
+      keepsCookie: false,
+      isHidden: false,
+      random: 0,
       time: 0,
       fetch: (path: string) =>
         new Promise<Response>((resolve, reject) => {
@@ -139,8 +143,13 @@ describe('the account', () => {
     const store = new AccountStore({
       fetch: page.fetch,
       cookies: () => page.cookie,
+      setCookie: (cookie) => {
+        expect(cookie).toBe('bot-arena-signed-in=; Max-Age=0; Path=/; SameSite=Lax');
+        if (!page.keepsCookie) page.cookie = '';
+      },
       now: () => page.time,
-      isHidden: () => false,
+      isHidden: () => page.isHidden,
+      random: () => page.random,
       wait: (milliseconds, done) => {
         timers.set(done, page.time + milliseconds);
         return () => timers.delete(done);
@@ -366,6 +375,7 @@ describe('the account', () => {
     await old.answer(200, me);
     expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
 
+    page.cookie = 'bot-arena-signed-in=2';
     void store.look();
     await next().answer(200, me);
     page.time += FRESH_TIME;
@@ -470,12 +480,53 @@ describe('the account', () => {
       expect(await leaving).toBe(true);
     });
 
-    it('signing out ends with the cookie gone, as the server does it', async () => {
-      const { page, store, waiting, done, late } = await during((one) => one.signOut());
-      page.cookie = '';
-      await late.answer(204);
-      expect(await done).toBe(true);
-      expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+    it('the browser forgets a sign-in that is over, and never the one that came after it', async () => {
+      const acts: [string, (store: AccountStore) => Promise<unknown>, number, unknown][] = [
+        ['signing out', (one) => one.signOut(), 204, undefined],
+        ['asking who it is', (one) => one.lookAgain(), 401, { error: 'signed-out' }],
+        ['a new name', (one) => one.setName('someone'), 401, { error: 'signed-out' }],
+      ];
+      for (const [name, act, status, body] of acts) {
+        const over = await during(act);
+        await over.late.answer(status, body);
+        await over.done;
+        expect(over.page.cookie, name).toBe('');
+        expect(over.store.getSnapshot().kind, name).toBe('signed-out');
+        // The browser tells the page about the change, and the player comes back to the tab.
+        const account = over.store.getSnapshot();
+        await over.store.look();
+        over.page.time += FRESH_TIME;
+        await over.store.look();
+        expect(over.store.getSnapshot(), name).toBe(account);
+        expect(over.waiting, name).toEqual([]);
+
+        for (const hasNoticed of [true, false]) {
+          const { page, store, next, done, late } = await during(act);
+          page.cookie = SECOND;
+          if (hasNoticed) void store.look();
+          await late.answer(status, body);
+          expect(page.cookie, name).toBe(SECOND);
+          await next().answer(200, other);
+          await done;
+          expect(page.cookie, name).toBe(SECOND);
+          expect(store.getSnapshot(), name).toEqual({ kind: 'signed-in', me: other });
+        }
+
+        // It ended in another tab first.
+        const gone = await during(act);
+        gone.page.cookie = '';
+        await gone.late.answer(status, body);
+        await gone.done;
+        expect(gone.store.getSnapshot(), name).toEqual({ kind: 'signed-out' });
+      }
+    });
+
+    it('a browser that keeps the cookie isn’t asked about it in a loop', async () => {
+      const { page, store, waiting, next } = openPage(FIRST);
+      page.keepsCookie = true;
+      void store.look();
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
       expect(waiting).toEqual([]);
     });
   });
@@ -490,6 +541,265 @@ describe('the account', () => {
       expect(await out).toBe(false);
       expect(store.getSnapshot().kind).toBe('signed-in');
     }
+  });
+
+  it.each([
+    // Such as a site whose settings are wrong for a while.
+    [500, { error: 'internal' }],
+    // A proxy's own answers.
+    [401, undefined],
+    [401, null],
+    [401, 'Log in'],
+    [401, { error: 'unauthorized' }],
+    [200, 'Log in'],
+  ])('is only gone if the API itself says so, and not after %s %j', async (status, body) => {
+    const fresh = openPage();
+    void fresh.store.look();
+    await fresh.next().answer(status, body);
+    expect(fresh.store.getSnapshot()).toEqual({ kind: 'unavailable' });
+    expect(fresh.page.cookie).toBe('bot-arena-signed-in=1');
+
+    const { page, store, next } = openPage();
+    void store.look();
+    await next().answer(200, me);
+    void store.lookAgain();
+    await next().answer(status, body);
+    const naming = store.setName('someone');
+    await next().answer(status, body);
+    expect(await naming).toBe('failed');
+    const leaving = store.signOut();
+    await next().answer(status, body);
+    expect(await leaving).toBe(false);
+    expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+    expect(page.cookie).toBe('bot-arena-signed-in=1');
+  });
+
+  it('is asked for anew after a lost sign-out, whatever an older answer says', async () => {
+    for (const isOldFirst of [true, false]) {
+      const { page, store, next } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      page.time += FRESH_TIME;
+      let isKnown = false;
+      void store.look().then(() => (isKnown = true));
+      const old = next();
+      const out = store.signOut();
+      await next().answer(0);
+      expect(await out).toBe(false);
+      const fresh = next();
+      if (isOldFirst) await old.answer(200, me);
+      // Whoever waited for the older one has to wait for this one.
+      expect(isKnown).toBe(false);
+      await fresh.answer(401, { error: 'signed-out' });
+      if (!isOldFirst) await old.answer(200, me);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(page.cookie).toBe('');
+    }
+  });
+
+  it('is gone after all if only the answer to signing out got lost', async () => {
+    for (const [status, asks] of [
+      [0, true],
+      [500, true],
+      [403, false],
+      [429, false],
+    ] as const) {
+      const { store, next, waiting } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      const out = store.signOut();
+      await next().answer(status);
+      expect(await out).toBe(false);
+      expect(waiting).toHaveLength(asks ? 1 : 0);
+      expect(store.getSignOutTrouble()).toBe(asks ? 'unknown' : 'failed');
+      if (!asks) continue;
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(store.getSignOutTrouble()).toBeNull();
+    }
+  });
+
+  describe('while it isn’t known whether signing out worked', () => {
+    /** Signs out, but the answer gets lost, and so does the one to who it is. */
+    async function openUnsure() {
+      const opened = openPage();
+      const { store, next } = opened;
+      void store.look();
+      await next().answer(200, me);
+      const out = store.signOut();
+      await next().answer(0);
+      expect(await out).toBe(false);
+      await next().answer(500, { error: 'internal' });
+      expect(store.getSignOutTrouble()).toBe('unknown');
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+      return opened;
+    }
+
+    it('asks again by itself, ever more slowly, until the server says that it did', async () => {
+      const { page, store, next, waiting, pass, timers } = await openUnsure();
+      expect([...timers.values()]).toEqual([5_000]);
+      let pause = 5;
+      for (const [random, seconds] of [
+        ...[[0, 10] as const, [0, 20] as const, [0, 40] as const, [0, 60] as const],
+        ...[[0, 60] as const, [0.5, 75] as const, [1, 90] as const],
+      ]) {
+        pass(pause * 1_000);
+        page.random = random;
+        await next().answer(0);
+        expect([...timers.values()]).toEqual([page.time + seconds * 1_000]);
+        pause = seconds;
+      }
+      pass(89_999);
+      expect(waiting).toEqual([]);
+      pass(1);
+      expect(waiting.map(({ path }) => path)).toEqual(['/api/me']);
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(store.getSignOutTrouble()).toBeNull();
+      expect(page.cookie).toBe('');
+      expect(timers.size).toBe(0);
+    });
+
+    it('isn’t settled by “signed in”, because the server can still get to it', async () => {
+      const { page, store, next, pass } = await openUnsure();
+      for (const seconds of [5, 10, 20]) {
+        pass(seconds * 1_000);
+        await next().answer(200, me);
+        expect(store.getSignOutTrouble()).toBe('unknown');
+        expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me });
+      }
+      pass(40_000);
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(page.cookie).toBe('');
+    });
+
+    it.each([429, 403, 0, 500])('isn’t settled by a later try that gets %s', async (status) => {
+      const { store, next, pass, waiting } = await openUnsure();
+      const seen: unknown[] = [];
+      store.subscribe(() => seen.push(store.getSignOutTrouble()));
+      const out = store.signOut();
+      expect(store.getSignOutTrouble()).toBe('unknown');
+      await next().answer(status, { error: 'rate-limited' });
+      expect(await out).toBe(false);
+      // A refusal isn't asked about at once.
+      if (status === 0 || status === 500) await next().answer(200, me);
+      expect(waiting).toEqual([]);
+      pass(5_000);
+      await next().answer(200, me);
+      // The message stays there all the time, so it's only read out once.
+      expect(new Set(seen)).toEqual(new Set(['unknown']));
+      pass(10_000);
+      await next().answer(401, { error: 'signed-out' });
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out', hasExpired: true });
+      expect(store.getSignOutTrouble()).toBeNull();
+    });
+
+    it('is settled by a later try that works', async () => {
+      const { store, next, pass, waiting } = await openUnsure();
+      const out = store.signOut();
+      await next().answer(204);
+      expect(await out).toBe(true);
+      expect(store.getSignOutTrouble()).toBeNull();
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-out' });
+      pass(1_000_000);
+      expect(waiting).toEqual([]);
+    });
+
+    it('stops asking after some ten minutes, but not for a player who comes back', async () => {
+      const { page, store, next, pass, timers, waiting } = await openUnsure();
+      const start = page.time;
+      let last = start;
+      let asked = 0;
+      while (page.time - start < 20 * 60_000) {
+        pass(1_000);
+        if (waiting.length === 0) continue;
+        await next().answer(200, me);
+        last = page.time;
+        asked += 1;
+      }
+      expect(asked).toBe(11);
+      expect(timers.size).toBe(0);
+      expect((last - start) / 60_000).toBeGreaterThan(8);
+      expect((last - start) / 60_000).toBeLessThan(12);
+      expect(store.getSignOutTrouble()).toBe('unknown');
+      for (const status of [200, 0]) {
+        void store.look();
+        await next().answer(status, me);
+        expect(timers.size).toBe(0);
+      }
+      // Trying again starts over.
+      const out = store.signOut();
+      await next().answer(429);
+      expect(await out).toBe(false);
+      expect([...timers.values()]).toEqual([page.time + 5_000]);
+    });
+
+    it('asks nothing while the tab is hidden, and goes on when it’s shown', async () => {
+      const { page, store, next, pass, waiting } = await openUnsure();
+      page.isHidden = true;
+      for (let index = 0; index < 50; index += 1) pass(30_000);
+      expect(waiting).toEqual([]);
+      page.isHidden = false;
+      void store.look();
+      await next().answer(500);
+      pass(5_000);
+      expect(waiting).toHaveLength(1);
+    });
+
+    it('leaves a refused first try alone: the player is still signed in', async () => {
+      const { store, next, timers } = openPage();
+      void store.look();
+      await next().answer(200, me);
+      for (const status of [429, 403]) {
+        const out = store.signOut();
+        expect(store.getSignOutTrouble()).toBeNull();
+        await next().answer(status);
+        expect(await out).toBe(false);
+        expect(store.getSignOutTrouble()).toBe('failed');
+        expect(timers.size).toBe(0);
+      }
+      void store.lookAgain();
+      await next().answer(200, me);
+      expect(store.getSignOutTrouble()).toBe('failed');
+      // Now it isn't clear any more.
+      const out = store.signOut();
+      await next().answer(0);
+      expect(await out).toBe(false);
+      expect(store.getSignOutTrouble()).toBe('unknown');
+    });
+
+    it('asks no sooner than the server wants', async () => {
+      const { next, pass, waiting } = await openUnsure();
+      pass(10_000);
+      await next().answer(429, { error: 'rate-limited' }, 50);
+      pass(49_999);
+      expect(waiting).toEqual([]);
+      pass(1);
+      expect(waiting).toHaveLength(1);
+    });
+
+    it('goes on after a change of the name, and stops for another sign-in', async () => {
+      const { page, store, next, pass, waiting } = await openUnsure();
+      pass(10_000);
+      const asked = next();
+      const naming = store.setName('nightshift');
+      await next().answer(200, me);
+      expect(await naming).toBe('saved');
+      // From before the change, so it doesn't count.
+      await asked.answer(200, me);
+      expect(store.getSignOutTrouble()).toBe('unknown');
+      pass(20_000);
+      expect(waiting).toHaveLength(1);
+      page.cookie = 'bot-arena-signed-in=2';
+      void store.look();
+      expect(store.getSignOutTrouble()).toBeNull();
+      await next().answer(500);
+      await next().answer(200, other);
+      pass(1_000_000);
+      expect(waiting).toEqual([]);
+      expect(store.getSnapshot()).toEqual({ kind: 'signed-in', me: other });
+    });
   });
 
   it('says why a name isn’t saved', async () => {

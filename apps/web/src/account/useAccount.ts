@@ -1,16 +1,23 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { browserClock } from '../ranked/clock.ts';
-import { AccountStore, type Account } from './store.ts';
+import { AccountStore, type Account, type SignOutTrouble } from './store.ts';
 
 /** The one store of this tab. */
 export const accountStore = new AccountStore({
   fetch: (path, init) => window.fetch(path, init),
   cookies: () => document.cookie,
+  setCookie: (cookie) => {
+    document.cookie = cookie;
+  },
+  random: Math.random,
   ...browserClock,
 });
 
 export const useAccount = (): Account =>
   useSyncExternalStore(accountStore.subscribe, accountStore.getSnapshot);
+
+export const useSignOutTrouble = (): SignOutTrouble | null =>
+  useSyncExternalStore(accountStore.subscribe, accountStore.getSignOutTrouble);
 
 /** Keeps it up to date while the header is there. */
 export function useAccountUpdates(): void {

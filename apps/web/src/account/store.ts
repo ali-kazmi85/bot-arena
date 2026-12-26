@@ -29,18 +29,43 @@ export type NameResult =
   | 'other-player'
   | 'failed';
 
+/**
+ * What is known after signing out went wrong. `failed` if the server refused, so the player is still
+ * signed in. `unknown` if there was no clear answer: the server may have done it, or may do it later.
+ * Only “signed out”, signing out again or another sign-in settles that. “Signed in” doesn't, because
+ * it can come before a slow database gets to it, nor does a refusal of a later try.
+ */
+export type SignOutTrouble = 'unknown' | 'failed';
+
 /** What the store needs from the browser. */
 export interface AccountPage extends Clock {
   /** Rejects if there is no answer. */
   fetch: (path: string, init?: RequestInit) => Promise<Response>;
   /** Everything a page can read of its cookies. */
   cookies: () => string;
+  /** Changes one of them, as `document.cookie` does. */
+  setCookie: (cookie: string) => void;
+  /** From 0 up to 1. */
+  random: () => number;
 }
+
+/** Random for each sign-in, and gone when nobody is signed in. The server sets it. */
+const HINT = 'bot-arena-signed-in';
 
 /** After this many milliseconds, coming back to the tab asks the server again. */
 export const FRESH_TIME = 60_000;
 /** How long the server can take, in milliseconds. */
 const TIMEOUT = 15_000;
+
+/**
+ * The pauses while it isn't known whether signing out worked, in milliseconds. They double from the
+ * first to the longest, and each gets up to half as much on top, so that players who were hit by
+ * the same outage don't all ask at once.
+ */
+const FIRST_PAUSE = 5_000;
+const LONGEST_PAUSE = 60_000;
+/** Some ten minutes. After that, only the player's coming back or going on asks. */
+const MAX_TRIES = 11;
 
 /** Only for signed-in players, so that visitors don't download the contracts for the header. */
 const readMe = async (response: Response): Promise<Me> => {
@@ -68,6 +93,9 @@ export class AccountStore {
   /** How many answers in a row asked to wait. */
   private limited = 0;
   private stopWaiting: (() => void) | undefined;
+  private signOutTrouble: SignOutTrouble | null = null;
+  /** How often the page asked by itself since signing out went wrong. */
+  private tries = 0;
   /** Goes up with every change, so that an answer from before it is dropped. */
   private change = 0;
 
@@ -78,6 +106,9 @@ export class AccountStore {
   }
 
   readonly getSnapshot = (): Account => this.account;
+
+  /** `null` if nothing went wrong, or it no longer matters. */
+  readonly getSignOutTrouble = (): SignOutTrouble | null => this.signOutTrouble;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -94,23 +125,34 @@ export class AccountStore {
     if (session !== this.session) {
       this.session = session;
       this.asking = undefined;
+      this.signOutTrouble = null;
       this.set({ kind: session === null ? 'signed-out' : 'loading' });
     }
     if (session === null) return;
-    if (this.account.kind !== 'signed-in' || this.page.now() - this.askedAt >= FRESH_TIME) {
+    const isKnown = this.account.kind === 'signed-in' && this.signOutTrouble !== 'unknown';
+    if (!isKnown || this.page.now() - this.askedAt >= FRESH_TIME) {
       // It looks again by itself then.
       if (this.page.now() < this.notBefore) return;
       // The first look and the browser's own events come together.
       const asking = (this.asking ??= this.ask().finally(() => {
-        if (this.asking === asking) this.asking = undefined;
+        if (this.asking !== asking) return;
+        this.asking = undefined;
+        this.keepAsking();
       }));
       await asking;
+      // A newer request can have taken its place, and only that one's answer counts.
+      await this.asking;
     }
   };
 
-  /** The same, but it always asks the server: something else it said doesn't fit what is known. */
+  /**
+   * The same, but it always asks the server: something else it said doesn't fit what is known. An
+   * answer that is still on its way can be from before that, so it doesn't count.
+   */
   readonly lookAgain = (): Promise<void> => {
     this.askedAt = -Infinity;
+    this.asking = undefined;
+    this.change += 1;
     return this.look();
   };
 
@@ -124,8 +166,10 @@ export class AccountStore {
     return () => this.sessionNow() === session;
   };
 
-  /** Returns whether it worked. If not, the player is still signed in. */
+  /** Returns whether it worked. If not, `getSignOutTrouble` says what is known. */
   readonly signOut = async (): Promise<boolean> => {
+    if (this.signOutTrouble === 'failed') this.setSignOutTrouble(null);
+    this.tries = 0;
     const isStill = this.hold();
     // Never signs out someone who isn't on the screen.
     const response = isStill() ? await this.send('/api/auth/sign-out', { method: 'POST' }) : null;
@@ -134,8 +178,19 @@ export class AccountStore {
       void this.look();
       return true;
     }
-    if (!response?.ok) return false;
-    this.set({ kind: 'signed-out' });
+    // Nothing else is the API's own answer that it worked, such as the page of a proxy.
+    if (response?.status !== 204) {
+      // A refusal, such as after too many requests, comes before anything is done. In any other case
+      // it can have worked all the same, now or later, such as when only the answer got lost.
+      const isRefused = response && response.status >= 400 && response.status < 500;
+      if (!isRefused) this.setSignOutTrouble('unknown');
+      else if (!this.signOutTrouble) this.setSignOutTrouble('failed');
+      this.keepAsking();
+      // Unless the server asked not to be asked yet, this comes first.
+      if (!isRefused) void this.lookAgain();
+      return false;
+    }
+    this.end({ kind: 'signed-out' });
     return true;
   };
 
@@ -161,7 +216,7 @@ export class AccountStore {
         this.set({ kind: 'signed-in', me });
         return 'saved';
       }
-      if (refusal === 'signed-out') this.set({ kind: 'signed-out' });
+      if (refusal === 'signed-out') this.end({ kind: 'signed-out' });
       const known = [
         ...(['name-taken', 'name-reserved', 'invalid-request'] as const),
         ...(['rate-limited', 'signed-out'] as const),
@@ -174,8 +229,51 @@ export class AccountStore {
     }
   };
 
+  private setSignOutTrouble(trouble: SignOutTrouble | null): void {
+    if (trouble === this.signOutTrouble) return;
+    this.signOutTrouble = trouble;
+    for (const listener of this.listeners) listener();
+  }
+
+  /**
+   * Asks again after a pause, for as long as it isn't known whether signing out worked. On a shared
+   * computer, the name and the message have to go by themselves once it did. A hidden tab asks
+   * nothing until it's shown, and that time doesn't count.
+   */
+  private keepAsking(): void {
+    if (this.signOutTrouble !== 'unknown' || this.tries >= MAX_TRIES) return;
+    const growing = Math.min(FIRST_PAUSE * 2 ** this.tries, LONGEST_PAUSE);
+    const pause = Math.max(
+      growing * (1 + this.page.random() / 2),
+      this.notBefore - this.page.now(),
+    );
+    this.stopWaiting?.();
+    this.stopWaiting = this.page.wait(pause, () => {
+      if (this.page.isHidden()) {
+        this.keepAsking();
+        return;
+      }
+      this.tries += 1;
+      void this.look();
+    });
+  }
+
   private sessionNow(): string | null {
-    return /(?:^|; )bot-arena-signed-in=([^;]+)/.exec(this.page.cookies())?.[1] ?? null;
+    const cookie = this.page.cookies().split('; ');
+    return cookie.find((one) => one.startsWith(`${HINT}=`))?.slice(HINT.length + 1) || null;
+  }
+
+  /**
+   * The server said that the sign-in on the screen is over. Call it right after `hold` said that the
+   * browser still has that one: it takes away the cookie that says that someone is signed in. The
+   * server can't do that, because its answer would do the same to a newer sign-in that came first.
+   */
+  private end(account: Extract<Account, { kind: 'signed-out' }>): void {
+    this.page.setCookie(`${HINT}=; Max-Age=0; Path=/; SameSite=Lax`);
+    // Also if the browser kept the cookie, so that it isn't taken for a new sign-in.
+    this.session = this.sessionNow();
+    this.signOutTrouble = null;
+    this.set(account);
   }
 
   private async ask(): Promise<void> {
@@ -197,7 +295,8 @@ export class AccountStore {
       this.askedAt = -Infinity;
       return;
     }
-    this.set(account);
+    if (account.kind === 'signed-out') this.end(account);
+    else this.set(account);
   }
 
   /** An answer about an earlier sign-in counts too: it's the same browser that asks too often. */
@@ -215,10 +314,13 @@ export class AccountStore {
 
   private async whoIsSignedIn(): Promise<Account> {
     const response = await this.send('/api/me');
-    // It's only asked about a browser that has a sign-in.
-    if (response?.status === 401) return { kind: 'signed-out', hasExpired: true };
     try {
       if (response?.ok) return { kind: 'signed-in', me: await readMe(response) };
+      // It's only asked about a browser that has a sign-in. Without these words, the answer isn't
+      // the API's, such as a proxy's own 401, and says nothing about the session.
+      if (response?.status === 401 && (await readRefusal(response)) === 'signed-out') {
+        return { kind: 'signed-out', hasExpired: true };
+      }
     } catch {
       // Not an answer that this version knows, or the download failed.
     }

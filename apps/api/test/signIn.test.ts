@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -9,7 +10,9 @@ import type { Answer } from '../dev/fakeGoogle.ts';
 import { createApp } from '../src/app.ts';
 import { openDatabase } from '../src/database/client.ts';
 import { connect } from './database.ts';
+import { explained } from './explained.ts';
 import { CALLBACK, signInTest as it, SITE } from './signInTest.ts';
+import type { Browser } from './signInTest.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -141,6 +144,7 @@ describe('an answer that is refused', () => {
       // One line, with a reason and nothing else.
       expect(world.logged()).toMatch(/^Sign-in: failed \([\w :]+\)\.$/);
       expect(world.logged()).not.toMatch(/: unknown/);
+      expect(explained(/\((.+)\)/.exec(world.logged())?.[1] ?? '')).toHaveLength(1);
       // A new try works.
       expect(await browser.signIn('666', 'normal', '/workshop')).toBe('/workshop');
       expect(browser.token).toBeDefined();
@@ -343,9 +347,7 @@ describe('a session', () => {
     const response = await browser.request('/api/me');
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'signed-out' });
-    // The page then knows without asking.
-    expect(browser.cookies.size).toBe(0);
-    for (const [name, value] of cookies) browser.cookies.set(name, value);
+    expect(browser.cookies).toEqual(cookies);
     expect((await browser.setName('nightshift')).status).toBe(401);
   });
 
@@ -366,18 +368,41 @@ describe('a session', () => {
     const [here, elsewhere] = [world.browser(), world.browser()];
     await here.signIn('1');
     await elsewhere.signIn('1');
-    const cookies = new Map(here.cookies);
 
     const response = await here.signOut();
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
-    expect(here.cookies.size).toBe(0);
-    for (const [name, value] of cookies) here.cookies.set(name, value);
     expect((await here.request('/api/me')).status).toBe(401);
     expect((await elsewhere.request('/api/me')).status).toBe(200);
     // Again, and by someone who never signed in.
     expect((await here.signOut()).status).toBe(204);
     expect((await world.browser().signOut()).status).toBe(204);
+  });
+
+  it('that is over never takes the cookies of a newer one', async ({ world, database }) => {
+    const requests: Record<string, (browser: Browser) => Promise<Response>> = {
+      'who it is': (browser) => browser.request('/api/me'),
+      'a new name': (browser) => browser.setName('nightshift'),
+      'signing out': (browser) => browser.signOut(),
+      'a version': (browser) => browser.request(`/api/versions/${randomUUID()}`),
+      'a submission': (browser) => browser.request('/api/versions', { method: 'POST' }),
+    };
+    for (const [name, request] of Object.entries(requests)) {
+      const browser = world.browser();
+      await browser.signIn('1');
+      // The same browser, but its answers come later than the new sign-in.
+      const late = world.browser();
+      for (const [cookie, value] of browser.cookies) late.cookies.set(cookie, value);
+      await browser.signIn('2');
+      const response = await request(late);
+      expect(response.status, name).toBe(name === 'signing out' ? 204 : 401);
+      expect(response.headers.getSetCookie(), name).toEqual([]);
+      // Whatever was asked with the old token, the new session goes on.
+      expect((await browser.request('/api/me')).status, name).toBe(200);
+      const count = sql`select count(*)::int as count from sessions where token_hash =
+        encode(sha256(convert_to(${late.token ?? ''}, 'UTF8')), 'hex')`;
+      expect((await database.db.execute(count)).rows, name).toEqual([{ count: 0 }]);
+    }
   });
 
   it('is nobody’s if the cookie was changed', async ({ world, database }) => {

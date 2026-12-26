@@ -4,7 +4,7 @@ import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { Database } from '../database/client.ts';
 import { codeOf } from '../errorCode.ts';
 import { check, isFromHere, queryOf, sendError } from '../http.ts';
-import { createCookies } from './cookies.ts';
+import { createCookies, mayHaveSession } from './cookies.ts';
 import type { Pending } from './cookies.ts';
 import { createProvider, SignInFailure } from './provider.ts';
 import type { Issuer } from './provider.ts';
@@ -27,8 +27,13 @@ const reasonFor = (error: unknown) =>
 
 const refused = (c: Context) => sendError(c, { error: 'signed-out' });
 
-/** Of a site without ranked play: nobody is signed in, and nobody can. */
-const unavailable: MiddlewareHandler<SignedIn> = (c) => Promise.resolve(refused(c));
+/**
+ * Of a site without ranked play, where nobody can sign in. It can also be one whose settings are
+ * wrong for a while. Sessions live on then, so nothing is said about one that can't be checked: a
+ * page that hears "signed out" forgets the sign-in, and the player could no longer end the session.
+ */
+const unavailable: MiddlewareHandler<SignedIn> = (c) =>
+  Promise.resolve(mayHaveSession(c) ? sendError(c, { error: 'internal' }) : refused(c));
 
 /**
  * The answer to too many requests, for the two addresses that a browser opens as a page: back to the
@@ -63,7 +68,9 @@ export function addSignIn(
       return fail(c, query.value.returnTo, 'not configured');
     });
     app.get(endpoints.signInCallback.path, (c) => fail(c, undefined, 'not configured'));
-    app.post(endpoints.signOut.path, (c) => c.body(null, 204));
+    app.post(endpoints.signOut.path, (c) =>
+      mayHaveSession(c) ? sendError(c, { error: 'internal' }) : c.body(null, 204),
+    );
     return unavailable;
   }
 
@@ -106,20 +113,17 @@ export function addSignIn(
   });
 
   app.post(endpoints.signOut.path, async (c) => {
+    if (cookies.hasUnknownSession(c)) return sendError(c, { error: 'internal' });
     const token = cookies.session(c);
-    // If this fails, the cookies stay, so that the player can try again.
     if (token) await endSession(db, token);
-    cookies.clearSession(c);
     return c.body(null, 204);
   });
 
   return async (c, next) => {
+    if (cookies.hasUnknownSession(c)) return sendError(c, { error: 'internal' });
     const token = cookies.session(c);
     const playerId = token && (await findPlayerId(db, token, clock()));
-    if (!playerId) {
-      cookies.clearSession(c);
-      return refused(c);
-    }
+    if (!playerId) return refused(c);
     c.set('playerId', playerId);
     return next();
   };

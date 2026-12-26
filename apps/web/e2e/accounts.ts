@@ -35,6 +35,12 @@ export async function chooseName(page: Page, name: string) {
 export const showAgain = (page: Page) =>
   page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
+/** As in a browser that doesn't tell a page about a cookie that another tab changed. */
+export const hearNothing = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(window, 'cookieStore', { value: undefined });
+  });
+
 /** Signs someone out, and someone else in, in another tab of the same browser. */
 export async function changeAccount(page: Page, account: string) {
   const other = await page.context().newPage();
