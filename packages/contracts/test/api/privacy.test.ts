@@ -27,7 +27,7 @@ const publicFields = [
   ...['id', 'name', 'builtIn', 'playedAt', 'players', 'A', 'B', 'log'],
   ...['matches', 'more', 'bot', 'opponent', 'outcome', 'reason', 'turns'],
   ...['page', 'pageSize', 'total', 'entries', 'rank', 'player', 'rating'],
-  ...['seriesPlayed', 'winRate', 'latestMatchId'],
+  ...['seriesPlayed', 'winRate', 'record', 'win', 'draw', 'loss', 'latestMatchId'],
   ...['error', 'issues', 'part', 'path', 'problem', 'nodes', 'levels', 'versionId', 'resetsAt'],
 ];
 const id = '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';

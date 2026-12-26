@@ -32,10 +32,12 @@ export function changeText(change: number): string {
 }
 
 export const outcomes = {
-  win: { letter: 'W', word: 'Win' },
-  draw: { letter: 'D', word: 'Draw' },
-  loss: { letter: 'L', word: 'Loss' },
-} as const satisfies Record<Outcome, { letter: string; word: string }>;
+  win: { letter: 'W', word: 'Win', words: 'Wins' },
+  draw: { letter: 'D', word: 'Draw', words: 'Draws' },
+  loss: { letter: 'L', word: 'Loss', words: 'Losses' },
+} as const satisfies Record<Outcome, { letter: string; word: string; words: string }>;
+/** In the order that they're always given in. */
+export const outcomeOrder = ['win', 'draw', 'loss'] as const satisfies readonly Outcome[];
 
 /** What follows a result that energy decided. That is never a draw. */
 export const energyText: Record<Outcome, string> = {
@@ -58,8 +60,13 @@ export function energyNote(count: number): string | null {
 }
 
 /** As in “7 wins, 1 draw, 2 losses”. */
-export const countText = ({ win, draw, loss }: Record<Outcome, number>) =>
-  `${plural(win, 'win')}, ${plural(draw, 'draw')}, ${loss} ${loss === 1 ? 'loss' : 'losses'}`;
+export const countText = (count: Record<Outcome, number>) =>
+  outcomeOrder
+    .map((outcome) => {
+      const { word, words } = outcomes[outcome];
+      return `${count[outcome]} ${(count[outcome] === 1 ? word : words).toLowerCase()}`;
+    })
+    .join(', ');
 
 /** What follows the bot's name in the heading. */
 export function headline({ ratingBefore, ratingAfter }: Ranked): string {
