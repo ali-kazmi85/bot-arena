@@ -62,6 +62,31 @@ describe('a practice match from before energy broke ties', () => {
   });
 });
 
+it('a test of ten starts from before isn’t compared with', () => {
+  const { startTests } = openTab();
+  const old = startTests.find(recorded.test.key.slice(TEST_PREFIX.length)).match;
+  if (!old) throw new Error('The test can’t be read.');
+  // Its matches can be watched as they were, but they were played by other rules.
+  const script = { ...old.script, content: { type: 'text' as const, text: 'move' } };
+  const starts = old.starts.map(({ seed }) => {
+    const played = newMatch(
+      script.id,
+      { name: old.name, content: script.content },
+      { ...old, seed },
+    );
+    if (!played) throw new Error('The match can’t be played.');
+    const { reason, turns } = played.result;
+    return {
+      ...{ seed, checksum: played.match.checksum, reason, turns },
+      outcome: outcomeOf(played.result),
+    };
+  });
+  const id = startTests.keep({ ...old, script, starts, engineVersion: ENGINE_VERSION });
+  expect(startTests.before(id)).toBeNull();
+  const recent = startTests.keep({ ...old, script });
+  expect(startTests.before(recent)).toBeNull();
+});
+
 it('a test of ten starts from before keeps its ten results, and each opens', () => {
   const stores = openTab();
   const id = recorded.test.key.slice(TEST_PREFIX.length);

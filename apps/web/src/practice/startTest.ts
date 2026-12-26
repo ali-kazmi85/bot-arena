@@ -6,10 +6,17 @@ import {
   turnNumberSchema,
   type Outcome,
 } from '@bot-arena/contracts';
+import { ENGINE_VERSION } from '@bot-arena/engine';
 import { CHALLENGE_STARTS } from '@bot-arena/script/rivals';
 import { z } from 'zod';
 import { sameContent, type Script } from '../scripts/content.ts';
-import { newMatch, outcomeOf, practiceMatchSchema, type PracticeMatch } from './match.ts';
+import {
+  newMatch,
+  outcomeOf,
+  playAgain,
+  practiceMatchSchema,
+  type PracticeMatch,
+} from './match.ts';
 import type { PracticeSetup } from './setup.ts';
 
 /** How many starts a test plays, and a challenge too. */
@@ -62,6 +69,17 @@ export function matchOf(test: StartTest, index: number): PracticeMatch | null {
   const { seed, checksum } = start;
   return { opponent, name, script, engineVersion, seed, checksum };
 }
+
+/**
+ * Whether a test would go the same way today. It plays the matches again, so that no change to the
+ * engine, the map or a bot can be forgotten. That takes about as long as the test did.
+ */
+export const goesTheSame = (test: StartTest): boolean =>
+  test.engineVersion === ENGINE_VERSION &&
+  test.starts.every((_, index) => {
+    const match = matchOf(test, index);
+    return match !== null && playAgain(match) !== null;
+  });
 
 /**
  * Plays a script from each start, one match at a time, so that the page can respond in between. It

@@ -172,6 +172,43 @@ test('a change is compared on the same ten starts, until the player wants new on
   expect((await names(page)).map(seedOf)).toEqual(others);
 });
 
+test('counts from before a release that changed the opponent aren’t compared with', async ({
+  page,
+}) => {
+  await store(page, { a: textScript('Mine', 'turn left') });
+  await openAgainst(page, 'Sentry');
+  await run(page).click();
+  await expect(timeline(page)).toBeVisible();
+  await page.goBack();
+  await startTest(page).click();
+  await done(page);
+  const [old = ''] = await testsIn(page);
+  await enterScript(page, builtInBots[2].text);
+  await startTest(page).click();
+  await expect(status(page)).toContainText('Before your changes, from the same starts:');
+  const counted = await status(page).getByRole('paragraph').first().innerText();
+
+  // What an older release would have stored: its matches went another way than they go now.
+  await page.evaluate((key) => {
+    const record = localStorage.getItem(key) ?? '';
+    localStorage.setItem(key, record.replace(/"checksum":"\w+"/g, '"checksum":"00000000"'));
+  }, old);
+  const before = await stored(page);
+  await page.reload();
+  await done(page);
+  await expect(status(page)).toContainText(counted);
+  await expect(status(page)).not.toContainText('Before your changes');
+  await expect(marks(page)).toHaveCount(10);
+  // Nothing else has changed, and the next change is compared again.
+  expect(await stored(page)).toEqual(before);
+  await expect(code(page)).toContainText('scan is enemy');
+  await enterScript(page, 'move');
+  await startTest(page).click();
+  await expect(status(page)).toContainText(
+    `Before your changes, from the same starts: ${counted.split(' against')[0]}`,
+  );
+});
+
 test('the seed field keeps what was typed, and “Same start” the last match’s start', async ({
   page,
 }) => {

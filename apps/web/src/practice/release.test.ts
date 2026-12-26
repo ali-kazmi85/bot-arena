@@ -1,11 +1,14 @@
 // What a player sees of an old match after each kind of change that a release can make.
 import { arena1, type Program } from '@bot-arena/contracts';
 import { playMatch, serializeLog, type MatchOutput } from '@bot-arena/engine';
-import { builtInBots, builtInPrograms, parseScript } from '@bot-arena/script';
+import { builtInBots, builtInPrograms, parseScript, rivalPrograms } from '@bot-arena/script';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generatedMatches } from '../../../../packages/engine/test/generated.ts';
 import type { Content } from '../scripts/content.ts';
+import { FakeBrowser } from '../scripts/fakeBrowser.ts';
 import { castOf, newMatch, playAgain } from './match.ts';
+import type { OpponentId } from './opponents.ts';
+import { playStarts, STARTS, type StartTest } from './startTest.ts';
 
 vi.mock('@bot-arena/engine', async (load) => {
   const engine = await load<typeof import('@bot-arena/engine')>();
@@ -134,6 +137,71 @@ describe('a match from before a release', () => {
     change(builtInBots[1] as { name: string }, 'name', 'Guard');
     expect(playAgain(match)).toEqual(before);
     expect(castOf(match, new Set()).names.B).toBe('Guard');
+  });
+});
+
+describe('the counts of a test before the player’s changes, after a release', () => {
+  const seeds = generatedMatches.slice(0, STARTS).map(({ seed }) => seed);
+  const testOf = (text: string, opponent: OpponentId = 'sentry'): StartTest => {
+    vi.useFakeTimers();
+    let test: StartTest | null = null;
+    const script = { name: 'Mine', content: { type: 'text', text } } as const;
+    playStarts('a', script, { opponent, seeds }, (done) => (test = done));
+    vi.runAllTimers();
+    vi.useRealTimers();
+    return test ?? raise();
+  };
+  const turnLeft = 'loop { turn left }';
+  /** Another engine without another version, which changes one of the ten matches. */
+  const changeOneMatch = () => {
+    engine.mockImplementation((...input) => {
+      const output = enginePlays(...input);
+      if (input[0].seed !== seeds.at(-1)) return output;
+      const { log } = output;
+      return { ...output, log: { ...log, result: { ...log.result, turns: 7 } } };
+    });
+  };
+  const releases: [string, OpponentId, () => void][] = [
+    ['a built-in bot', 'sentry', () => change(builtInPrograms, 'sentry', newSentry)],
+    ['a rival', 'patrol', () => change(rivalPrograms, 'patrol', newSentry)],
+    ['a wall', 'sentry', () => change(arena1, 'walls', arena1.walls.slice(1))],
+    ['the rules, in one of the ten matches', 'sentry', changeOneMatch],
+  ];
+
+  it.each(releases)('aren’t shown if it changed %s', (_, opponent, release) => {
+    const browser = new FakeBrowser();
+    const { tests } = browser.openTab();
+    const old = tests.keep(testOf(turnLeft, opponent));
+    const alsoOld = tests.keep(testOf('shoot', opponent));
+    expect(tests.before(alsoOld)).toEqual(tests.find(old).match);
+    const stored = [...browser.data];
+    release();
+    // Neither for a test from before the release, nor for one from after it.
+    expect(browser.openTab().tests.before(alsoOld)).toBeNull();
+    const id = tests.keep(testOf('move', opponent));
+    expect(tests.before(id)).toBeNull();
+    // Nothing is lost, and the next change is compared again.
+    expect([...browser.data].slice(0, stored.length)).toEqual(stored);
+    const next = tests.keep(testOf(turnLeft, opponent));
+    expect(tests.before(next)).toEqual(tests.find(id).match);
+  });
+
+  it('are shown if it changed only a bot that the test wasn’t against', () => {
+    const { tests } = new FakeBrowser().openTab();
+    const old = tests.keep(testOf(turnLeft));
+    change(builtInPrograms, 'charger', newSentry);
+    expect(tests.before(tests.keep(testOf('shoot')))).toEqual(tests.find(old).match);
+  });
+
+  it('aren’t shown beside a test that a tab with another release ran', () => {
+    const { tests } = new FakeBrowser().openTab();
+    const old = tests.keep(testOf(turnLeft));
+    change(builtInPrograms, 'sentry', newSentry);
+    const id = tests.keep(testOf('shoot'));
+    undo.pop()?.();
+    expect(tests.before(id)).toBeNull();
+    // The one before that still counts for a test of today.
+    expect(tests.before(tests.keep(testOf('move')))).toEqual(tests.find(old).match);
   });
 });
 

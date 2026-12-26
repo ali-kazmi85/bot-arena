@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { isQuotaError, randomId, type SaveProblem } from '../scripts/store.ts';
 import { challengeSchema, isOver, type Challenge } from './challenge.ts';
 import { practiceMatchSchema, type PracticeMatch } from './match.ts';
-import { sameScript, sameStarts, startTestSchema, type StartTest } from './startTest.ts';
+import {
+  goesTheSame,
+  sameScript,
+  sameStarts,
+  startTestSchema,
+  type StartTest,
+} from './startTest.ts';
 
 /** Each match has a storage key of its own: this and its ID. */
 export const MATCH_PREFIX = 'bot-arena:practice:';
@@ -246,8 +252,9 @@ export class StartTestStore extends MatchStore<StartTest> {
   }
 
   /**
-   * The last test before this one from the same starts, but with another version of the script. One
-   * by other rules says nothing about what the script's changes did.
+   * The last test before this one from the same starts, but with another version of the script. If
+   * either of them would go another way today, because the game has changed, the two say nothing
+   * about what the script's changes did.
    */
   before(id: string): StartTest | null {
     const tests = this.all();
@@ -257,14 +264,10 @@ export class StartTestStore extends MatchStore<StartTest> {
     const older = tests
       .slice(index + 1)
       .flatMap(({ found }) => (found.match?.script.id === test.script.id ? [found.match] : []));
-    return (
-      older.find(
-        (other) =>
-          other.engineVersion === test.engineVersion &&
-          sameStarts(other, test) &&
-          !sameScript(other, test),
-      ) ?? null
+    const before = older.find(
+      (other) => sameStarts(other, test) && !sameScript(other, test) && goesTheSame(other),
     );
+    return before && goesTheSame(test) ? before : null;
   }
 }
 
