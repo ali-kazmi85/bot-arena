@@ -41,7 +41,11 @@ export function limitedClient(max: number, closeTimeout: number): new () => Clie
         });
         super.connect(callback);
         await gone;
-      }).catch(callback);
+      }).catch((error: unknown) => {
+        // `pg` still ends the attempt after a while. If nothing listened, that would end the process.
+        this.connection.stream.on('error', () => undefined);
+        callback(error);
+      });
     }
 
     override end(callback: () => void) {
