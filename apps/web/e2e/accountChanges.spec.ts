@@ -29,8 +29,16 @@ const nameOf = async (id: string) =>
 /** Ends a player's sessions on the server, which no browser hears about. */
 const endSessions = (id: string) => query('delete from sessions where player_id = $1', [id]);
 
-/** Lets the server do what it's asked once, and holds its answer back. */
+/**
+ * Lets the server do what it's asked once, and holds its answer back. From here on, the page waits for
+ * as long as that takes. It would give up after 15 seconds, and other tabs can need longer than that.
+ */
 async function holdAnswer(page: Page, path: string) {
+  const waitForever = () => {
+    AbortSignal.timeout = () => new AbortController().signal;
+  };
+  await page.addInitScript(waitForever);
+  await page.evaluate(waitForever);
   const asked = Promise.withResolvers<number>();
   const held = Promise.withResolvers<undefined>();
   await page.route(
