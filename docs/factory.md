@@ -29,7 +29,7 @@ CI runs the full suite in every round, and must pass on the final commit before 
 
 ## One heavy suite at a time
 
-The computer has memory for one full or timed test suite at a time, so the coordinator gives one agent the turn: the builder while nobody is checking its work, then QA, or the reviewer if there is no QA. Everyone else keeps working meanwhile, on everything but those suites: the builder already fixes the first findings, and runs `pnpm check` once QA and the reviewer have both reported. An agent that ends or goes silent loses its turn and is replaced once. **Heavy suites** in `builder.md` says what counts, and the top of `/next-task` says who has the turn when.
+The computer has memory for one full or timed test suite at a time, so the coordinator gives one agent the turn: the builder while nobody is checking its work, then QA, or the reviewer if there is no QA. Everyone else keeps working meanwhile, on everything but those suites: the builder already fixes the first findings, and runs `pnpm check` and commits once QA and the reviewer have both reported. An agent that is lost, or silent for too long (2 hours for QA or the reviewer, 6 for the builder), is replaced once; the second time, the run ends in Blocked. **Heavy suites** in `builder.md` says what counts, and the top of `/next-task` says who has the turn when.
 
 ## The draft PR
 

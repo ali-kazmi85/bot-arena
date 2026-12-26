@@ -149,7 +149,7 @@ it('the builder finds the cause first, and repeats new browser tests under load'
     /Before a wait, a longer limit or a retry .* what the page did .* whether a player could hit it.* fix the page/,
   );
   expect(line('- **Stress-test.**')).toMatch(
-    /Before the first report.* new and changed .* timing or layout 20 times.* up to twice as many workers .* cores, but no more than its memory holds.*--repeat-each=20 --workers=.*Report the counts/,
+    /Before the first report.* new and changed .* timing or layout 20 times.* one to two times as many workers .* cores \(fewer only if swap grows\).*--repeat-each=20 --workers=.*Report the counts/,
   );
   expect(report).toMatch(/^- repeats: .*<passed>\/<runs> with <number> workers$/m);
   expect(skill).toMatch(/first report has no full end-to-end run or no `repeats` line/);
@@ -187,7 +187,7 @@ it('says once what a heavy suite is, and what an agent does without the turn', (
     /^- \*\*You have the turn\*\* from a `SUITES: yes` .* until you report\./m,
   );
   expect(section).toMatch(
-    /^- \*\*Without it\*\*, run none and never wait for it: .*commits its fix .*`not run \(no turn\)`.*sends it the turn later/m,
+    /^- \*\*Without it\*\*, run none and never wait for it: .*leaves its fix uncommitted.*`not run \(no turn\)`.*gets the turn, it runs them, commits/m,
   );
   expect(builder).toMatch(/^- pnpm check: pass\|fail\|not run \(no turn\)$/m);
 
@@ -201,7 +201,7 @@ it('says once what a heavy suite is, and what an agent does without the turn', (
   );
 });
 
-it('gives one agent at a time the turn for heavy suites, and takes it back from a lost one', () => {
+it('gives one agent at a time the turn for heavy suites', () => {
   const from = skill.indexOf('**One heavy suite at a time.**');
   expect(from).toBeGreaterThan(-1);
   const [intro, ...cases] = skill.slice(from, skill.indexOf('\n\n', from)).split('\n');
@@ -214,18 +214,44 @@ it('gives one agent at a time the turn for heavy suites, and takes it back from 
       /Verifiers are running\*\* \(steps 3 and 4\): yes for QA, or for the reviewer if there is no QA\. No for the builder/,
     ),
     expect.stringMatching(
-      /Every verifier launched has reported:\*\* yes for the builder, .*or alone if it committed anything without the turn/,
-    ),
-    expect.stringMatching(
-      /ends without a report\*\*, or a verifier hasn't reported after 2 hours .*: stop it and any suite it left running, .*launch a fresh one.*second time, go to \*\*Blocked\*\*/,
+      /Every verifier launched has reported:\*\* yes for the builder, with the last findings\. If there are none, wait until it has reported, .*alone if it has uncommitted fixes/,
     ),
   ]);
   // A fix made without the turn is checked in full before the next round builds on it.
   expect(skill).toMatch(
-    /the builder has reported after the last batch, with its gates passing if it committed anything/,
+    /the builder has reported after the last batch, with its gates passing and nothing uncommitted/,
   );
   expect(skill).toContain('a report without the turn may say `not run`');
   expect(read('docs/factory.md')).toContain('## One heavy suite at a time');
+});
+
+it('replaces a lost agent, and cleans up only what that agent left', () => {
+  const from = skill.indexOf('**Replace a lost agent:**');
+  expect(from).toBeGreaterThan(-1);
+  const rule = skill.slice(from, skill.indexOf('\n## ', from));
+
+  expectInOrder(rule, [
+    'ended without a report',
+    "can't be messaged",
+    'silent for 2 hours (a verifier) or 6 (the builder)',
+    'one background `sleep`',
+    'Stop the agent',
+    '`.claude/worktrees/agent-<id>`, by PID',
+    'only processes its own output shows it started',
+    '`bot-arena-<role>-<n>` (`docker rm -f -v`)',
+    'Leave anything else running, and report it',
+    'Launch a fresh one',
+    'issue, branch and findings',
+    "uncommitted changes are its predecessor's",
+    'same role is lost twice in a run, go to **Blocked**',
+  ]);
+  expectInOrder(part('## Blocked'), [
+    'uncommitted fixes',
+    'with the turn',
+    '`git stash -u`',
+    'push it',
+    'any gate not run and any stash',
+  ]);
 });
 
 /** The part of the skill from the heading `start` to the heading `end`. */
