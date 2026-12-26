@@ -1,5 +1,5 @@
 // What the tabs of a browser do when its sign-in ends or changes under them, with the real server.
-import { expect, test, type Page, type Request, type Route } from '@playwright/test';
+import { expect, test, type Page, type Request, type Response, type Route } from '@playwright/test';
 import {
   changeAccount,
   header,
@@ -12,7 +12,7 @@ import {
 import { put } from './challenges.ts';
 import { hasDatabase, query } from './database.ts';
 import { addEntrant, addSeries, builtIn } from './ladder.ts';
-import { open, store } from './page.ts';
+import { allThere, open, store } from './page.ts';
 import { textScript } from './practicePage.ts';
 
 test.skip(!hasDatabase, 'DATABASE_URL is not set');
@@ -55,6 +55,21 @@ async function holdAnswer(page: Page, path: string) {
 }
 
 /**
+ * Stops the page's clock, a minute from now. Whatever the page asked for has to be there before, such
+ * as the list on it: the jump is longer than the page waits for an answer, so it would give up.
+ */
+async function stopClock(page: Page) {
+  await allThere(page);
+  await page.clock.pauseAt(Date.now() + 60_000);
+}
+
+/** The status of an answer, once all of it is there and the clock can go on. */
+async function statusOf(answer: Response | null | undefined) {
+  await answer?.finished();
+  return answer?.status();
+}
+
+/**
  * Moves the page's clock, which has to stand still, until the page asks who is signed in. Returns the
  * status of the answer. No time passes until that is there, or the page would give up on it. A
  * moment between the steps lets the page read the answer before, and the request be heard of here.
@@ -70,7 +85,7 @@ async function letItAsk(page: Page) {
     expect(asked).not.toEqual([]);
   }).toPass({ intervals: [50] });
   page.off('request', listen);
-  return (await asked[0]?.response())?.status();
+  return statusOf(await asked[0]?.response());
 }
 
 for (const isTold of [true, false])
@@ -188,7 +203,7 @@ test('while it isn’t known whether signing out worked, the page says so and as
   const down = (route: Route) => route.fulfill({ status: 500, json: { error: 'internal' } });
   await page.route('**/api/me', down);
   // From here on, only `runFor` lets time pass, so the page asks nothing by itself before that.
-  await page.clock.pauseAt(Date.now() + 60_000);
+  await stopClock(page);
   let answered = page.waitForResponse('**/api/me');
   await signOut(page, player.name);
   const message = page.getByRole('alert');
@@ -197,15 +212,16 @@ test('while it isn’t known whether signing out worked, the page says so and as
   // The menu would cover it here.
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
   await expect(nameButton(page, player.name)).toBeFocused();
-  expect((await answered).status()).toBe(500);
+  expect(await statusOf(await answered)).toBe(500);
 
   answered = page.waitForResponse('**/api/me');
   await page.getByRole('link', { name: 'Replays' }).click();
-  expect((await answered).status()).toBe(500);
+  expect(await statusOf(await answered)).toBe(500);
   await expect(message).toContainText('you may still be signed in');
   await expect(nameButton(page, player.name)).toBeVisible();
 
-  // Nobody touches the page any more.
+  // Nobody touches the page any more. Its list is asked for only now, and has the time it needs: the
+  // page asks who it is at most 8 seconds from here, and gives up on an answer after 15.
   await page.unroute('**/api/me', down);
   expect(await letItAsk(page)).toBe(401);
   await expect(signInButton(page)).toBeVisible();
@@ -222,7 +238,7 @@ test('“signed in” doesn’t mean that signing out can’t still happen', asy
   await page.route('**/api/auth/sign-out', (route) =>
     route.fulfill({ status: 500, json: { error: 'internal' } }),
   );
-  await page.clock.pauseAt(Date.now() + 60_000);
+  await stopClock(page);
   const answered = page.waitForResponse('**/api/me');
   await signOut(page, player.name);
   const message = page.getByRole('alert');
@@ -231,7 +247,7 @@ test('“signed in” doesn’t mean that signing out can’t still happen', asy
     element.setAttribute('data-first', '');
   });
 
-  expect((await answered).status()).toBe(200);
+  expect(await statusOf(await answered)).toBe(200);
   expect(await letItAsk(page)).toBe(200);
   // Trying again is always possible. This time it's refused.
   await page.route('**/api/auth/sign-out', (route) => route.fulfill({ status: 403 }));
