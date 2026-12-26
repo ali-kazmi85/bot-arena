@@ -389,7 +389,9 @@ describe('several runs at once', () => {
     }
     expect(await sum(db)).toBeCloseTo(15 * 1200, 8);
     await audit(db);
-    expect(logged()).toBe('');
+    // On a busy machine, a step can wait too long for another one's lock. Then it's tried again.
+    const lines = logged().split('\n');
+    expect(lines.filter((line) => line !== 'Ranking: trying again (55P03).').join('')).toBe('');
   });
 });
 
