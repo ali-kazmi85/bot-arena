@@ -41,6 +41,24 @@
   color: var(--color-text-muted);
 }
 
+/* The colors of the marks in ranked results. */
+.win {
+  color: var(--color-you);
+}
+
+.draw {
+  color: var(--color-text-muted);
+}
+
+.loss {
+  color: var(--color-opponent-top);
+}
+
+.note {
+  margin-top: 12px;
+  color: var(--color-text-muted);
+}
+
 .empty {
   padding: 24px 0;
   border-block: 1px solid var(--color-line);
@@ -91,26 +109,48 @@
   gap: 8px;
 }
 
-@media (width >= 1000px) {
-  /* As far apart as in the design. */
+@media (width >= 1200px) {
+  /*
+   * The ranks, names and replays start and end where the design has them. It has no wins, draws and
+   * losses, so the names have less room. The columns stay where they are from page to page.
+   */
   .board :is(th, td):nth-child(1) {
     width: 96px;
   }
 
   .board :is(th, td):nth-child(3) {
-    width: 120px;
+    width: 92px;
   }
 
   .board :is(th, td):nth-child(4) {
-    width: 158px;
+    width: 130px;
   }
 
   .board :is(th, td):nth-child(5) {
-    width: 138px;
+    width: 80px;
   }
 
   .board :is(th, td):nth-child(6) {
-    width: 180px;
+    width: 82px;
+  }
+
+  .board :is(th, td):nth-child(7) {
+    width: 86px;
+  }
+
+  .board :is(th, td):nth-child(8) {
+    width: 100px;
+  }
+
+  .board :is(th, td):nth-child(9) {
+    width: 152px;
+  }
+}
+
+/* More room for the names. */
+@media (800px <= width < 1200px) {
+  .board :is(thead, tbody) tr :is(th, td) {
+    padding-inline: 8px;
   }
 }
 

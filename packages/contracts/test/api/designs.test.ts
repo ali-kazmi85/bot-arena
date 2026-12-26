@@ -111,6 +111,8 @@ it('has everything in 07-leaderboard', () => {
     [9, 'nightshift (you)', 1220, 5, '56%', 'Watch latest'],
     [10, 'kilovolt', 1211, 15, '52%', 'Watch latest'],
   ]);
+  // The design has no draws, but the win rates are of these.
+  expect(page.entries[8]?.record).toEqual({ win: 28, draw: 6, loss: 16 });
   for (const { latestMatchId } of page.entries) {
     expect(endpoints.getMatch.params.safeParse({ id: latestMatchId }).success).toBe(true);
   }

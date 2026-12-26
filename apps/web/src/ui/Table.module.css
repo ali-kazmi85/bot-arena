@@ -33,6 +33,10 @@
   text-align: right;
 }
 
+.table .number {
+  white-space: nowrap;
+}
+
 .table tbody .name {
   font-weight: 600;
   overflow-wrap: anywhere;

@@ -1,10 +1,15 @@
-import { DEFAULT_PAGE_SIZE, type Leaderboard, type LeaderboardEntry } from '@bot-arena/contracts';
+import {
+  DEFAULT_PAGE_SIZE,
+  MATCHES_PER_SERIES,
+  type Leaderboard,
+  type LeaderboardEntry,
+} from '@bot-arena/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAccount } from '../../account/useAccount.ts';
 import { ask } from '../../ranked/api.ts';
 import { useLoader } from '../../ranked/useLoader.ts';
-import { ratingText } from '../../ranked/words.ts';
+import { outcomeOrder, outcomes, ratingText } from '../../ranked/words.ts';
 import { useScripts } from '../../scripts/useScripts.ts';
 import { ButtonLink } from '../../ui/ButtonLink.tsx';
 import { LoadProblem } from '../../ui/LoadProblem.tsx';
@@ -88,6 +93,7 @@ function Board({ page }: { page: number }) {
     if (list && list.offsetHeight > window.innerHeight) list.scrollIntoView();
   };
 
+  const hasRows = !refusal && board && board.entries.length > 0;
   let body: ReactNode;
   if (refusal) {
     body = <LoadProblem name="The leaderboard" {...{ refusal, isAsking }} onRetry={retry} />;
@@ -96,11 +102,13 @@ function Board({ page }: { page: number }) {
   } else if (board.entries.length === 0) {
     body = isCurrent && <Empty board={board} lastPage={lastPage} />;
   } else {
+    // A server from before there were any doesn't send them.
+    const hasRecords = board.entries.every(({ record }) => record);
     body = (
       <Table
         className={styles.board}
         labelledBy="leaderboard"
-        columns={columnsFor(me?.id)}
+        columns={columnsFor(me?.id, hasRecords)}
         rows={board.entries}
         keyOf={({ player }) => player.id}
         isOwn={isHere}
@@ -112,6 +120,12 @@ function Board({ page }: { page: number }) {
   return (
     <div className={styles.area} ref={area} tabIndex={-1}>
       {body}
+      {hasRows && (
+        <p className={styles.note}>
+          A series is {MATCHES_PER_SERIES} matches. All of a player’s versions count, and so do
+          matches that others’ bots played against theirs.
+        </p>
+      )}
       <div className={styles.bottom}>
         <div className={styles.places}>
           <p role="status">
@@ -186,7 +200,16 @@ function Empty({ board, lastPage }: { board: Leaderboard; lastPage: number }) {
   );
 }
 
-const columnsFor = (playerId: string | undefined): readonly Column<LeaderboardEntry>[] => [
+const recordColumns = outcomeOrder.map((outcome): Column<LeaderboardEntry> => ({
+  name: outcomes[outcome].words,
+  kind: 'number',
+  cell: ({ record }) => <span className={styles[outcome]}>{record?.[outcome]}</span>,
+}));
+
+const columnsFor = (
+  playerId: string | undefined,
+  hasRecords: boolean,
+): readonly Column<LeaderboardEntry>[] => [
   { name: 'Rank', kind: 'number', cell: ({ rank }) => <span className={styles.rank}>{rank}</span> },
   {
     name: 'Player',
@@ -201,6 +224,7 @@ const columnsFor = (playerId: string | undefined): readonly Column<LeaderboardEn
   },
   { name: 'Rating', kind: 'number', cell: ({ rating }) => <strong>{ratingText(rating)}</strong> },
   { name: 'Series played', kind: 'number', cell: ({ seriesPlayed }) => seriesPlayed },
+  ...(hasRecords ? recordColumns : []),
   {
     name: 'Win rate',
     kind: 'number',

@@ -3,6 +3,7 @@ import {
   endpoints,
   matchSchema,
   type ApiError,
+  type Endpoint,
   type EndpointName,
 } from '@bot-arena/contracts';
 import { z } from 'zod';
@@ -59,6 +60,7 @@ export const createAsk =
   (fetch: (path: string, init: RequestInit) => Promise<Response>): Ask =>
   async (name, { id, query, body, signal } = {}) => {
     const { method, path, response, errors } = endpoints[name];
+    const { headers }: Endpoint = endpoints[name];
     const none = { refusal: { error: 'no-answer' } } as const;
     const timeout = AbortSignal.timeout(TIMEOUT);
     try {
@@ -66,10 +68,8 @@ export const createAsk =
       const search = query ? `?${new URLSearchParams(query)}` : '';
       const answer = await fetch(address + search, {
         method,
-        ...(body !== undefined && {
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
+        headers: { ...headers, ...(body !== undefined && { 'content-type': 'application/json' }) },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       const json: unknown = await answer.json();

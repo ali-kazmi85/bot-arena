@@ -1,4 +1,10 @@
-import { DEFAULT_PAGE_SIZE, endpoints, leaderboardSchema } from '@bot-arena/contracts';
+import {
+  DEFAULT_PAGE_SIZE,
+  endpoints,
+  leaderboardSchema,
+  RECORD_HEADER,
+  winRateOf,
+} from '@bot-arena/contracts';
 import type { Leaderboard } from '@bot-arena/contracts';
 import { count, countDistinct, desc, eq, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
@@ -30,14 +36,23 @@ export function addLeaderboard(app: Hono, db: Db | undefined): void {
     if ('refusal' in query) return query.refusal;
     const { page = 1, pageSize = DEFAULT_PAGE_SIZE } = query.value;
     if (!db) return c.json({ page, pageSize, total: 0, entries: [] } satisfies Leaderboard);
-    const board = await inLine(() => readPage(db, page, pageSize), c.req.raw.signal);
+    const hasRecord = c.req.header(RECORD_HEADER.name) === RECORD_HEADER.value;
+    const read = () => readPage(db, { page, pageSize, hasRecord });
+    const board = await inLine(read, c.req.raw.signal);
     // Nobody hears the answer to one that is gone.
     return typeof board === 'string' ? sendRateLimited(c, RETRY_AFTER) : c.json(board);
   });
 }
 
+interface Asked {
+  page: number;
+  pageSize: number;
+  /** Whether the page that asks knows `record`. An older one would refuse the whole answer. */
+  hasRecord: boolean;
+}
+
 /** In one query, so that the total and the entries are from the same moment. */
-async function readPage(db: Db, page: number, pageSize: number): Promise<Leaderboard> {
+async function readPage(db: Db, { page, pageSize, hasRecord }: Asked): Promise<Leaderboard> {
   const before = (page - 1) * pageSize;
   const ladder = db
     .select({ total: count().as('total') })
@@ -59,12 +74,14 @@ async function readPage(db: Db, page: number, pageSize: number): Promise<Leaderb
     .offset(before)
     .as('listed');
 
-  // Each match counts for both of its players.
+  // Each match counts for both of its players. In a finished series, all were played, so one without
+  // a winner is a draw.
   const inRole = (role: ReturnType<typeof isPlayer>, won: ReturnType<typeof sql>) =>
     db
       .select({
         series: countDistinct(series.id).as('series'),
         won: sql<number>`count(*) filter (where ${won})`.as('won'),
+        drawn: sql<number>`count(*) filter (where ${matches.winner} is null)`.as('drawn'),
         all: count().as('all'),
       })
       .from(series)
@@ -78,6 +95,7 @@ async function readPage(db: Db, page: number, pageSize: number): Promise<Leaderb
     .select({
       series: sql<number>`sum(${roles.series})::int`.as('series_played'),
       won: sql<number>`sum(${roles.won})::int`.as('matches_won'),
+      drawn: sql<number>`sum(${roles.drawn})::int`.as('matches_drawn'),
       all: sql<number>`sum(${roles.all})::int`.as('matches_played'),
     })
     .from(roles)
@@ -98,6 +116,7 @@ async function readPage(db: Db, page: number, pageSize: number): Promise<Leaderb
       rating: listed.rating,
       seriesPlayed: played.series,
       won: played.won,
+      drawn: played.drawn,
       all: played.all,
       latestMatchId: latest.id,
     })
@@ -107,17 +126,18 @@ async function readPage(db: Db, page: number, pageSize: number): Promise<Leaderb
     .leftJoinLateral(latest, sql`true`)
     .orderBy(placeOf(listed));
   const entries = rows.flatMap(
-    ({ player, rating, seriesPlayed, won, all, latestMatchId }, index) => {
+    ({ player, rating, seriesPlayed, won, drawn, all, latestMatchId }, index) => {
       // Past the end there is one row, with only the total.
       if (!player || rating === null) return [];
+      const record = { win: won, draw: drawn, loss: all - won - drawn };
       return [
         {
           rank: before + index + 1,
           player,
           rating: Math.round(rating),
           seriesPlayed,
-          // Rounded half up, without a fraction that could be a little off.
-          winRate: all === 0 ? null : Math.floor((200 * won + all) / (2 * all)),
+          winRate: winRateOf(record),
+          ...(hasRecord && { record }),
           latestMatchId,
         },
       ];
