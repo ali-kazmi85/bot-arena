@@ -10,11 +10,11 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 | Specs | `docs/Bot Arena PRD.md`, `docs/architecture.md`, `docs/design/*.png` | What to build, how it looks, and decisions already made |
 | Backlog | GitHub issues labelled `factory` (seeded from `factory/backlog.md` by `factory/sync-issues.mjs`) | Tasks with acceptance criteria and a `**Depends on:**` line |
 | Picker | `factory/next.sh`, `factory/pick.jq` | Deterministic choice: files approved proposals first (`preflight`), then resumes an in-progress issue, then the ready issue with the highest effective priority |
-| Coordinator | `.claude/skills/next-task/SKILL.md` | pick → builder → QA + review → PR → CI → merge → production check → reflect. Writes no code |
+| Coordinator | `.claude/skills/next-task/SKILL.md` | pick → builder → draft PR → QA + review + CI → merge → production check → reflect. Writes no code |
 | Builder | `.claude/agents/builder.md` | Fresh per task. Criteria first, then code and tests that are shown to fail without the code |
 | Reviewer | `.claude/agents/reviewer.md` | Independent diff review in its own worktree, pinned to a SHA |
 | QA | `.claude/agents/qa.md` | Drives the real app in its own worktree; runs only the affected end-to-end tests |
-| CI | `.github/workflows/` | `pnpm check` and the full end-to-end suite on the branch merged with `main`: the gate before merging |
+| CI | `.github/workflows/` | `pnpm check` and the full end-to-end suite on the branch merged with `main`, on Linux: in every round, and the gate before merging |
 | Proposals tracker | The pinned issue labelled `factory:proposals` | Improvements runs propose after friction, waiting for you |
 | Helpers | `scripts/gh-read.mjs`, `scripts/owner-comments.mjs`, `scripts/run-lock.mjs` | Read-only GitHub reads; the owner's comments on an issue; one coordinator per checkout |
 
@@ -25,7 +25,18 @@ Claude Code builds Bot Arena one backlog task at a time. The main session is a t
 - **A small fix to test tooling only** (at most 100 changed lines, no failed criterion) gets the affected tests and a quick review of its diff, with no QA of its own. If an earlier normal fix still needs its full QA, that runs before the PR ships.
 - **Exception:** in the engine, script privacy and contracts, a rare edge case is still a must-fix, and every fix gets the full round with no delta limit.
 
-CI runs the full suite before every merge. The exact rules are in step 3 of `/next-task`, `reviewer.md` and `qa.md`.
+CI runs the full suite in every round, and must pass on the final commit before a merge. The exact rules are in step 3 of `/next-task`, `reviewer.md` and `qa.md`.
+
+## The draft PR
+
+A run opens a **draft PR** when its first round of QA and review starts, so that CI on Linux finds problems early. A CI failure goes to the builder with that round's other findings.
+
+- **While it's a draft**, there is nothing for you to do, and its text is only a line or two. The run writes the full text after the last round, and marks the PR ready once CI has passed on the final commit.
+- **If the run ends in Blocked**, the draft stays open, and the comment on the issue links to it. The next run of the task carries on with it. If you drop the task, close it.
+
+## Short briefs
+
+A brief from the coordinator to a subagent says only what is special about the task, in at most 300 words, plus what it passes on word for word, such as the criteria table and earlier findings. Limits and lessons that hold for every task are in the agent definitions (`.claude/agents/`), once in each it applies to. To add one, put it there. `tests/factory-instructions.test.ts` keeps the skill and the three definitions at 7,600 words or fewer together.
 
 ## Decisions and follow-ups
 

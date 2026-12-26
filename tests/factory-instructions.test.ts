@@ -78,6 +78,139 @@ it.each([
   expect(items.filter((item) => parts.every((part) => part.test(item)))).toHaveLength(1);
 });
 
+const AGENTS = ['builder', 'qa', 'reviewer'] as const;
+
+it.each(
+  AGENTS.flatMap((agent) =>
+    (
+      [
+        ['removing its container with its storage', /`docker rm -f -v <name>`/g],
+        ['other containers and volumes', /no other container or volume/g],
+        ['downloading images and browsers', /Download no container image or browser/g],
+        ['the local Postgres image', /`postgres:17` is local/g],
+        ['waiting with pgrep', /Never wait with `while pgrep -f <name>`/g],
+        ['leaving nothing running', /Leave nothing of yours running/g],
+        ['refused commands', /Never try a refused command another way/g],
+        ['Chromium only', /Chromium only,? until #36/g],
+        ['text on Linux', /text is a little wider on Linux/gi],
+        ['fonts', /measure after the fonts are ready/g],
+        ['wrapping lines', /rely on where a line wraps/g],
+        ['measuring before a scroll', /measure before anything scrolls/g],
+      ] as const
+    ).map(([rule, pattern]) => [agent, rule, pattern] as const),
+  ),
+)('the %s definition has the standing rule about %s once', (agent, _rule, pattern) => {
+  expect(read(`.claude/agents/${agent}.md`).match(pattern)).toHaveLength(1);
+});
+
+it('the skill and the agent definitions stay short', () => {
+  const words = [SKILL, ...AGENTS.map((agent) => `.claude/agents/${agent}.md`)].flatMap((path) =>
+    read(path).split(/\s+/).filter(Boolean),
+  );
+
+  expect(words.length).toBeLessThanOrEqual(7600);
+});
+
+it('limits the length of a brief, and says what doesn’t count', () => {
+  const rule = skill.split('\n').filter((line) => line.includes('at most 300 words'));
+
+  expect(rule).toHaveLength(1);
+  for (const part of [
+    'builder, QA or reviewer',
+    'only what is special about this task',
+    'the criteria table',
+    'earlier findings',
+    '`INPUT_SPACE`',
+    '`INTEGRATIONS`',
+    '`DECISIONS`',
+  ]) {
+    expect(rule[0]).toContain(part);
+  }
+});
+
+it('the builder finds the cause first, and repeats new browser tests under load', () => {
+  const builder = read('.claude/agents/builder.md');
+  const [rules = '', report = ''] = builder.split('## Report format');
+  const line = (start: string) => rules.split('\n').find((text) => text.startsWith(start));
+
+  expect(line('- **Find the cause first.**')).toMatch(
+    /Before a wait, a longer limit or a retry .* what the page did .* whether a player could hit it.* fix the page/,
+  );
+  expect(line('- **Stress-test.**')).toMatch(
+    /Before the first report.* new and changed .* timing or layout 20 times.* twice as many workers .* cores.*--repeat-each=20 --workers=.*Report the counts/,
+  );
+  expect(report).toMatch(/^- repeats: .*<passed>\/<runs> with <number> workers$/m);
+  expect(skill).toMatch(/first report has no full end-to-end run or no `repeats` line/);
+});
+
+/** The part of the skill from the heading `start` to the heading `end`. */
+const part = (start: string, end?: string) => {
+  const from = skill.indexOf(`\n${start}`);
+  expect(from, start).not.toBe(-1);
+  return skill.slice(from, end === undefined ? undefined : skill.indexOf(`\n${end}`, from));
+};
+
+/** Expects `text` to hold each of `steps`, in this order. */
+function expectInOrder(text: string, steps: string[]) {
+  let from = 0;
+  for (const step of steps) {
+    const at = text.indexOf(step, from);
+    expect(at, `"${step}" in its place`).not.toBe(-1);
+    from = at + step.length;
+  }
+}
+
+it('opens one draft PR in round 1, and sends a CI failure on with the round’s findings', () => {
+  const verify = part('## 3.', '## 4.');
+
+  // The only place that opens a PR.
+  expect(skill.match(/`gh pr create /g)).toHaveLength(1);
+  expectInOrder(verify, [
+    '`git push -u origin HEAD`',
+    '**Have a draft PR** from round 1',
+    '`gh pr list --head <branch> --state open',
+    '`gh pr create --draft ',
+    'CI failure is one of the round',
+    "doesn't count towards the 3 attempts of step 4",
+    'Each round:',
+    '1. Push, with a draft PR (above), then launch',
+    '**The round passes** when QA is `PASS`, the reviewer is `APPROVE` and CI has passed',
+    '4. Otherwise route findings to the builder',
+    'a CI failure with its log',
+    'CI has finished **and** the builder has reported',
+  ]);
+});
+
+it('merges only after CI has passed on the final commit and the PR is ready', () => {
+  expect(skill.match(/`gh pr merge /g)).toHaveLength(1);
+  expectInOrder(part('## 4.', '### 4b.'), [
+    '`git push -u origin HEAD`',
+    '`gh pr edit <pr> ',
+    '**CI must pass on the final commit before anything below:**',
+    'Max 3 attempts',
+    '`gh pr ready <pr>`',
+    'Factory and contract changes wait for a human',
+    '`gh pr merge ',
+  ]);
+});
+
+it('keeps the draft PR of a blocked run for the next one', () => {
+  expectInOrder(part('## Blocked'), [
+    "Don't open a PR",
+    'leave it open, as a draft',
+    'link to the draft PR',
+    'factory:blocked',
+  ]);
+});
+
+it('docs/factory.md describes the draft PR and the short briefs', () => {
+  const docs = read('docs/factory.md');
+
+  expect(docs).toContain('opens a **draft PR** when its first round of QA and review starts');
+  expect(docs).toMatch(/\*\*If the run ends in Blocked\*\*, the draft stays open/);
+  expect(docs).toMatch(/only what is special about the task, in at most 300 words/);
+});
+
 it('finds only the final decisions comments the owner’s account posted', () => {
   const [, heading] = /first line is the heading `([^`]+)`/.exec(skill) ?? [];
   expect(heading).toBeDefined();
