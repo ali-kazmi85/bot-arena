@@ -88,6 +88,9 @@ export function noteSetup(practice: PracticeSetup) {
   }
 }
 
+/** What the entry of the open page has by now. The router only knows it as it was when it opened. */
+export const notedState = () => (window.history.state as { usr?: unknown } | null)?.usr;
+
 export function readWorkshopLink(search: URLSearchParams): WorkshopRequest {
   const id = search.get('script');
   if (id !== null) return { kind: 'script', id };

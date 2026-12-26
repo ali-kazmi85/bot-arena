@@ -29,7 +29,7 @@ import { ScriptText } from './ScriptText.tsx';
 import { useCopyToText } from './useCopyToText.ts';
 import { useExport } from './useExport.ts';
 import { WorkshopFrame } from './WorkshopFrame.tsx';
-import { readEditRequest, scriptLink, stateAfterRun } from './workshopLink.ts';
+import { notedState, readEditRequest, scriptLink, stateAfterRun } from './workshopLink.ts';
 
 interface Props {
   id: string;
@@ -77,10 +77,14 @@ export function OpenScript({ id, script, saved }: Props) {
 
   /** For coming back from a match, or a reload. */
   const remember = (setup: PracticeSetup) => {
-    void navigate(
-      { search: location.search },
-      { replace: true, state: stateAfterRun(location.state, setup) },
-    );
+    try {
+      void navigate(
+        { search: location.search },
+        { replace: true, state: stateAfterRun(location.state, setup) },
+      );
+    } catch {
+      // Some browsers refuse too many changes in a short time. The match matters more.
+    }
   };
 
   const run = (setup: PracticeSetup) => {
@@ -141,8 +145,8 @@ export function OpenScript({ id, script, saved }: Props) {
                 onClick={() => {
                   const restored = scriptStore.restore(id);
                   if (restored === null) return;
-                  const practice = readPracticeState(location.state);
-                  void navigate(scriptLink(restored), { replace: true, state: { practice } });
+                  const state = { practice: readPracticeState(notedState()) };
+                  void navigate(scriptLink(restored), { replace: true, state });
                 }}
               >
                 Save it again
