@@ -144,7 +144,8 @@ const topTen = [
 ];
 
 const withoutRecord = (listed: LeaderboardEntry): LeaderboardEntry => {
-  const { record: _, ...others } = listed;
+  const others = { ...listed };
+  delete others.record;
   return others;
 };
 
