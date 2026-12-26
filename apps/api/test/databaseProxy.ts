@@ -6,6 +6,8 @@ import type { AddressInfo, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TLSSocket } from 'node:tls';
+import { Client } from 'pg';
+import { onTestFinished, vi } from 'vitest';
 
 export interface Certificate {
   key: string;
@@ -50,6 +52,25 @@ interface ProxyOptions {
   losesCancels?: boolean;
   /** Lets clients ask for an encrypted connection, and answers with this. */
   certificate?: Certificate;
+}
+
+/**
+ * Gives up on each commit over this proxy after so many milliseconds, and on nothing else. A limit
+ * for every query could end an earlier one on a busy machine, and there would be no commit.
+ */
+export function hurryCommits({ port }: URL, milliseconds: number) {
+  const { query } = Client.prototype as { query: (...given: unknown[]) => unknown };
+  const spy = vi.spyOn(Client.prototype, 'query').mockImplementation(function (
+    this: Client,
+    ...given: unknown[]
+  ) {
+    const isHurried = given[0] === 'commit' && this.port === Number(port);
+    if (isHurried) given[0] = { text: 'commit', query_timeout: milliseconds };
+    return query.apply(this, given);
+  });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
 }
 
 /** Whether this is a request to cancel a query, which has a connection of its own. */

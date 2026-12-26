@@ -39,7 +39,11 @@ export function limitedClient(max: number, closeTimeout: number): new () => Clie
             resolve();
           });
         });
-        super.connect(callback);
+        super.connect((error) => {
+          callback(error);
+          // The pool forgets a connection that failed to open, and neither it nor `pg` closes it.
+          if (error) this.end(() => undefined);
+        });
         await gone;
       }).catch((error: unknown) => {
         // `pg` still ends the attempt after a while. If nothing listened, that would end the process.

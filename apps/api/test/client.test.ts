@@ -5,7 +5,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import {
+  afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -18,6 +20,8 @@ import type { MockInstance } from 'vitest';
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
 import { connect, postgres, withDatabase } from './database.ts';
+import { certificateFor, withProxy } from './databaseProxy.ts';
+import type { Certificate } from './databaseProxy.ts';
 
 /** The name that a test's own connection gives, if it isn't to be counted. */
 const TESTS_OWN = 'test';
@@ -138,6 +142,63 @@ describe('an address that can not work', () => {
   });
 });
 
+/** Asks for more often than there are places, and returns why each attempt failed. */
+async function failOften(url: string) {
+  const database = open(url, { closeTimeout: 100 });
+  const reasons: unknown[] = [];
+  for (let round = 0; round < 4; round += 1) {
+    const queries = Array.from({ length: 5 }, async () => database.db.execute('select 1'));
+    const results = await within(20_000, Promise.allSettled(queries));
+    if (results === 'too late') throw new Error(`Round ${round} got no answer.`);
+    for (const result of results) {
+      if (result.status === 'rejected') reasons.push((result.reason as Error).cause);
+    }
+  }
+  // None was ever open, so none was lost.
+  expect(logged()).toBe('');
+  return reasons;
+}
+
+/** Runs `use` with the address of a server that answers like this, and never hangs up. */
+async function withStandIn(answer: string, search: string, use: (url: string) => Promise<void>) {
+  const sockets: Socket[] = [];
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
+    sockets.push(socket);
+    socket.on('error', () => undefined);
+    socket.once('data', () => socket.write(answer));
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  try {
+    await use(`postgres://a:b@127.0.0.1:${(server.address() as AddressInfo).port}/c${search}`);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await once(server.close(), 'close');
+  }
+}
+
+describe('a connection that fails while it opens', () => {
+  const fatal = 'SFATAL\0VFATAL\0C53300\0Mtoo many connections\0\0';
+  it.each([
+    [
+      'an error',
+      `E\0\0\0${String.fromCharCode(fatal.length + 4)}${fatal}`,
+      '',
+      { code: '53300', message: 'too many connections' },
+    ],
+    [
+      'no encryption',
+      'N',
+      '?sslmode=require',
+      { message: 'The server does not support SSL connections' },
+    ],
+  ])('gives its place back if the answer is %s, and nobody hangs up', async (...given) => {
+    const [, answer, search, reason] = given;
+    await withStandIn(answer, search, async (url) => {
+      expect(await failOften(url)).toMatchObject(Array(20).fill(reason));
+    });
+  });
+});
+
 describe.skipIf(postgres === undefined)('with a database', () => {
   /**
    * How many connections the server has to a database, without those of `connect(url, TESTS_OWN)`.
@@ -253,6 +314,55 @@ describe.skipIf(postgres === undefined)('with a database', () => {
   it('doesn’t wait for ever for one that never closes', async () => {
     const { results } = await closeSlowly(Infinity, 100);
     expect(results).toEqual(Array(30).fill('fulfilled'));
+  });
+
+  it('gives its place back if it has no password', async () => {
+    const address = new URL(postgres ?? '');
+    address.password = '';
+    const reason = { message: expect.stringContaining('password must be a string') as string };
+    expect(await failOften(address.href)).toMatchObject(Array(20).fill(reason));
+  });
+
+  describe('encrypted', () => {
+    let trusted: Certificate;
+    let otherName: Certificate;
+    beforeAll(() => {
+      trusted = certificateFor('IP:127.0.0.1');
+      otherName = certificateFor('DNS:db.example.com');
+    });
+    afterAll(() => {
+      trusted.remove();
+      otherName.remove();
+    });
+    const trusting = (url: string, { path }: Certificate) =>
+      `${url}?sslmode=require&sslrootcert=${path}`;
+
+    it('gives its place back if the certificate is for another name', async () => {
+      await withProxy(postgres ?? '', { certificate: otherName }, async ({ href }) => {
+        const reasons = await failOften(trusting(href, otherName));
+        const reason = { code: 'ERR_TLS_CERT_ALTNAME_INVALID' };
+        expect(reasons).toMatchObject(Array(20).fill(reason));
+      });
+    });
+
+    it.each([
+      ['in the middle of a query', 'select 2', 'Query read timeout'],
+      ['while it closes', 'X\0\0\0\x04', 'division by zero'],
+    ])('gives its place back if the network goes silent %s', async (_when, last, message) => {
+      const silentFrom = (data: Buffer) => data.includes(last);
+      await withProxy(postgres ?? '', { silentFrom, certificate: trusted }, async ({ href }) => {
+        const database = open(trusting(href, trusted), { queryTimeout: 2_000, closeTimeout: 100 });
+        const all = (query: string) =>
+          Promise.allSettled(Array.from({ length: 5 }, async () => database.db.execute(query)));
+        for (let round = 0; round < 3; round += 1) {
+          const failed = await all(last.startsWith('select') ? last : 'select 1 / 0');
+          expect(failed).toMatchObject(Array(5).fill({ reason: { cause: { message } } }));
+          expect(await database.isReachable()).toBe(true);
+        }
+        await database.close();
+        opened.splice(0);
+      });
+    });
   });
 
   it('notices a database that goes away between requests, and one that returns', async () => {

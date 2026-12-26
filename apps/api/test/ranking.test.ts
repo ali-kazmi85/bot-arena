@@ -14,7 +14,7 @@ import { beat, claimRun } from '../src/ranking/run.ts';
 import { readVersion } from '../src/versions/read.ts';
 import { retry } from '../src/versions/retry.ts';
 import { connect } from './database.ts';
-import { withProxy } from './databaseProxy.ts';
+import { hurryCommits, withProxy } from './databaseProxy.ts';
 import { databaseTest as it } from './databaseTest.ts';
 import {
   abandon,
@@ -451,8 +451,9 @@ describe('when something goes wrong', () => {
     await db.execute(sql`create constraint trigger wait after update on series
       deferrable initially deferred for each row when (new.position = 1) execute function wait()`);
     // Otherwise the commit would be canceled.
-    await withProxy(url, { losesCancels: true }, async ({ href }) => {
-      const impatient = openDatabase(href, { queryTimeout: 500 });
+    await withProxy(url, { losesCancels: true }, async (proxy) => {
+      hurryCommits(proxy, 500);
+      const impatient = openDatabase(proxy.href);
       const admin = await connect(url);
       try {
         await admin.query('select pg_advisory_lock(1)');

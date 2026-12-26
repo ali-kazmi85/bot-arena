@@ -7,7 +7,7 @@ import { randomFrom, randomProgram, times } from '../../../packages/script/test/
 import { openDatabase } from '../src/database/client.ts';
 import type { Database } from '../src/database/client.ts';
 import { connect } from './database.ts';
-import { withProxy } from './databaseProxy.ts';
+import { hurryCommits, withProxy } from './databaseProxy.ts';
 import type { TestDatabase } from './databaseTest.ts';
 import { signInTest as it } from './signInTest.ts';
 import type { Browser, World } from './signInTest.ts';
@@ -347,8 +347,9 @@ describe('when something goes wrong meanwhile', () => {
       deferrable initially deferred for each row execute function wait()`);
     let again = new Response();
     // Otherwise the commit would be canceled.
-    await withProxy(url, { losesCancels: true }, async ({ href }) => {
-      const impatient = openDatabase(href, { queryTimeout: 1_000 });
+    await withProxy(url, { losesCancels: true }, async (proxy) => {
+      hurryCommits(proxy, 1_000);
+      const impatient = openDatabase(proxy.href);
       const admin = await connect(url);
       try {
         await admin.query('select pg_advisory_lock(1)');
