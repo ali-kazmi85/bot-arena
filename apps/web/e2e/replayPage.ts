@@ -73,6 +73,12 @@ export const expectTurn = (page: Page, turn: number, last = fight.log.turns.leng
     }),
   ).toBeVisible();
 export const goTo = (page: Page, turn: number) => timeline(page).fill(String(turn));
+/** Plays for this long with few frames, since drawing is slow without a graphics card. */
+export async function play(page: Page, ms: number) {
+  // The first frame only starts the clock, and a frame never counts for more than 100 ms.
+  await page.clock.fastForward(16);
+  for (let left = ms; left > 0; left -= 90) await page.clock.fastForward(Math.min(left, 90));
+}
 
 const energy = [
   { x: 6, y: 7 },

@@ -5,8 +5,8 @@
 }
 
 .switch button {
-  height: 44px;
-  padding: 0 18px;
+  height: 38px;
+  padding: 0 14px;
   border: 0;
   background: none;
   color: inherit;
@@ -17,4 +17,11 @@
 .switch [aria-pressed='true'] {
   background: var(--color-text);
   color: var(--color-text-on-main);
+}
+
+/* Big enough for a finger. */
+@media (width < 1000px) {
+  .switch button {
+    height: 44px;
+  }
 }

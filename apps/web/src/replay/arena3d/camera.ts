@@ -12,7 +12,7 @@ const FOOTROOM = 0.45;
 const SIDEROOM = 0.35;
 /** Around all that, in pixels. A name fits above the highest bot. */
 const SIDE = 16;
-const ABOVE = 32;
+const ABOVE = 34;
 const BELOW = 10;
 
 /** How much closer the follow camera is. A shot's five cells still fit on every side of the bot. */

@@ -1,8 +1,9 @@
 .name {
   position: absolute;
+  top: 0;
+  left: 0;
   display: flex;
   max-width: 150px;
-  padding-block: 4px;
   font: 600 16px/1.2 var(--font-display);
   pointer-events: none;
 }

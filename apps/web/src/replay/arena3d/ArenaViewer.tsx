@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -15,7 +16,7 @@ import { useReducedMotion } from '../useReducedMotion.ts';
 import { drawsSensors, phaseIn, type ViewerProps } from '../viewer.ts';
 import { followedAt, openArena } from './arena.ts';
 import styles from './ArenaViewer.module.css';
-import { CameraSwitch } from './CameraSwitch.tsx';
+import { keepSideways } from './keepSideways.ts';
 
 export interface ArenaViewerProps extends ViewerProps {
   camera: CameraModel;
@@ -56,6 +57,7 @@ export function ArenaViewer({
       arena.current = openArena({
         host: stage.current,
         names: [nameA.current, nameB.current],
+        log: replay.log,
         map,
         yellow,
         onLost: () => {
@@ -69,15 +71,7 @@ export function ArenaViewer({
       arena.current?.close();
       arena.current = null;
     };
-  }, [map, yellow, nameA, nameB]);
-
-  // Whichever way it closes, the next arena opens with the overhead camera.
-  useLayoutEffect(
-    () => () => {
-      camera.choose('overhead');
-    },
-    [camera],
-  );
+  }, [replay.log, map, yellow, nameA, nameB]);
 
   useLayoutEffect(() => {
     let view: TurnView | null = null;
@@ -103,7 +97,7 @@ export function ArenaViewer({
       if (moment === last) return;
       last = moment;
       try {
-        arena.current?.show(view, phase, { angle, isOrbit: name === 'orbit', follow });
+        arena.current?.show(now, view, phase, { angle, isOrbit: name === 'orbit', follow });
       } catch {
         report('lost');
       }
@@ -114,6 +108,11 @@ export function ArenaViewer({
       for (const stop of stops) stop();
     };
   }, [replay, playback, camera, isStill, showSensors, map, yellow]);
+
+  useEffect(() => {
+    if (cameraName !== 'orbit' || !stage.current) return;
+    return keepSideways(stage.current);
+  }, [cameraName]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (camera.name !== 'orbit' || !event.isPrimary || event.button !== 0) return;
@@ -130,20 +129,17 @@ export function ArenaViewer({
   };
 
   return (
-    <div className={`${styles.place} ${cameraName === 'overhead' ? styles.overhead : ''}`}>
-      <CameraSwitch {...{ camera, cast }} />
-      <div
-        className={`${styles.stage} ${cameraName === 'orbit' ? styles.orbit : ''}`}
-        ref={stage}
-        role="img"
-        // Not where the bots will be at the end of this turn, while that can't be seen yet.
-        aria-label={describeState(cast, stateAt(replay.log, shown))}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-      >
-        <BotName cast={cast} bot="A" ref={nameA} />
-        <BotName cast={cast} bot="B" ref={nameB} />
-      </div>
+    <div
+      className={`${styles.stage} ${cameraName === 'orbit' ? styles.orbit : ''}`}
+      ref={stage}
+      role="img"
+      // Not where the bots will be at the end of this turn, while that can't be seen yet.
+      aria-label={describeState(cast, stateAt(replay.log, shown))}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+    >
+      <BotName cast={cast} bot="A" ref={nameA} />
+      <BotName cast={cast} bot="B" ref={nameB} />
     </div>
   );
 }

@@ -117,7 +117,8 @@ function energySentence(winner: BotId | null, cast: Cast): Sentence {
   return [subject, ` had taken more energy, so ${pronoun} won.`];
 }
 
-function endSentence(
+/** How a match ended, and why. */
+export function endSentence(
   { winner, reason }: Pick<EventLog['result'], 'winner' | 'reason'>,
   logVersion: EventLog['logVersion'],
   cast: Cast,
@@ -144,7 +145,7 @@ function endSentence(
  * is the start.
  */
 export function accountOf(
-  { logVersion, turns, initialState }: EventLog,
+  { logVersion, turns, initialState }: Pick<EventLog, 'logVersion' | 'turns' | 'initialState'>,
   turn: number,
   cast: Cast,
   isTold: (event: MatchEvent) => boolean = () => true,
@@ -161,7 +162,7 @@ export function accountOf(
 
 /** The heading over a replay, as in “You lost to Sentry on turn 25”. */
 export function resultHeading(
-  { result: { winner, reason, turns } }: EventLog,
+  { result: { winner, reason, turns } }: Pick<EventLog, 'result'>,
   cast: Cast,
 ): Sentence {
   const first = cast.you ?? winner ?? 'A';

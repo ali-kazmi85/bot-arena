@@ -1,13 +1,15 @@
-import { GRID_SIZE, type ArenaMap, type BotId, type Cell } from '@bot-arena/contracts';
-import { memo, useMemo, useSyncExternalStore } from 'react';
+import { GRID_SIZE, MAX_HEALTH, type ArenaMap, type BotId, type Cell } from '@bot-arena/contracts';
+import { memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BotName } from './BotName.tsx';
-import { describeState, isTriangle, type Cast } from './cast.ts';
+import { describeState, isTriangle } from './cast.ts';
 import { EffectShape, SensorShape } from './Effects.tsx';
+import { gridSituation, type GridRoom } from './gridLabels.ts';
 import styles from './GridViewer.module.css';
+import { between, placeNames } from './labels.ts';
 import { MAPS } from './maps.ts';
 import { stateAt } from './openReplay.ts';
 import { pictureOf } from './picture.ts';
-import { botIn, otherBot, turnView } from './turnView.ts';
+import { turnView } from './turnView.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
 import { drawsSensors, phaseOf, type ViewerProps } from './viewer.ts';
 
@@ -48,29 +50,57 @@ function BotShape({ triangle, destroyed }: { triangle: boolean; destroyed: boole
   );
 }
 
-interface TagProps {
-  cast: Cast;
-  bot: BotId;
-  isAbove: boolean;
-  x: number;
-  /** The row that it's above or below. */
-  y: number;
+/** Three bars over a bot, inside its cell, where no other bot's name or body can be. */
+function HealthBars({ bot, health, triangle }: { bot: BotId; health: number; triangle: boolean }) {
+  return (
+    <g className={triangle ? styles.you : styles.opponent} data-part={`bars-${bot}`}>
+      <rect className={styles.plate} x="-.46" y="-.52" width=".92" height=".23" />
+      {Array.from({ length: MAX_HEALTH }, (_, index) => (
+        <rect
+          key={index}
+          className={index < health ? styles.full : styles.empty}
+          {...{ x: -0.42 + index * 0.29, y: -0.48, width: 0.26, height: 0.15 }}
+        />
+      ))}
+    </g>
+  );
 }
 
-/** A bot's name. It shifts towards the middle, so that it never leaves the grid. */
-function Tag({ cast, bot, isAbove, x, y }: TagProps) {
-  const across = `${(x / (GRID_SIZE - 1)) * 100}%`;
-  const down = (cells: number) => `${(cells / GRID_SIZE) * 100}%`;
-  return (
-    <BotName
-      {...{ cast, bot }}
-      style={{
-        left: across,
-        transform: `translateX(-${across})`,
-        ...(isAbove ? { bottom: down(GRID_SIZE - y) } : { top: down(y + 1) }),
-      }}
-    />
-  );
+/** The room there is, kept up to date. `null` until it's measured, which is before anything shows. */
+function useGridRoom() {
+  const [room, setRoom] = useState<GridRoom | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [nameA, nameB] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  useLayoutEffect(() => {
+    const all = [stage.current, grid.current, nameA.current, nameB.current] as const;
+    const [around, inner, first, second] = all;
+    if (!around || !inner || !first || !second) return;
+    const measure = () => {
+      const [outer, box] = [around.getBoundingClientRect(), inner.getBoundingClientRect()];
+      setRoom({
+        cell: box.width / GRID_SIZE,
+        stage: {
+          left: outer.left - box.left,
+          top: outer.top - box.top,
+          right: outer.right - box.left,
+          bottom: outer.bottom - box.top,
+        },
+        names: [
+          { width: first.offsetWidth, height: first.offsetHeight },
+          { width: second.offsetWidth, height: second.offsetHeight },
+        ],
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    // A name's size changes when its font arrives.
+    for (const element of [around, inner, first, second]) observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [nameA, nameB]);
+  return { room, stage, grid, names: [nameA, nameB] as const };
 }
 
 /** The plain grid, seen from above with north at the top. */
@@ -88,28 +118,28 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
     drawsSensors(playback, showSensors),
   );
   const view = useMemo(() => turnView(replay, turn), [replay, turn]);
-  const { after } = view;
-  const { bots, pickups, effects, sensors } = pictureOf(
-    view,
-    phaseOf(progress, playback.turnSpeed),
-  );
+  const phase = phaseOf(progress, playback.turnSpeed);
+  const { bots, pickups, effects, sensors } = pictureOf(view, phase);
   const isYellow = (bot: BotId) => isTriangle(cast, bot);
 
-  const names = after.bots.map(({ id, x, y }) => {
-    const other = botIn(after, otherBot(id));
-    // Away from the other bot and its name, and past any energy next to the bot.
-    const isAbove = y < other.y || (y === other.y && id === 'A');
-    const away = isAbove ? -1 : 1;
-    let skipped = 0;
-    const isEnergy = (row: number) => pickups.some((cell) => cell.x === x && cell.y === row);
-    while (isEnergy(y + skipped + away)) skipped += away;
-    return { id, isAbove, skipped };
-  });
+  const { log } = replay;
+  const { room, stage, grid, names } = useGridRoom();
+  const places = useMemo(
+    () => room && placeNames((at) => gridSituation(log, at, room), room.names),
+    [log, room],
+  );
+  const placeOf = (index: 0 | 1) => {
+    if (!places) return { visibility: 'hidden' } as const;
+    const [start, end] = [places.after(Math.max(turn - 1, 0)), places.after(turn)];
+    const { left, top } = between(start[index], end[index], phase.move);
+    return { transform: `translate(${left}px, ${top}px)` };
+  };
 
   return (
-    <div className={styles.stage}>
+    <div className={styles.stage} ref={stage}>
       <div
         className={styles.arena}
+        ref={grid}
         role="img"
         // Not where the bots will be at the end of this turn, while that can't be seen yet.
         aria-label={describeState(cast, stateAt(replay.log, shown))}
@@ -123,16 +153,6 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
               <BotShape triangle={isYellow(id)} destroyed={health === 0} />
             </g>
           ))}
-          {effects.map((effect, index) => (
-            <EffectShape key={`${turn} ${index}`} {...{ effect, isYellow }} />
-          ))}
-        </svg>
-        {names.map(({ id, isAbove, skipped }) => {
-          const { x, y } = botIn({ bots }, id);
-          return <Tag key={id} bot={id} y={y + skipped} {...{ cast, x, isAbove }} />;
-        })}
-        {/* On top, because a name mustn't hide where the energy is. */}
-        <svg className={styles.pickups} viewBox={VIEW_BOX}>
           {pickups.map((cell, index) => (
             <path
               key={index}
@@ -142,7 +162,21 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
               d="M0 -.28L.28 0L0 .28L-.28 0z"
             />
           ))}
+          {effects.map((effect, index) => (
+            <EffectShape key={`${turn} ${index}`} {...{ effect, isYellow }} />
+          ))}
+          {bots.map(({ id, x, y, health }) => (
+            <g key={id} transform={middle({ x, y })}>
+              <HealthBars bot={id} health={health} triangle={isYellow(id)} />
+            </g>
+          ))}
         </svg>
+        {([0, 1] as const).map((index) => {
+          const { id } = bots[index];
+          return (
+            <BotName key={id} ref={names[index]} bot={id} cast={cast} style={placeOf(index)} />
+          );
+        })}
       </div>
     </div>
   );

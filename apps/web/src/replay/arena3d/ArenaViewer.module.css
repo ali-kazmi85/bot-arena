@@ -1,85 +1,15 @@
-.place {
-  position: relative;
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 320px;
-}
-
 .stage {
   position: relative;
   flex: 1 1 0;
+  min-height: 320px;
   overflow: hidden;
-}
-
-.cameras {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px 24px;
-  padding: 4px 32px 0;
-}
-
-.cameras p {
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-
-/* Narrow enough to stay clear of a long name over the arena's far corner. */
-.cameras [role='group'] button {
-  padding-inline: 14px;
-}
-
-/* The name is whole in the list of the bots' health. */
-.cameras bdi {
-  display: inline-block;
-  max-width: 4em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: bottom;
-  white-space: nowrap;
-}
-
-/*
- * From overhead, the corners of the arena's place are always empty, so the switch takes no room
- * from it. The other cameras get a smaller place below, where the switch can't hide a bot.
- */
-@media (width >= 1280px) {
-  .overhead .cameras {
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    right: 0;
-  }
-}
-
-/* The page scrolls here, so the arena doesn't have to be smaller for the switch. */
-@media (width < 1280px) {
-  .place {
-    min-height: auto;
-  }
-
-  .stage {
-    min-height: 320px;
-  }
 }
 
 /* As high as the 2D grid's place on a phone, where the page scrolls. */
 @media (width < 1000px) {
-  .place {
-    flex: none;
-  }
-
   .stage {
     flex: none;
     height: min(100vw + 28px, 60vh);
-  }
-}
-
-@media (width < 800px) {
-  .cameras {
-    padding-inline: 16px;
   }
 }
 

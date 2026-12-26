@@ -1,14 +1,12 @@
 /* The button is on the right and keeps its place when the volume comes. */
 .sound {
   display: flex;
-  /* Room for the volume, also while it's off, so that turning it on never starts a new row. */
-  flex: 1 0 160px;
-  min-width: 0;
+  /* Room for the volume, also while it's off, so that nothing moves when it's turned on. */
+  flex: none;
+  width: 180px;
   flex-direction: row-reverse;
   align-items: center;
   gap: 8px;
-  /* Into the space above the controls, so that the arena isn't smaller for it. */
-  margin-top: -4px;
 }
 
 .sound button {
@@ -44,7 +42,7 @@
 }
 
 .sound input {
-  flex: 0 1 120px;
+  flex: 1;
   min-width: 0;
   height: 28px;
   margin: 0;
@@ -54,9 +52,19 @@
 
 .line {
   display: grid;
+  flex: 1 1 240px;
+  align-items: center;
+  min-width: 0;
 }
 
-.line > * {
+/* Every text has this room, whichever is there. */
+.line::after {
+  content: attr(data-room);
+  visibility: hidden;
+}
+
+.line > *,
+.line::after {
   grid-area: 1 / 1;
   font-size: var(--text-small);
 }
@@ -67,10 +75,6 @@
 
 /* Big enough for a finger. */
 @media (width < 1000px) {
-  .sound {
-    margin-top: 0;
-  }
-
   .sound button,
   .sound input {
     height: 44px;

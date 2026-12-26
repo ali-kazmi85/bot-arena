@@ -10,3 +10,11 @@
 .opponent {
   color: var(--color-opponent-top);
 }
+
+.room {
+  visibility: hidden;
+}
+
+.room [data-room]::before {
+  content: attr(data-room);
+}

@@ -1,19 +1,20 @@
-import type { ArenaMap, BotId, Cell } from '@bot-arena/contracts';
+import type { ArenaMap, BotId, Cell, EventLog } from '@bot-arena/contracts';
 import { WebGLRenderer } from 'three';
 import { pictureOf, type Picture } from '../picture.ts';
 import type { Angle } from '../cameraModel.ts';
+import { between, inside, placeNames } from '../labels.ts';
+import { stateAt } from '../openReplay.ts';
 import { botIn, type TurnView } from '../turnView.ts';
 import type { Phase } from '../viewer.ts';
 import { createCamera, fit, follow, project, stand, type Size } from './camera.ts';
 import { colorsFrom } from './colors.ts';
-import { placeNames, type Box } from './labels.ts';
+import { situationOf } from './labels.ts';
 import { placeOf } from './place.ts';
 import { createScene } from './scene.ts';
 
 /** More pixels than this can't be seen, but would have to be drawn. */
 const MAX_PIXEL_RATIO = 2;
 
-type Corner = Pick<Box, 'left' | 'top'>;
 type FollowedBot = NonNullable<Seen['follow']>;
 
 interface Options {
@@ -21,6 +22,7 @@ interface Options {
   host: HTMLElement;
   /** The names of bots A and B, which are put beside them. */
   names: readonly [HTMLElement, HTMLElement];
+  log: EventLog;
   map: ArenaMap;
   yellow: BotId;
   /** Called once if the browser takes the graphics away. The arena then still has to be closed. */
@@ -65,9 +67,10 @@ function watchPixelRatio(onChange: () => void): () => void {
 }
 
 /**
- * Draws the arena in `host`, only when it's told to or its size changes, so it has no frame loop. Throws if the browser can't, and leaves nothing behind then.
+ * Draws the arena in `host`, only when it's told to or its size changes, so it has no frame loop.
+ * Throws if the browser can't, and leaves nothing behind then.
  */
-export function openArena({ host, names, map, yellow, onLost }: Options) {
+export function openArena({ host, names, log, map, yellow, onLost }: Options) {
   // A canvas never gets a second context, so each arena has a new one.
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { alpha: false, antialias: true });
@@ -94,8 +97,10 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
     const arena = createScene({ map, yellow, colors, toCamera: camera.quaternion });
     cleanups.push(arena.dispose);
 
-    let shown: { view: TurnView; phase: Phase; picture: Picture; seen: Seen } | null = null;
-    let placesFor: ReturnType<typeof placesIn> | null = null;
+    let shown: { turn: number; view: TurnView; phase: Phase; picture: Picture; seen: Seen } | null =
+      null;
+    /** Where the names are after each turn, for this camera and this size. */
+    let places: ReturnType<typeof placeNames> | null = null;
     /** `null` while there is no room to draw in. */
     let stage: Size | null = null;
     const sizeOf = (name: HTMLElement) => ({
@@ -103,59 +108,45 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
       height: name.offsetHeight,
     });
 
-    /** Points the camera, and returns how many pixels a cell is. */
-    const frame = (view: TurnView, { angle, follow: bot }: Seen, on: Size) =>
-      bot ? follow(camera, on, followedAt(view, bot)) : fit(camera, on, angle.tilt);
-    /** Where the top left of the stage is, in pixels from the middle of the arena. */
-    const originAt = (cell: number) => ({ left: camera.left * cell, top: -camera.top * cell });
+    /** Points the camera at the arena or at a place in it, and returns how many pixels a cell is. */
+    const frame = (at: Cell | null, { angle }: Seen, on: Size) =>
+      at ? follow(camera, on, at) : fit(camera, on, angle.tilt);
 
     /**
-     * Where the names are before and after a turn, from the middle of the arena. They move with the
-     * bots, in a straight line, also when the camera moves.
+     * What names have to stay clear of after a turn, in pixels from the middle of the arena, so that
+     * they go with the bots when the camera moves.
      */
-    const placesIn = (view: TurnView, seen: Seen, on: Size) => {
-      const { before, after, effects } = view;
-      const sizes = [sizeOf(names[0]), sizeOf(names[1])] as const;
+    const situationIn = (seen: Seen, on: Size) => (turn: number) => {
+      const state = stateAt(log, turn);
+      const cell = frame(seen.follow && botIn(state, seen.follow.bot), seen, on);
       const orbit = seen.isOrbit ? seen.angle.tilt : undefined;
-      const place = (state: typeof after, progress: number, taken: typeof effects = []) => {
-        const at = seen.follow && { ...seen.follow, progress };
-        const cell = frame(view, { ...seen, follow: at }, on);
-        const origin = originAt(cell);
-        const pickups = taken.filter((effect) => effect.type === 'pickup');
-        return placeNames(state, sizes, { camera, cell, stage: on, orbit }, pickups).map(
-          ({ left, top }) => ({ left: left + origin.left, top: top + origin.top }),
-        ) as [Corner, Corner];
-      };
-      const end = place(after, 1, effects);
-      return { start: before === after ? end : place(before, 0), end };
+      return situationOf(state, { camera, cell, stage: on, orbit });
     };
 
     const draw = () => {
       if (!shown || !stage) return;
-      const { view, phase, picture, seen } = shown;
+      const { turn, view, phase, picture, seen } = shown;
       const { width, height } = stage;
-      const { start, end } = (placesFor ??= placesIn(view, seen, stage));
-      const cell = frame(view, seen, stage);
+      places ??= placeNames(situationIn(seen, stage), [sizeOf(names[0]), sizeOf(names[1])]);
+      const [start, end] = [places.after(Math.max(turn - 1, 0)), places.after(turn)];
+      const cell = frame(seen.follow && followedAt(view, seen.follow), seen, stage);
       arena.setCell(cell);
       renderer.render(arena.scene, camera);
-      const origin = originAt(cell);
+      const [left, top] = [camera.left * cell, -camera.top * cell];
+      const edge = { left, top, right: left + width, bottom: top + height };
       names.forEach((name, index) => {
-        const [from, to] = [start[index as 0 | 1], end[index as 0 | 1]];
-        const between = (a: number, b: number) => b - (b - a) * (1 - phase.move);
-        const [x, y] = [
-          between(from.left, to.left) - origin.left,
-          between(from.top, to.top) - origin.top,
-        ];
-        name.style.transform = `translate(${x}px, ${y}px)`;
+        const which = index as 0 | 1;
+        const box = inside(between(start[which], end[which], phase.move), edge);
+        name.style.transform = `translate(${box.left - left}px, ${box.top - top}px)`;
         // The follow camera doesn't always show the other bot. Its name alone would say it's there.
-        const bot = project(camera, placeOf(picture.bots[index as 0 | 1]), { width, height });
+        const bot = project(camera, placeOf(picture.bots[which]), { width, height });
         const isSeen = bot.x >= 0 && bot.x <= width && bot.y >= 0 && bot.y <= height;
         name.style.visibility = isSeen ? 'visible' : 'hidden';
       });
     };
 
     const resize = () => {
-      placesFor = null;
+      places = null;
       const { clientWidth: width, clientHeight: height } = host;
       stage = width > 0 && height > 0 ? { width, height } : null;
       if (!stage) return;
@@ -182,15 +173,18 @@ export function openArena({ host, names, map, yellow, onLost }: Options) {
     for (const element of [host, ...names]) observer.observe(element);
 
     return {
-      show(view: TurnView, phase: Phase, seen: Seen) {
+      show(turn: number, view: TurnView, phase: Phase, seen: Seen) {
         const last = shown?.seen;
         if (last?.angle !== seen.angle) stand(camera, seen.angle);
         const isSameCamera =
           last?.angle === seen.angle &&
           last.isOrbit === seen.isOrbit &&
           last.follow?.bot === seen.follow?.bot;
-        if (view !== shown?.view || !isSameCamera) placesFor = null;
-        shown = { view, phase, picture: pictureOf(view, phase), seen };
+        const isTurned = last?.isOrbit === true && seen.isOrbit;
+        if (isTurned && !isSameCamera && stage) {
+          places = places?.turned(turn, situationIn(seen, stage)) ?? null;
+        } else if (!isSameCamera) places = null;
+        shown = { turn, view, phase, picture: pictureOf(view, phase), seen };
         arena.show(shown.picture, seen.isOrbit);
         draw();
       },
