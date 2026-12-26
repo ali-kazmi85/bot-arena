@@ -451,7 +451,7 @@ for (const [width, height] of [
         if (way === 'Show result') await button(page, way).click();
         else {
           await button(page, 'Play').click();
-          await page.clock.runFor(1500);
+          await page.clock.runFor(1000);
         }
         await expect(heading).toHaveText(told);
         expect(await places(), `${told}, ${way}`).toEqual(before);

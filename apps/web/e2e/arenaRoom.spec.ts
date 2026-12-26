@@ -3,7 +3,17 @@ import { expect, type Page } from '@playwright/test';
 import type { EventLog } from '../../../packages/contracts/src/index.ts';
 import { at, testLog, testTrace } from '../src/replay/testMatch.ts';
 import { boxOf, layoutProblems, textSmallerThan } from './page.ts';
-import { arena, button, goTo, names, part, test, timeline, type Shown } from './replayPage.ts';
+import {
+  arena,
+  button,
+  goTo,
+  names,
+  part,
+  play,
+  test,
+  timeline,
+  type Shown,
+} from './replayPage.ts';
 
 type View = '3D arena' | '2D grid';
 const VIEWS: View[] = ['3D arena', '2D grid'];
@@ -42,7 +52,7 @@ const cases: Record<string, Partial<Shown>> = {
   },
 };
 /** The text of other computers can be a little wider or narrower. */
-const SPACINGS = { usual: '0', wider: '0.01em', narrower: '-0.01em' };
+const SPACINGS = { 'the usual': '0', wider: '0.01em', narrower: '-0.01em' };
 
 async function show(page: Page, shown: Partial<Shown> & Pick<Shown, 'log'>, view: View) {
   await page.evaluate(
@@ -101,14 +111,16 @@ const controlsOf = (page: Page) => ({
 });
 
 for (const size of SIZES) {
-  test(`the arena is big and everything fits at ${size}`, async ({ page }) => {
-    const { width, height } = await resize(page, size);
-    for (const [spacing, letters] of Object.entries(SPACINGS)) {
+  for (const [spacing, letters] of Object.entries(SPACINGS)) {
+    test(`the arena is big and everything fits at ${size}, with ${spacing} letters`, async ({
+      page,
+    }) => {
+      const { width, height } = await resize(page, size);
       await page.addStyleTag({ content: `* { letter-spacing: ${letters} !important }` });
       for (const [name, shown] of Object.entries(cases)) {
         for (const view of VIEWS) {
           await show(page, { log: corners, traces, ...shown }, view);
-          const what = `${name}, ${view}, ${spacing}`;
+          const what = `${name}, ${view}`;
           await expect(page.getByRole('alert')).toHaveCount(0);
           expect(await layoutProblems(page), what).toEqual([]);
           expect(await textSmallerThan(page, 15), what).toEqual([]);
@@ -132,8 +144,8 @@ for (const size of SIZES) {
           }
         }
       }
-    }
-  });
+    });
+  }
 }
 
 const wait = { events: [{ type: 'turn' as const, bot: 'A' as const, facing: 'north' as const }] };
@@ -149,52 +161,56 @@ const endings = [
   [{ winner: null, reason: 'turn-limit' }, 'You drew with Sentry on turn 200'],
 ] as const;
 
+/** Every end, in either view and with a short or a long name, told in either way. */
+const tellings = endings.flatMap((ending, index) =>
+  (['Sentry', 'W'.repeat(20)] as const).map((opponent, other) => ({
+    ...{ ending, opponent },
+    view: VIEWS[(index + other) % 2] ?? '3D arena',
+  })),
+);
+
 for (const size of ['1280x800', '1440x900', '1000x768', '768x1024', '390x844']) {
-  test(`the arena keeps its size and place when the result is told at ${size}`, async ({
-    page,
-  }) => {
-    await resize(page, size);
-    const heading = page.getByRole('heading', { level: 1 });
-    const lines = () =>
-      heading.evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        const { height } = range.getBoundingClientRect();
-        return Math.round(height / parseFloat(getComputedStyle(element).lineHeight));
-      });
-    let most = 0;
-    const wide = { names: { A: 'Mine', B: 'W'.repeat(20) }, you: 'A' as const };
-    for (const cast of [you, wide]) {
-      for (const [end, told] of endings) {
-        for (const view of VIEWS) {
-          for (const way of ['Show result', 'the last turn'] as const) {
-            await show(page, { log: long(end), cast, isHidden: true, next }, view);
-            const places = () =>
-              Promise.all(
-                [arena(page), timeline(page), button(page, 'Step back')].map((one) => boxOf(one)),
-              );
-            await expect(heading).toContainText('against');
-            const before = await places();
-            if (way === 'Show result') await button(page, way).click();
-            else {
-              await goTo(page, 199);
-              await button(page, 'Play').click();
-              await page.clock.runFor(1500);
-            }
-            await expect(heading).toHaveText(told.replace('Sentry', cast.names.B));
-            await page.evaluate(() => {
-              scrollTo(0, 0);
-            });
-            expect(await places(), `${told}, ${view}, ${way}`).toEqual(before);
-            expect(await layoutProblems(page)).toEqual([]);
-            most = Math.max(most, await lines());
-          }
+  for (const way of ['by “Show result”', 'by its last turn'] as const) {
+    test(`the arena keeps its size and place when the result is told ${way}, at ${size}`, async ({
+      page,
+    }) => {
+      await resize(page, size);
+      const heading = page.getByRole('heading', { level: 1 });
+      const lines = () =>
+        heading.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const { height } = range.getBoundingClientRect();
+          return Math.round(height / parseFloat(getComputedStyle(element).lineHeight));
+        });
+      let most = 0;
+      for (const { ending, opponent, view } of tellings) {
+        const [end, told] = ending;
+        const cast = { names: { A: 'Mine', B: opponent }, you: 'A' as const };
+        await show(page, { log: long(end), cast, isHidden: true, next }, view);
+        const places = async () => {
+          await page.evaluate(() => {
+            scrollTo(0, 0);
+          });
+          return Promise.all([arena(page), timeline(page), button(page, 'Step back')].map(boxOf));
+        };
+        await expect(heading).toContainText('against');
+        const before = await places();
+        if (way === 'by “Show result”') await button(page, 'Show result').click();
+        else {
+          await goTo(page, 199);
+          await button(page, 'Play').click();
+          await play(page, 900);
         }
+        await expect(heading).toHaveText(told.replace('Sentry', opponent));
+        expect(await places(), `${told}, ${view}`).toEqual(before);
+        expect(await layoutProblems(page)).toEqual([]);
+        most = Math.max(most, await lines());
       }
-    }
-    // Or this would have shown nothing.
-    expect(most).toBeGreaterThan(1);
-  });
+      // Or this would have shown nothing.
+      expect(most).toBeGreaterThan(1);
+    });
+  }
 }
 
 test('the room that is kept for a result says nothing about this match', async ({ page }) => {

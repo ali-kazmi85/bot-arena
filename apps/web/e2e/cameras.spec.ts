@@ -11,6 +11,7 @@ import {
   fight,
   goTo,
   names,
+  play,
   show,
   test,
 } from './replayPage.ts';
@@ -44,12 +45,6 @@ async function expectCamera(page: Page, chosen: string) {
   const pressed = switchOf(page).locator('[aria-pressed=true]');
   await expect(pressed).toHaveCount(1);
   await expect(pressed).toHaveText(chosen);
-}
-/** Plays for this long with few frames, since drawing is slow without a graphics card. */
-async function play(page: Page, ms: number) {
-  // The first frame only starts the clock, and a frame never counts for more than 100 ms.
-  await page.clock.fastForward(16);
-  for (let left = ms; left > 0; left -= 90) await page.clock.fastForward(Math.min(left, 90));
 }
 async function press(page: Page, key: string, times: number) {
   for (let time = 0; time < times; time += 1) await page.keyboard.press(key);

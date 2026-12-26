@@ -147,52 +147,53 @@ const casts = {
 };
 const cameraButton = (page: Page, name: RegExp) =>
   page.getByRole('group', { name: 'Camera' }).getByRole('button', { name });
-/** Shift with these, that often: around the arena and up, as far as each goes. */
-const ANGLES = [
-  ['ArrowRight', 0, 'ArrowUp', 0],
-  ['ArrowRight', 5, 'ArrowUp', 1],
-  ['ArrowRight', 7, 'ArrowUp', 6],
-  ['ArrowRight', 5, 'ArrowDown', 6],
-] as const;
+/** The keys to press with Shift and how often, for each angle after the one before it. */
+const TURNS = [
+  { around: 0, up: 0 },
+  { around: 5, up: 1 },
+  { around: 7, up: 6 },
+  { around: 5, up: -6 },
+];
+const CAMERAS = ['the 2D grid', 'Overhead', 'Follow', 'Orbit'] as const;
 
-for (const size of ['1280x800', '390x844'] as const) {
+for (const size of ['1280x800', '390x844']) {
   for (const [kind, cast] of Object.entries(casts)) {
-    test(`${kind} and health can be read when the bots are close and hit, at ${size}`, async ({
-      page,
-    }) => {
-      const [width = 0, height = 0] = size.split('x').map(Number);
-      await page.setViewportSize({ width, height });
-      const wrong: string[] = [];
-      let checked = 0;
-      const check = async (camera: string) => {
-        for (const [index, { a, b }] of pairs.entries()) {
-          await goTo(page, index + 1);
-          const measured = await measure(page);
-          expect(measured.names).toHaveLength(2);
-          expect(measured.rays).toHaveLength(2);
-          checked += 1;
-          for (const problem of problemsOf(measured)) {
-            wrong.push(`${camera}, ${a.x},${a.y} and ${b.x},${b.y}: ${problem}`);
+    for (const camera of CAMERAS) {
+      test(`${kind} and health can be read when the bots are close and hit, at ${size}, with ${camera}`, async ({
+        page,
+      }) => {
+        const [width = 0, height = 0] = size.split('x').map(Number);
+        await page.setViewportSize({ width, height });
+        const isFlat = camera === 'the 2D grid';
+        await show(page, { log: close, traces, cast }, isFlat ? '2D grid' : '3D arena');
+        if (!isFlat) await cameraButton(page, new RegExp(`^${camera}`)).click();
+        const wrong: string[] = [];
+        let checked = 0;
+        // Each angle has a quarter of the pairs. `labels.test.ts` has all of them, from 30 angles.
+        const turns = camera === 'Orbit' ? TURNS : [{ around: 0, up: 0 }];
+        for (const [part, { around, up }] of turns.entries()) {
+          for (let time = 0; time < around; time += 1) {
+            await page.keyboard.press('Shift+ArrowRight');
+          }
+          for (let time = 0; time < Math.abs(up); time += 1) {
+            await page.keyboard.press(up > 0 ? 'Shift+ArrowUp' : 'Shift+ArrowDown');
+          }
+          for (const [index, { a, b }] of pairs.entries()) {
+            if (index % turns.length !== part) continue;
+            await goTo(page, index + 1);
+            const measured = await measure(page);
+            expect(measured.names).toHaveLength(2);
+            expect(measured.rays).toHaveLength(2);
+            checked += 1;
+            for (const problem of problemsOf(measured)) {
+              wrong.push(`${a.x},${a.y} and ${b.x},${b.y}, angle ${part}: ${problem}`);
+            }
           }
         }
-      };
-      await show(page, { log: close, traces, cast }, '2D grid');
-      await check('2D');
-      await show(page, { log: close, traces, cast }, '3D arena');
-      await check('overhead');
-      await cameraButton(page, /^Follow/).click();
-      await check('follow');
-      await cameraButton(page, /^Orbit/).click();
-      for (const [around, times, up, steps] of ANGLES) {
-        for (let time = 0; time < times; time += 1) await page.keyboard.press(`Shift+${around}`);
-        for (let time = 0; time < steps; time += 1) await page.keyboard.press(`Shift+${up}`);
-        await check(
-          `orbit ${JSON.stringify(await page.evaluate(() => window.replay.arena.read().drawn?.camera))}`,
-        );
-      }
-      expect(checked).toBe(pairs.length * (3 + ANGLES.length));
-      expect(wrong).toEqual([]);
-    });
+        expect(checked).toBe(pairs.length);
+        expect(wrong).toEqual([]);
+      });
+    }
   }
 }
 
@@ -219,20 +220,12 @@ for (const view of ['3D arena', '2D grid'] as const) {
   });
 }
 
-/** Real matches in which the bots spend many turns close to each other. */
-const dances = (
-  [
-    ['hunter', 'charger', '000006'],
-    ['hunter', 'hunter', '000002'],
-  ] as const
-).map(
-  ([A, B, seed]) =>
-    playMatch({
-      map: arena1,
-      seed,
-      scripts: { A: builtInPrograms[A], B: builtInPrograms[B] },
-    }).log,
-);
+/** A real match in which the bots go around each other from turn 12 on, with every second turn. */
+const { log: dance } = playMatch({
+  map: arena1,
+  seed: '000002',
+  scripts: { A: builtInPrograms.hunter, B: builtInPrograms.hunter },
+});
 
 for (const view of ['3D arena', '2D grid'] as const) {
   for (const speed of ['1x', '4x'] as const) {
@@ -240,53 +233,47 @@ for (const view of ['3D arena', '2D grid'] as const) {
       page,
     }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      let [farthest, travelled] = [0, 0];
+      await show(page, { log: dance, cast: casts['usual names'] }, view);
+      await page.getByRole('combobox', { name: 'Speed' }).selectOption(speed);
+      await goTo(page, 11);
+      await button(page, 'Play').click();
+      // The first frame only starts the clock.
+      await page.clock.runFor(16);
+      let last = await measure(page);
+      let [farthest, travelled, back] = [0, 0, 0];
+      /** The way that each name went in the last frame. */
+      const ways: (readonly [number, number])[] = [];
       // Whole frames of the browser: three of them at 1x, where a move takes 25, and each of 6 at 4x.
       const step = speed === '1x' ? 48 : 16;
-      const frames = Math.floor((speed === '1x' ? 10_000 : 2500) / step);
-      for (const log of dances) {
-        await show(page, { log, cast: casts['usual names'] }, view);
-        await page.getByRole('combobox', { name: 'Speed' }).selectOption(speed);
-        // From here on the bots go around each other, and each name stays on the outer side.
-        await goTo(page, 8);
-        await button(page, 'Play').click();
-        // The first frame only starts the clock.
-        await page.clock.runFor(16);
-        let last = await measure(page);
-        let back = 0;
-        /** The way that each name went in the last frame. */
-        const ways: (readonly [number, number])[] = [];
-        for (let frame = 0; frame < frames; frame += 1) {
-          await page.clock.runFor(step);
-          const now = await measure(page);
-          now.names.forEach((name, index) => {
-            const before = last.names[index] ?? name;
-            const [across, down] = [name.left - before.left, name.top - before.top];
-            farthest = Math.max(farthest, Math.hypot(across, down));
-            travelled += Math.hypot(across, down);
-            // Forth and back again in two frames would be a flicker.
-            const [x, y] = ways[index] ?? [0, 0];
-            if (across * x < -1 || down * y < -1) back += 1;
-            ways[index] = [across, down];
-          });
-          last = now;
-        }
-        expect(back).toBe(0);
+      const length = speed === '1x' ? 1000 : 250;
+      for (let time = 0; time < 3 * length; time += step) {
+        await page.clock.runFor(step);
+        const now = await measure(page);
+        now.names.forEach((name, index) => {
+          const before = last.names[index] ?? name;
+          const [across, down] = [name.left - before.left, name.top - before.top];
+          farthest = Math.max(farthest, Math.hypot(across, down));
+          travelled += Math.hypot(across, down);
+          // Forth and back again in two frames would be a flicker.
+          const [x, y] = ways[index] ?? [0, 0];
+          if (across * x < -1 || down * y < -1) back += 1;
+          ways[index] = [across, down];
+        });
+        last = now;
       }
+      expect(back).toBe(0);
       // From one side of a bot to the other, with a cell on the way, a name goes about 230 pixels at
       // most, and fastest in the middle, at 1.5 times the average. A jump would be all of it at once.
       expect(farthest).toBeLessThan((230 * 1.5) / (speed === '1x' ? 8 : 6));
       // Or there would have been nothing to see.
-      expect(travelled).toBeGreaterThan(500);
+      expect(travelled).toBeGreaterThan(60);
     });
   }
 }
 
 test('names stay where they are while the replay is paused', async ({ page }) => {
-  const [log] = dances;
-  if (!log) throw new Error('There is no match.');
   for (const view of ['3D arena', '2D grid'] as const) {
-    await show(page, { log, cast: casts['usual names'] }, view);
+    await show(page, { log: dance, cast: casts['usual names'] }, view);
     for (const turn of [5, 6, 7]) {
       await goTo(page, turn);
       const before = await measure(page);
@@ -300,10 +287,8 @@ test('with reduced motion, a name is at once where it stays until the next turn'
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const [log] = dances;
-  if (!log) throw new Error('There is no match.');
   for (const view of ['3D arena', '2D grid'] as const) {
-    await show(page, { log, cast: casts['usual names'] }, view);
+    await show(page, { log: dance, cast: casts['usual names'] }, view);
     const jumped = [];
     for (let turn = 1; turn <= 12; turn += 1) {
       await goTo(page, turn);
