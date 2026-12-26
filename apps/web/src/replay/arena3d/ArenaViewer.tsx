@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -15,6 +16,7 @@ import { useReducedMotion } from '../useReducedMotion.ts';
 import { drawsSensors, phaseIn, type ViewerProps } from '../viewer.ts';
 import { followedAt, openArena } from './arena.ts';
 import styles from './ArenaViewer.module.css';
+import { keepSideways } from './keepSideways.ts';
 
 export interface ArenaViewerProps extends ViewerProps {
   camera: CameraModel;
@@ -106,6 +108,11 @@ export function ArenaViewer({
       for (const stop of stops) stop();
     };
   }, [replay, playback, camera, isStill, showSensors, map, yellow]);
+
+  useEffect(() => {
+    if (cameraName !== 'orbit' || !stage.current) return;
+    return keepSideways(stage.current);
+  }, [cameraName]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (camera.name !== 'orbit' || !event.isPrimary || event.button !== 0) return;

@@ -236,4 +236,69 @@ test.describe('with a finger', () => {
       await goTo(page, 0);
     }
   });
+
+  test('only a sideways drag of the camera is kept from the browser', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await show(page, everyEffect);
+    const client = await page.context().newCDPSession(page);
+    /** For each move of a finger until now, whether the page kept it. Only a Mac never needs that. */
+    const kept = await page.evaluateHandle(() => {
+      const moves: boolean[] = [];
+      window.addEventListener('touchmove', (event) => moves.push(event.defaultPrevented));
+      return moves;
+    });
+    const top = () => page.evaluate(() => document.documentElement.scrollTop);
+    type Way = readonly (readonly [across: number, down: number])[];
+    /** Fingers on the middle of something, all going the same way from there. */
+    const drag = async (on: Locator, way: Way, fingers = 1) => {
+      // Not while the page still scrolls from the last one.
+      let last = -1;
+      await expect.poll(async () => last === (last = await top())).toBe(true);
+      await on.scrollIntoViewIfNeeded();
+      await kept.evaluate((moves) => moves.splice(0));
+      const { x, y, width, height } = await boxOf(on);
+      const send = (type: 'touchStart' | 'touchMove', [across, down]: Way[number]) =>
+        client.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: Array.from({ length: fingers }, (_, id) => ({
+            ...{ x: x + width / 2 + across + 40 * id, y: y + height / 2 + down, id },
+          })),
+        });
+      const before = await top();
+      await send('touchStart', [0, 0]);
+      for (const at of way) await send('touchMove', at);
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return { kept: [...new Set(await kept.jsonValue())], before };
+    };
+    const across: Way = [20, 40, 60, 80].map((far) => [far, 0]);
+    const down: Way = [20, 40, 60, 80].map((far) => [0, -far]);
+    // Only orbit is dragged.
+    expect((await drag(arena(page), across)).kept).toEqual([false]);
+    await camera(page, 'Orbit').tap();
+    for (const way of [
+      across,
+      across.map(([far]) => [-far, far / 2] as const),
+      // It stays the camera's, also if it goes on up or down.
+      [...across, [80, 60], [80, 120]] as const,
+    ]) {
+      const angle = await turned(page);
+      expect((await drag(arena(page), way)).kept).toEqual([true]);
+      expect(await turned(page)).not.toBe(angle);
+    }
+    for (const way of [down, down.map(([, far]) => [far / 2, far] as const)]) {
+      await page.evaluate(() => {
+        scrollTo(0, 0);
+      });
+      const { kept: moves, before } = await drag(arena(page), way);
+      expect(moves).toEqual([false]);
+      await expect.poll(top).toBeGreaterThan(before + 30);
+    }
+    expect((await drag(arena(page), across, 2)).kept).toEqual([false]);
+    // The browser's own slider needs its moves, or it wouldn't follow the finger.
+    const start = Number(await timeline(page).inputValue());
+    expect((await drag(timeline(page), across)).kept).toEqual([false]);
+    expect(Number(await timeline(page).inputValue())).toBeGreaterThan(start + 2);
+    await camera(page, 'Follow you').tap();
+    expect((await drag(arena(page), across)).kept).toEqual([false]);
+  });
 });
