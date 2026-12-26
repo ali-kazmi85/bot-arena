@@ -192,7 +192,7 @@ loop {
 - Each series updates both players’ Elo ratings once, using the share of points won. Ratings start at 1200 with a K-factor of 32.
 - A player’s rating carries over when they submit a new version.
 - The results of a new submission are turned over one match at a time, with the new rating and place last. The player can show them all at once. They include the wins, draws and losses.
-- The leaderboard shows rank, display name, rating, series played and win rate.
+- The leaderboard shows rank, display name, rating, series played, wins, draws, losses and win rate.
 - Players can submit up to 10 versions per day.
 
 ## Architecture and contracts
