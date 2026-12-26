@@ -288,6 +288,24 @@ describe('stored data that isn’t a test', () => {
     ).not.toBeNull();
   });
 
+  const scriptOf = (typed: string) => ({ id: 'a', content: text(typed) });
+  const block = (body: unknown[]) => ({
+    ...{ id: 'a', content: { type: 'blocks', program: { astVersion: 1, body } } },
+  });
+  it.each<[string, string, unknown]>([
+    ['a script that can’t run', 'script', scriptOf('mvoe')],
+    ['an empty script', 'script', scriptOf('')],
+    ['a script that isn’t ASCII', 'script', scriptOf('é🤖\r\n'.repeat(20_000))],
+    ['a script nested too deep', 'script', scriptOf('loop { '.repeat(20_000))],
+    ['blocks with nothing in them', 'script', block([])],
+    ['another script than the one that ran', 'script', scriptOf('shoot')],
+    ['a version of the engine that this release doesn’t have', 'engineVersion', '9.9.9'],
+  ])('is not compared with, although it can be read: %s', (_, field, value) => {
+    const tests = write(change((test) => (test[field] = value))(good()));
+    expect(tests.find('x').match).not.toBeNull();
+    expect(tests.before(tests.keep(testOf(text('move'))))).toBeNull();
+  });
+
   it('can have a start that energy decided', () => {
     for (const outcome of ['win', 'loss']) {
       const won = { outcome, reason: 'destroyed-energy' };
