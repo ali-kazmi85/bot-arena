@@ -183,11 +183,12 @@ export class SoundModel {
     if (!this.#mixer) this.#load();
     clearTimeout(this.#timer);
     if (context.state !== 'running') {
-      // Without a click, some browsers refuse, and others never answer.
-      context.resume().catch(() => undefined);
+      // Before `resume`, because the news that it runs, which ends this, can come inside that call.
       this.#timer = setTimeout(() => {
         this.#setProblem('blocked');
       }, START_MS);
+      // Without a click, some browsers refuse, and others never answer.
+      context.resume().catch(() => undefined);
     }
     this.#prepare();
   }

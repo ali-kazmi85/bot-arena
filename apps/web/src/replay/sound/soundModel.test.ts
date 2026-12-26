@@ -262,6 +262,24 @@ it('says so if the browser holds sound back, and a press of the button gets it g
   expect(audio.made).toBe(1);
 });
 
+it('a browser that starts right inside the call isn’t taken for one that holds sound back', async () => {
+  const { sound, audio, playback, wait } = browser();
+  sound.open();
+  sound.toggle();
+  // It was running before the call returned, so no news of it comes later.
+  expect(audio.contexts.map(({ state }) => state)).toEqual(['running']);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(read(sound)).toMatchObject({ isOn: true, problem: null });
+
+  // The same when it takes the sound away for a moment and gives it back in the call.
+  playback.play();
+  await wait(16);
+  audio.contexts[0]?.change('suspended');
+  expect(audio.contexts.map(({ state }) => state)).toEqual(['running']);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(read(sound)).toMatchObject({ isOn: true, problem: null });
+});
+
 it('playing again, which is a click too, also gets a blocked sound going', async () => {
   const { sound, audio, settings, playback, wait } = browser();
   settings.save({ isOn: true, volume: 50 });
