@@ -211,7 +211,7 @@ it('re-runs a CI failure that the branch didn’t cause, instead of spending a r
   expect(verify).toContain('`gh run rerun <id> --failed`');
   expect(verify).toContain('latest CI result stands');
   expect(read('.claude/agents/builder.md')).toMatch(
-    /didn't cause a CI failure, .* under NOTES .*same test fails in the same way .*known issue or on `main`.* before the tests ran/,
+    /didn't cause a CI failure, .* under NOTES .*same test fails in the same way .*known issue or on `main`.* a step that runs no tests failed/,
   );
 });
 

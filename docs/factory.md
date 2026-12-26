@@ -29,7 +29,7 @@ CI runs the full suite in every round, and must pass on the final commit before 
 
 ## The draft PR
 
-A run opens a **draft PR** when its first round of QA and review starts, so that CI on Linux finds problems early. A CI failure goes to the builder with that round's other findings. If the builder shows that the branch didn't cause it, the run files an issue if there is none and runs CI again, up to 3 times for a commit. A fix made after the last round is checked again too.
+A run opens a **draft PR** when its first round of QA and review starts, so that CI on Linux finds problems early. A CI failure goes to the builder with that round's other findings. If the builder shows that the branch didn't cause it, the run files an issue for a failing test that has none and runs CI again, up to 3 times for a commit. A fix made after the last round is checked again too.
 
 - **While it's a draft**, there is nothing for you to do, and its text is only a line or two. The run writes the full text after the last round, and marks the PR ready once CI has passed on the final commit.
 - **If the run ends in Blocked**, the draft stays open, and the comment on the issue links to it. The next run of the task carries on with it. If you drop the task, close it.
