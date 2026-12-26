@@ -76,12 +76,13 @@ const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-/** From a point to the nearest one of a box. */
-export function distanceTo({ left, top, right, bottom }: Box, { x, y }: Offset) {
+/** From a point to the nearest one of a box. It can be too short if that is `enough`. */
+export function distanceTo({ left, top, right, bottom }: Box, { x, y }: Offset, enough = Infinity) {
   const across = Math.max(left - x, 0, x - right);
   const down = Math.max(top - y, 0, y - bottom);
   // `hypot` would say the same, but takes far longer.
-  return across === 0 ? down : down === 0 ? across : Math.hypot(across, down);
+  const least = Math.max(across, down);
+  return across === 0 || down === 0 || least >= enough ? least : Math.hypot(across, down);
 }
 
 /** Part of the way from one box to another. */
@@ -97,7 +98,8 @@ export function between(from: Box, to: Box, share: number): Box {
 
 /** Moved by as little as it takes to be inside, if there is room. */
 export function inside(box: Box, stage: Box): Box {
-  const [width, height] = [box.right - box.left, box.bottom - box.top];
+  const width = box.right - box.left;
+  const height = box.bottom - box.top;
   const left = Math.max(stage.left, Math.min(box.left, stage.right - width));
   const top = Math.max(stage.top, Math.min(box.top, stage.bottom - height));
   return { left, top, right: left + width, bottom: top + height };
@@ -142,7 +144,6 @@ interface Option {
   box: Box;
   cost: number;
 }
-const cheapest = (options: Option[]) => options.reduce((a, b) => (b.cost < a.cost ? b : a));
 
 const boxAt = (bot: Offset, { width, height }: Size, { x, y }: Offset): Box => ({
   left: bot.x + x - width / 2,
@@ -161,17 +162,29 @@ function settle(
   last?: Settled,
   from?: Two<Box>,
 ): Settled {
-  const optionsFor = (which: 0 | 1): Option[] => {
+  /** Goes through the places for a name, and finds those that are worth it at their cost. */
+  const look = (
+    which: 0 | 1,
+    isWorth: (cost: number) => boolean,
+    find: (option: Option) => void,
+  ) => {
     const [bot, other, name] = [bots[which], bots[which === 0 ? 1 : 0], names[which]];
     const before = last?.[which];
-    const places = placesAround(name, bot.reach);
     const parts = [...bot.parts, ...other.parts];
     const above = -bot.reach - name.height / 2;
-    return (before ? [before, ...places] : places).map((place) => {
+    const places = placesAround(name, bot.reach);
+    for (const place of before ? [before, ...places] : places) {
       const box = inside(boxAt(bot, name, place), stage);
       const x = (box.left + box.right) / 2 - bot.x;
       const y = (box.top + box.bottom) / 2 - bot.y;
-      const [own, others] = [distanceTo(box, bot), distanceTo(box, other)];
+      // The rest only adds to this, which saves most of the work.
+      const farther = Math.max(Math.abs(x), Math.abs(y - above));
+      const atLeast = Math.max(distanceTo(box, bot, 0) - bot.reach, 0);
+      if (!isWorth(atLeast + farther * COSTS.notAbove)) continue;
+      const own = distanceTo(box, bot);
+      const away = Math.max(own - bot.reach, 0);
+      // From so far on, the other bot doesn't matter.
+      const others = distanceTo(box, other, Math.max(own * CLEARLY, other.reach));
       const covered = parts.reduce((sum, part) => sum + overlap(box, part), 0);
       const moved = before ? Math.hypot(x - before.x, y - before.y) : 0;
       const cost =
@@ -180,11 +193,21 @@ function settle(
         (Math.max(bot.reach - own - 0.01, 0) + Math.max(other.reach - others - 0.01, 0)) *
           COSTS.inRays +
         energy.reduce((sum, gem) => sum + overlap(box, gem), 0) * COSTS.energy +
-        Math.max(own - bot.reach, 0) +
+        away +
         Math.hypot(x, y - above) * COSTS.notAbove +
         (moved > 1 ? COSTS.leaving + moved * COSTS.moving : 0);
-      return { place: { x, y }, box, cost };
-    });
+      if (isWorth(cost)) find({ place: { x, y }, box, cost });
+    }
+  };
+  const cheapest = (which: 0 | 1): Option => {
+    let best: Option | undefined;
+    look(
+      which,
+      (cost) => !best || cost < best.cost,
+      (option) => (best = option),
+    );
+    if (!best) throw new Error('A name has no place.');
+    return best;
   };
   const costOf = (a: Option, b: Option) => {
     const wide = {
@@ -200,21 +223,32 @@ function settle(
       : 0;
     return a.cost + b.cost + overlap(wide, b.box) * COSTS.covered + meetings * COSTS.meeting;
   };
-  const [allA, allB] = [optionsFor(0), optionsFor(1)];
   // Nearly always, the best place for each name is also the best for both. If not, only those can be
   // better that are cheaper with the other name's best place, so few are left to sort and to pair.
-  let best = [cheapest(allA), cheapest(allB)] as const;
-  let least = costOf(...best);
-  const [bestA, bestB] = best;
-  const byCost = (a: Option, b: Option) => a.cost - b.cost;
-  const forA = allA.filter((a) => a.cost + bestB.cost < least).sort(byCost);
-  const forB = allB.filter((b) => bestA.cost + b.cost < least).sort(byCost);
-  for (const a of forA) {
-    if (a.cost + bestB.cost >= least) break;
-    for (const b of forB) {
-      if (a.cost + b.cost >= least) break;
-      const cost = costOf(a, b);
-      if (cost < least) [best, least] = [[a, b], cost];
+  const [bestA, bestB] = [cheapest(0), cheapest(1)];
+  let best = [bestA, bestB] as const;
+  let least = costOf(bestA, bestB);
+  if (least > bestA.cost + bestB.cost) {
+    const [forA, forB] = [[], []] as [Option[], Option[]];
+    const limit = least;
+    look(
+      0,
+      (cost) => cost + bestB.cost < limit,
+      (option) => forA.push(option),
+    );
+    look(
+      1,
+      (cost) => bestA.cost + cost < limit,
+      (option) => forB.push(option),
+    );
+    for (const options of [forA, forB]) options.sort((a, b) => a.cost - b.cost);
+    for (const a of forA) {
+      if (a.cost + bestB.cost >= least) break;
+      for (const b of forB) {
+        if (a.cost + b.cost >= least) break;
+        const cost = costOf(a, b);
+        if (cost < least) [best, least] = [[a, b], cost];
+      }
     }
   }
   return [best[0].place, best[1].place];
