@@ -191,6 +191,20 @@ test('all of the keyboard help is in view in a small window', async ({ page }) =
   expect(x >= 0 && y >= 0 && right <= 320 && bottom <= 640).toBe(true);
 });
 
+/** Waits until the page no longer scrolls or zooms from the last time that a finger lifted. */
+async function untilStill(page: Page) {
+  let last = '';
+  const isStill = async () => {
+    const now = await page.evaluate(() =>
+      [scrollY, visualViewport?.scale, visualViewport?.pageTop, visualViewport?.pageLeft].join(),
+    );
+    const isSame = now === last;
+    last = now;
+    return isSame;
+  };
+  await expect.poll(isStill, { intervals: [250] }).toBe(true);
+}
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true });
 
@@ -251,9 +265,7 @@ test.describe('with a finger', () => {
     type Way = readonly (readonly [across: number, down: number])[];
     /** Fingers on the middle of something, all going the same way from there. */
     const drag = async (on: Locator, way: Way, fingers = 1) => {
-      // Not while the page still scrolls from the last one.
-      let last = -1;
-      await expect.poll(async () => last === (last = await top())).toBe(true);
+      await untilStill(page);
       await on.scrollIntoViewIfNeeded();
       await kept.evaluate((moves) => moves.splice(0));
       const { x, y, width, height } = await boxOf(on);
@@ -301,4 +313,66 @@ test.describe('with a finger', () => {
     await camera(page, 'Follow you').tap();
     expect((await drag(arena(page), across)).kept).toEqual([false]);
   });
+
+  for (const lead of [0, 60]) {
+    const name = lead ? 'in the middle of a sideways drag' : 'from the start';
+    test(`two fingers zoom the page with one of them beside the arena, ${name}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await show(page, everyEffect);
+      await camera(page, 'Orbit').tap();
+      const next = button(page, 'Step forward');
+      await next.scrollIntoViewIfNeeded();
+      const client = await page.context().newCDPSession(page);
+      const kept = await page.evaluateHandle(() => {
+        const moves: boolean[] = [];
+        window.addEventListener('touchmove', (event) => moves.push(event.defaultPrevented));
+        return moves;
+      });
+      const keptNow = async () => {
+        const moves = await kept.evaluate((all) => all.splice(0));
+        return [...new Set(moves)];
+      };
+      const scale = () => page.evaluate(() => visualViewport?.scale ?? 0);
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: [number, number][]) =>
+        client.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: at.map(([x, y], id) => ({ x, y, id })),
+        });
+      const { bottom } = await boxOf(arena(page));
+      const [inside, beside] = [bottom - 50, bottom + 25];
+      const x = 180 - lead;
+
+      await send('touchStart', [180, inside]);
+      for (let far = 20; far <= lead; far += 20) await send('touchMove', [180 - far, inside]);
+      expect(await keptNow()).toEqual(lead ? [true] : []);
+      await send('touchStart', [x, inside], [220, beside]);
+      for (const far of [20, 40, 60, 80, 100]) {
+        await send('touchMove', [x - far, inside], [220 + far, beside]);
+      }
+      expect(await keptNow()).toEqual([false]);
+      await expect.poll(scale).toBeGreaterThan(1.2);
+      await send('touchEnd');
+      await untilStill(page);
+      // The browser tells of the pinch's last moves only now.
+      expect(await keptNow()).not.toContain(true);
+
+      // The next drag and the tap after it are as ever.
+      await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+      await expect.poll(scale).toBe(1);
+      await next.scrollIntoViewIfNeeded();
+      await untilStill(page);
+      const { x: left, y, width, height } = await boxOf(next);
+      const { bottom: edge } = await boxOf(arena(page));
+      const angle = await turned(page);
+      await send('touchStart', [180, edge - 50]);
+      for (const far of [20, 40, 60, 80]) await send('touchMove', [180 + far, edge - 50]);
+      await send('touchEnd');
+      await page.touchscreen.tap(left + width / 2, y + height / 2);
+      await expectTurn(page, 1, LAST);
+      expect(await keptNow()).toEqual([true]);
+      expect(await turned(page)).not.toBe(angle);
+    });
+  }
 });
