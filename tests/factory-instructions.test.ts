@@ -219,7 +219,7 @@ it('gives one agent at a time the turn for heavy suites', () => {
   ]);
   // A fix made without the turn is checked in full before the next round builds on it.
   expect(skill).toMatch(
-    /the builder has reported after the last batch, with its gates passing and nothing uncommitted/,
+    /the builder has reported after the last batch, with nothing uncommitted, and its gates passing if it committed anything\./,
   );
   expect(skill).toContain('a report without the turn may say `not run`');
   expect(read('docs/factory.md')).toContain('## One heavy suite at a time');
@@ -247,8 +247,8 @@ it('replaces a lost agent, and cleans up only what that agent left', () => {
   ]);
   expectInOrder(part('## Blocked'), [
     'uncommitted fixes',
-    'with the turn',
-    '`git stash -u`',
+    'once no verifier is running',
+    '`git stash push -u -m "#<n>"`',
     'push it',
     'any gate not run and any stash',
   ]);

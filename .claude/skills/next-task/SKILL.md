@@ -27,7 +27,7 @@ Never put free text (titles, bodies, comments) on a `gh` command line: write it 
 If the same role is lost twice in a run, go to **Blocked**.
 
 ## 0. Preflight
-- **Take the run lock:** `node scripts/run-lock.mjs take --session $PPID`. If it exits non-zero, report its message, **end the loop** if under `/loop`, and stop without picking. Whenever this run stops, by any path in this skill, first give it back: `node scripts/run-lock.mjs release --session $PPID`. **Never run `release --force` yourself**.
+- **Take the run lock:** `node scripts/run-lock.mjs take --session $PPID`. If it exits non-zero, report its message, **end the loop**, and stop without picking. Whenever this run stops, by any path in this skill, first give it back: `node scripts/run-lock.mjs release --session $PPID`. **Never run `release --force` yourself**.
 - `git status --porcelain` must be empty. If not, stop and report it. Don't discard work.
 - Note `git rev-parse HEAD`, then `git checkout main && git pull --ff-only`.
 - **Follow the latest version of this file.** Reread all of `.claude/skills/next-task/SKILL.md` with the Read tool if either holds:
@@ -50,7 +50,7 @@ Run `./factory/next.sh` and act on `status`. If it exits non-zero, report its me
 - `resume` → an earlier run claimed the issue and stopped.
 - `ready` → `gh issue edit <n> --add-label factory:in-progress`.
 - `empty` → report "Backlog complete", end the loop, and stop.
-- `blocked` → list each open issue and why it's waiting. Report it, end the loop, and stop.
+- `blocked` → list each open issue and why it's waiting, end the loop, and stop.
 
 For both `resume` and `ready`:
 - Check out the task's branch `t/<n>-*` if there is one, locally or on origin (`git branch -a --list '*t/<n>-*'`). If it's behind `origin/main`, have the builder merge `origin/main` first (never rebase). If there's no branch, create it: `git checkout -b t/<n>-<short-slug>`.
@@ -100,14 +100,14 @@ QA and the reviewer each run in their **own git worktree** (`isolation: "worktre
 - If a verifier reports a different SHA, or couldn't check it out, discard the report and relaunch it. Never route that to the builder.
 
 Each round:
-1. Push, with a draft PR (above), then launch them in parallel. **The task needs QA** if any builder report in this run said `NEEDS_QA: yes`; a later `no` doesn't cancel it.
+1. Push, with a draft PR, then launch them in parallel. **The task needs QA** if any builder report in this run said `NEEDS_QA: yes`; a later `no` doesn't cancel it.
    - If the task needs QA, launch **`qa`** with the issue number, the SHA and the builder's `CRITERIA` table.
    - Launch **`reviewer`** with the issue number and the SHA, plus the builder's `INPUT_SPACE` and `INTEGRATIONS` sections unless `n/a`, and its `DECISIONS` unless `none`.
    - **Round 1:** QA gets `SCOPE: full`; the reviewer gets the full diff.
-   - **Rounds 2+:** if the fix qualifies for a **light re-check** (below), do that instead. Otherwise QA gets `SCOPE: delta`, the failed criteria, the areas the fix touched, and `CHECKS:`, the few specific checks that matter (at most 5; never a broad request such as "test signals and flakiness"); the reviewer gets `BASE: <SHA it last reviewed>` and its previous findings and any CI failure verbatim. If the fix touches a protected area, add `LIMIT: none` to the QA brief.
+   - **Rounds 2+:** if the fix qualifies for a **light re-check**, do that instead. Otherwise QA gets `SCOPE: delta`, the failed criteria, the areas the fix touched, and `CHECKS:`, the few specific checks that matter (at most 5; never a broad request such as "test signals and flakiness"); the reviewer gets `BASE: <SHA it last reviewed>` and its previous findings and any CI failure verbatim. If the fix touches a protected area, add `LIMIT: none` to the QA brief.
 2. Once every verifier launched this round has reported, sort each `FOLLOW-UPS` item (see **Follow-ups**). Don't send these to the builder.
 3. **The round passes** when QA is `PASS`, the reviewer is `APPROVE` and CI has passed. If only CI is still running, wait for it. If CI is all that failed in round 3, the round passes too, and step 4 starts with that failure. After a pass: if that QA was `SCOPE: full` (or the task needs no QA), go to **4. Ship**. If it was `delta`, run one more QA with `SCOPE: full` on the same SHA, passing on the delta's `NOT_REACHED` items; pass → **4. Ship**, fail → route its findings (it counts as a round).
-4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, a CI failure with its log, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it to report once per batch. Start the next round only when every verifier launched this round has reported, CI has finished **and** the builder has reported after the last batch, with its gates passing and nothing uncommitted.
+4. Otherwise route findings to the builder (SendMessage to the saved id) as each report arrives: QA `BUGS` and failed criteria, the reviewer's `MUST-FIX` verbatim, a CI failure with its log, plus cheap in-scope `SHOULD-FIX` items. Put any `NOT_REACHED` items in the next QA brief. Tell it to report once per batch. Start the next round only when every verifier launched this round has reported, CI has finished **and** the builder has reported after the last batch, with nothing uncommitted, and its gates passing if it committed anything.
 
 After 3 rounds without reaching **4. Ship**, go to **Blocked** with the outstanding findings.
 
@@ -172,7 +172,7 @@ Propose **at most 3** improvements that would have prevented this run's friction
 Then stop.
 
 ## Blocked
-1. If there are uncommitted fixes, have the builder check and commit them, with the turn. If it can't, `git stash -u` them. If the branch has commits, push it. Don't open a PR. If there is one, leave it open, as a draft (`gh pr ready <pr> --undo` if it isn't one).
+1. If there are uncommitted fixes, have the builder check and commit them once no verifier is running. If it can't, `git stash push -u -m "#<n>"`. If the branch has commits, push it. Don't open a PR. If there is one, leave it open, as a draft (`gh pr ready <pr> --undo` if it isn't one).
 2. Comment on the issue (via `--body-file`) exactly what's needed (a decision with its options, a secret name, an account action, or unresolved findings) and what's done so far, including any gate not run and any stash, with a link to the draft PR if there is one, listing every decision and follow-up that has no issue.
 3. `gh issue edit <n> --add-label factory:blocked --remove-label factory:in-progress`.
 4. `git checkout main`, report it, run **5b**, and stop.
