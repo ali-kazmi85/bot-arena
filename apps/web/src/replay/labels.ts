@@ -41,16 +41,14 @@ interface Offset {
 }
 
 /**
- * How bad things are, next to a name that is one pixel further from its bot than it could be. Whose
- * name it is comes first, and then what a name mustn't cover.
+ * How bad things are, next to a name that is one pixel further from its bot than it could be. The
+ * first three are far worse than all the others.
  */
 const COSTS = {
-  /** For each pixel that the name is nearer to the other bot than to its own. */
-  mixedUp: 10_000,
-  /** For each square pixel over the other name, or over the health of a bot. */
-  covered: 2000,
   /** For each pixel that the name isn't clearly nearer to its own bot. */
   unclear: 1000,
+  /** For each square pixel over the other name, or over the health of a bot. */
+  covered: 2000,
   /** For each pixel into the room for the rays of a hit. */
   inRays: 300,
   /** For two names that meet on the way to their places, at each of the moments looked at. */
@@ -151,16 +149,13 @@ function settle(
         const x = (box.left + box.right) / 2 - bot.x;
         const y = (box.top + box.bottom) / 2 - bot.y;
         const [own, others] = [distanceTo(box, bot), distanceTo(box, other)];
-        // A name over both bots would be as near to one as to the other.
-        const far = Math.max(own, bot.reach);
         const covered = [...bot.parts, ...other.parts].reduce(
           (sum, part) => sum + overlap(box, part),
           0,
         );
         const moved = before ? Math.hypot(x - before.x, y - before.y) : 0;
         const cost =
-          Math.max(far - others, 0) * COSTS.mixedUp +
-          Math.max(far * CLEARLY - others, 0) * COSTS.unclear +
+          Math.max(own * CLEARLY - others, 0) * COSTS.unclear +
           covered * COSTS.covered +
           (Math.max(bot.reach - own - 0.01, 0) + Math.max(other.reach - others - 0.01, 0)) *
             COSTS.inRays +

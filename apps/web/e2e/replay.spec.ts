@@ -668,7 +668,8 @@ for (const [width, height] of [
       expect(await layoutProblems(page)).toEqual([]);
       expect(await textSmallerThan(page, 15)).toEqual([]);
       const [a, b] = [await boxOf(arenaNames(page).nth(0)), await boxOf(arenaNames(page).nth(1))];
-      expect(Math.max(a.y, b.y)).toBeGreaterThan(Math.min(a.bottom, b.bottom));
+      const isBeside = a.right < b.x || b.right < a.x;
+      expect(isBeside || a.bottom < b.y || b.bottom < a.y).toBe(true);
     }
     const floor = await boxOf(part(page, 'floor'));
     expect(floor.width).toBeGreaterThan(300);

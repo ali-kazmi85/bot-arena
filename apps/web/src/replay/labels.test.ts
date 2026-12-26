@@ -248,8 +248,9 @@ it('keeps names where they are around the bots while the camera turns, and by th
     places.after(0);
     expect(places.after(turn)).toEqual(kept);
   }
-  // Once in 60 degrees at most.
-  expect(jumps / turnedBy).toBeLessThan(1 / 60);
+  expect(turnedBy).toBeGreaterThan(5000);
+  // Placed without regard to the angle before, they would jump 54 times.
+  expect(jumps).toBeLessThan(10);
 });
 
 it('gives the same places whatever comes later, and however a turn is reached', () => {
