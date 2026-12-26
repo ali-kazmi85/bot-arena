@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { accountOf, plainText } from '../replay/account.ts';
 import { openReplay } from '../replay/openReplay.ts';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
+import { beforeIn } from './beforeIn.ts';
 import { castOf, newMatch, outcomeOf, playAgain, type PracticeMatch } from './match.ts';
 import recorded from './recorded/practice-1.0.0.json' with { type: 'json' };
 import { MATCH_PREFIX, TEST_PREFIX } from './store.ts';
@@ -82,9 +83,11 @@ it('a test of ten starts from before isn’t compared with', () => {
     };
   });
   const id = startTests.keep({ ...old, script, starts, engineVersion: ENGINE_VERSION });
-  expect(startTests.before(id)).toBeNull();
+  expect(beforeIn(startTests, id)).toBeNull();
+  // Nor the other way around, for a test that a tab with the older release ran since.
+  expect(beforeIn(startTests, startTests.keep(old))).toBeNull();
   const recent = startTests.keep({ ...old, script });
-  expect(startTests.before(recent)).toBeNull();
+  expect(beforeIn(startTests, recent)).toBeNull();
 });
 
 it('a test of ten starts from before keeps its ten results, and each opens', () => {

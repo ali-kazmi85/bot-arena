@@ -60,6 +60,39 @@ const fixSeeds = (page: Page) =>
     };
   });
 
+/** Holds the matches back until `playOne`. They are the only timers without a delay. */
+async function holdMatches(page: Page) {
+  await page.evaluate(() => {
+    const waiting = new Map<number, () => void>();
+    const set = window.setTimeout.bind(window);
+    const clear = window.clearTimeout.bind(window);
+    let id = 0;
+    Object.assign(window, {
+      waiting,
+      setTimeout: (action: () => void, delay?: number, ...rest: unknown[]) => {
+        if (delay !== undefined) return set(action, delay, ...rest);
+        id -= 1;
+        waiting.set(id, action);
+        return id;
+      },
+      clearTimeout: (timer: number) => {
+        if (!waiting.delete(timer)) clear(timer);
+      },
+    });
+  });
+  type Held = Window & { waiting: Map<number, () => void> };
+  const waiting = () => page.evaluate(() => (window as unknown as Held).waiting.size);
+  const playOne = () =>
+    page.evaluate(() => {
+      const held = (window as unknown as Held).waiting;
+      const [first] = held;
+      if (!first) throw new Error('No match is waiting.');
+      held.delete(first[0]);
+      first[1]();
+    });
+  return { waiting, playOne };
+}
+
 test('ten starts are played, counted and watched, and lead back to the results', async ({
   page,
 }) => {
@@ -207,6 +240,135 @@ test('counts from before a release that changed the opponent aren’t compared w
   await expect(status(page)).toContainText(
     `Before your changes, from the same starts: ${counted.split(' against')[0]}`,
   );
+});
+
+test('the version before is looked for in between, and nothing moves when it comes', async ({
+  page,
+}) => {
+  await store(page, { a: textScript('Mine', 'turn left'), b: textScript('Other', 'move') });
+  await openAgainst(page, 'Sentry');
+  await startTest(page).click();
+  await done(page);
+  await enterScript(page, builtInBots[2].text);
+  const line = panel(page).getByText('Before your changes, from the same starts:');
+  const { waiting, playOne } = await holdMatches(page);
+
+  // A new test is shown all at once, so that it's also read out once.
+  await startTest(page).click();
+  for (let match = 1; match <= 30; match += 1) {
+    await expect(status(page)).toHaveText('Playing 10 matches…');
+    await expect(startTest(page)).toHaveAttribute('aria-disabled', 'true');
+    // More presses start nothing, also while the matches before are played again.
+    if (match === 15) await press(startTest(page));
+    expect(await waiting()).toBe(1);
+    await playOne();
+  }
+  await expect(line).toBeVisible();
+  expect(await waiting()).toBe(0);
+  const results = await names(page);
+  const finish = async () => {
+    while ((await waiting()) > 0) await playOne();
+  };
+
+  // Back from a match, the results are there at once, and the line comes later.
+  const comeBack = async () => {
+    await marks(page).first().click();
+    await expect(bar(page)).toBeVisible();
+    await page.goBack();
+    await done(page);
+    await expect.poll(waiting).toBe(1);
+    await expect(line).toHaveCount(0);
+  };
+  await comeBack();
+  expect(await names(page)).toEqual(results);
+  await seed(page).fill('0000aa');
+  await page.evaluate(() => {
+    const region = document.querySelector('form [role=status]');
+    const said: string[] = [];
+    Object.assign(window, { said });
+    if (region)
+      new MutationObserver(() => said.push(region.textContent)).observe(region, {
+        ...{ childList: true, subtree: true, characterData: true },
+      });
+  });
+  const places = () =>
+    panel(page).evaluate((form) =>
+      [...form.querySelectorAll('a, button, input')].map((each) => {
+        const { x, y, width, height } = each.getBoundingClientRect();
+        return [x, y, width, height].join();
+      }),
+    );
+  const before = await places();
+  await finish();
+  await expect(line).toBeVisible();
+  expect(await places()).toEqual(before);
+  await expect(seed(page)).toBeFocused();
+  const said = await page.evaluate(() => (window as unknown as { said: string[] }).said);
+  expect(said).toEqual([await status(page).evaluate((region) => region.textContent)]);
+
+  // An edit in the meantime changes nothing about the two tests.
+  await comeBack();
+  await playOne();
+  await enterScript(page, 'shoot');
+  await expect(panel(page).getByText('You have changed the script since this test.')).toBeVisible();
+  await finish();
+  await expect(line).toBeVisible();
+
+  // Another script, or another page, ends it.
+  await comeBack();
+  await playOne();
+  await page.getByRole('link', { name: /^Other/ }).click();
+  await expect(page).toHaveURL('/workshop?script=b');
+  await expect.poll(waiting).toBe(0);
+  await expect(status(page)).toHaveText('');
+  await page.goBack();
+  await done(page);
+  await expect.poll(waiting).toBe(1);
+
+  // So does a new test, whose results never get the line of the last ones.
+  await playOne();
+  await newStarts(page).click();
+  for (let match = 1; match <= 10; match += 1) {
+    expect(await waiting()).toBe(1);
+    await playOne();
+  }
+  await done(page);
+  expect(await waiting()).toBe(0);
+  expect(await names(page)).not.toEqual(results);
+  await expect(line).toHaveCount(0);
+
+  // A test that was played is kept, even if the player leaves before it's compared.
+  await enterScript(page, 'move');
+  await startTest(page).click();
+  for (let match = 1; match <= 12; match += 1) await playOne();
+  await expect(status(page)).toHaveText('Playing 10 matches…');
+  await page.getByRole('navigation').getByRole('link', { name: 'Replays' }).click();
+  await expect(heading(page)).toHaveText('Replays');
+  await expect.poll(waiting).toBe(0);
+  await page.goBack();
+  await done(page);
+  await expect(panel(page).getByText('You have changed the script')).toHaveCount(0);
+  await finish();
+  await expect(line).toBeVisible();
+});
+
+test('a browser that refuses to note the setup still tests and runs the script', async ({
+  page,
+}) => {
+  await store(page, { a: textScript('Mine', 'loop { move }') });
+  await openAgainst(page, 'Sentry');
+  await page.evaluate(() => {
+    // As browsers do after too many changes in a short time.
+    history.replaceState = () => {
+      throw new DOMException('Too many calls', 'SecurityError');
+    };
+  });
+  await seed(page).fill('0000aa');
+  await startTest(page).click();
+  await done(page);
+  await run(page).click();
+  await expectReplay(page, '0000aa');
+  expect(await matchesIn(page)).toHaveLength(1);
 });
 
 test('the seed field keeps what was typed, and “Same start” the last match’s start', async ({
@@ -367,35 +529,7 @@ test('the page responds while the ten are played, and more presses don’t start
 }) => {
   await store(page, { a: textScript('Mine', 'loop { move }') });
   await openAgainst(page, 'Sentry');
-  await page.evaluate(() => {
-    // Holds the matches back until the test says so. They are the only timers without a delay.
-    const waiting = new Map<number, () => void>();
-    const set = window.setTimeout.bind(window);
-    const clear = window.clearTimeout.bind(window);
-    let id = 0;
-    Object.assign(window, {
-      waiting,
-      setTimeout: (action: () => void, delay?: number, ...rest: unknown[]) => {
-        if (delay !== undefined) return set(action, delay, ...rest);
-        id -= 1;
-        waiting.set(id, action);
-        return id;
-      },
-      clearTimeout: (timer: number) => {
-        if (!waiting.delete(timer)) clear(timer);
-      },
-    });
-  });
-  type Held = Window & { waiting: Map<number, () => void> };
-  const waiting = () => page.evaluate(() => (window as unknown as Held).waiting.size);
-  const playOne = () =>
-    page.evaluate(() => {
-      const held = (window as unknown as Held).waiting;
-      const [first] = held;
-      if (!first) throw new Error('No match is waiting.');
-      held.delete(first[0]);
-      first[1]();
-    });
+  const { waiting, playOne } = await holdMatches(page);
   await startTest(page).click();
   await expect(status(page)).toHaveText('Playing 10 matches…');
   await expect(startTest(page)).toHaveAttribute('aria-disabled', 'true');

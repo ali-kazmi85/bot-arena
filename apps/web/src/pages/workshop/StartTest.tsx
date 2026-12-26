@@ -3,10 +3,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { newSeeds } from '../../practice/seed.ts';
 import type { PracticeSetup } from '../../practice/setup.ts';
-import { countOf, playStarts, seedsOf, STARTS, type StartTest } from '../../practice/startTest.ts';
+import {
+  countOf,
+  findBefore,
+  playStarts,
+  seedsOf,
+  STARTS,
+  type StartTest,
+} from '../../practice/startTest.ts';
 import { opponentName } from '../../practice/opponents.ts';
 import { startTests } from '../../practice/store.ts';
 import { countText, energyNote } from '../../ranked/words.ts';
+import { Room } from '../../replay/Words.tsx';
 import { sameContent, type Content, type Script } from '../../scripts/content.ts';
 import { StartMarks } from '../replays/StartMarks.tsx';
 import styles from './StartTest.module.css';
@@ -14,18 +22,20 @@ import styles from './StartTest.module.css';
 interface Shown {
   id: string;
   test: StartTest;
-  /** The version of the script before it, from the same starts. */
-  before: StartTest | null;
+  /** What the version of the script before it could be, from the same starts. */
+  earlier: StartTest[];
+  /** The one of them that it's compared with, `null` for none, or `undefined` until that is known. */
+  before: StartTest | null | undefined;
   isSaved: boolean;
 }
 
 function show(id: string): Shown | null {
   const found = startTests.find(id);
   if (!found.match) return null;
+  const earlier = startTests.earlier(id);
   return {
-    id,
-    test: found.match,
-    before: startTests.before(id),
+    ...{ id, test: found.match, earlier },
+    before: earlier.length > 0 ? undefined : null,
     isSaved: found.problem === null,
   };
 }
@@ -36,7 +46,10 @@ export function useStartTest(scriptId: string) {
     const last = startTests.last(scriptId);
     return last && show(last.id);
   });
-  const [isRunning, setIsRunning] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  /** The test that this visit ran last. It's shown once it's known what to compare it with. */
+  const [ran, setRan] = useState<Shown | null>(null);
+  const isRunning = isPlaying || ran !== null;
   const stop = useRef<(() => void) | null>(null);
   // A test that isn't done when the player leaves is dropped.
   useEffect(
@@ -46,17 +59,29 @@ export function useStartTest(scriptId: string) {
     },
     [],
   );
+  const next = ran ?? shown;
+  useEffect(() => {
+    if (isPlaying || next?.before !== undefined || !next) return undefined;
+    return findBefore(next.test, next.earlier, (before) => {
+      // Nothing of a new test has been seen yet, so it needs no room for what isn't there.
+      setShown({ ...next, before, earlier: ran && !before ? [] : next.earlier });
+      setRan(null);
+    });
+  }, [next, ran, isPlaying]);
 
   /** Plays the starts of the last test again, so that the two can be compared, or ten new ones. */
   const run = (script: Script, opponent: PracticeSetup['opponent'], starts: 'same' | 'new') => {
-    if (stop.current) return;
+    if (stop.current || ran) return;
     const last = shown ? seedsOf(shown.test) : [];
     const seeds = starts === 'same' && shown ? last : newSeeds(STARTS, last);
-    setIsRunning(true);
+    setIsPlaying(true);
     stop.current = playStarts(scriptId, script, { opponent, seeds }, (test) => {
       stop.current = null;
-      setIsRunning(false);
-      if (test) setShown(show(startTests.keep(test)));
+      setIsPlaying(false);
+      if (!test) return;
+      const now = show(startTests.keep(test));
+      if (now?.before === undefined) setRan(now);
+      else setShown(now);
     });
   };
   return { shown, isRunning, run };
@@ -98,10 +123,12 @@ export function TestResults({ shown, isRunning, content }: Props) {
     if (current?.closest('form')?.contains(document.activeElement)) {
       current.scrollIntoView({ block: 'nearest' });
     }
-  }, [isRunning, shown]);
+  }, [isRunning, test]);
 
   const note = energyNote(test?.starts.filter(({ reason }) => isWonByEnergy(reason)).length ?? 0);
   const against = test && opponentName(test.opponent);
+  const comparison = (before: StartTest) =>
+    `Before your changes, from the same starts: ${countText(countOf(before))}`;
   return (
     <div className={styles.results} ref={results}>
       <div role="status">
@@ -114,8 +141,11 @@ export function TestResults({ shown, isRunning, content }: Props) {
                 <strong>{countText(countOf(test))}</strong> against {against}
               </p>
               {note !== null && <p>{note}</p>}
-              {shown.before && (
-                <p>Before your changes, from the same starts: {countText(countOf(shown.before))}</p>
+              {shown.before ? (
+                <p>{comparison(shown.before)}</p>
+              ) : (
+                // Its place is kept, so that nothing moves below it, whatever comes.
+                shown.earlier[0] && <Room sentence={[comparison(shown.earlier[0])]} />
               )}
             </>
           )

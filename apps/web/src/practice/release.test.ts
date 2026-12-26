@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generatedMatches } from '../../../../packages/engine/test/generated.ts';
 import type { Content } from '../scripts/content.ts';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
+import { beforeIn } from './beforeIn.ts';
 import { castOf, newMatch, playAgain } from './match.ts';
 import type { OpponentId } from './opponents.ts';
 import { playStarts, STARTS, type StartTest } from './startTest.ts';
@@ -191,24 +192,24 @@ describe('the counts of a test before the player’s changes, after a release', 
     const { tests } = browser.openTab();
     const old = tests.keep(testOf(turnLeft, opponent));
     const alsoOld = tests.keep(testOf('shoot', opponent));
-    expect(tests.before(alsoOld)).toEqual(tests.find(old).match);
+    expect(beforeIn(tests, alsoOld)).toEqual(tests.find(old).match);
     const stored = [...browser.data];
     release();
     // Neither for a test from before the release, nor for one from after it.
-    expect(browser.openTab().tests.before(alsoOld)).toBeNull();
+    expect(beforeIn(browser.openTab().tests, alsoOld)).toBeNull();
     const id = tests.keep(testOf('move', opponent));
-    expect(tests.before(id)).toBeNull();
+    expect(beforeIn(tests, id)).toBeNull();
     // Nothing is lost, and the next change is compared again.
     expect([...browser.data].slice(0, stored.length)).toEqual(stored);
     const next = tests.keep(testOf(turnLeft, opponent));
-    expect(tests.before(next)).toEqual(tests.find(id).match);
+    expect(beforeIn(tests, next)).toEqual(tests.find(id).match);
   });
 
   it('are shown if it changed only a bot that the test wasn’t against', () => {
     const { tests } = new FakeBrowser().openTab();
     const old = tests.keep(testOf(turnLeft));
     change(builtInPrograms, 'charger', newSentry);
-    expect(tests.before(tests.keep(testOf('shoot')))).toEqual(tests.find(old).match);
+    expect(beforeIn(tests, tests.keep(testOf('shoot')))).toEqual(tests.find(old).match);
   });
 
   it('aren’t shown beside a test that a tab with another release ran', () => {
@@ -217,9 +218,9 @@ describe('the counts of a test before the player’s changes, after a release', 
     change(builtInPrograms, 'sentry', newSentry);
     const id = tests.keep(testOf('shoot'));
     undo.pop()?.();
-    expect(tests.before(id)).toBeNull();
+    expect(beforeIn(tests, id)).toBeNull();
     // The one before that still counts for a test of today.
-    expect(tests.before(tests.keep(testOf('move')))).toEqual(tests.find(old).match);
+    expect(beforeIn(tests, tests.keep(testOf('move')))).toEqual(tests.find(old).match);
   });
 });
 

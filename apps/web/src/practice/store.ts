@@ -1,14 +1,9 @@
+import { ENGINE_VERSION } from '@bot-arena/engine';
 import { z } from 'zod';
 import { isQuotaError, randomId, type SaveProblem } from '../scripts/store.ts';
 import { challengeSchema, isOver, type Challenge } from './challenge.ts';
 import { practiceMatchSchema, type PracticeMatch } from './match.ts';
-import {
-  goesTheSame,
-  sameScript,
-  sameStarts,
-  startTestSchema,
-  type StartTest,
-} from './startTest.ts';
+import { sameScript, sameStarts, startTestSchema, type StartTest } from './startTest.ts';
 
 /** Each match has a storage key of its own: this and its ID. */
 export const MATCH_PREFIX = 'bot-arena:practice:';
@@ -252,22 +247,25 @@ export class StartTestStore extends MatchStore<StartTest> {
   }
 
   /**
-   * The last test before this one from the same starts, but with another version of the script. If
-   * either of them would go another way today, because the game has changed, the two say nothing
-   * about what the script's changes did.
+   * The tests before this one from the same starts, but with another version of the script, the
+   * newest first. They're only for `findBefore`, since the game may have changed since. Those by
+   * another version of the engine are left out already.
    */
-  before(id: string): StartTest | null {
+  earlier(id: string): StartTest[] {
     const tests = this.all();
     const index = tests.findIndex((test) => test.id === id);
     const test = tests[index]?.found.match;
-    if (!test) return null;
-    const older = tests
+    if (test?.engineVersion !== ENGINE_VERSION) return [];
+    return tests
       .slice(index + 1)
-      .flatMap(({ found }) => (found.match?.script.id === test.script.id ? [found.match] : []));
-    const before = older.find(
-      (other) => sameStarts(other, test) && !sameScript(other, test) && goesTheSame(other),
-    );
-    return before && goesTheSame(test) ? before : null;
+      .flatMap(({ found }) => found.match ?? [])
+      .filter(
+        (other) =>
+          other.script.id === test.script.id &&
+          other.engineVersion === ENGINE_VERSION &&
+          sameStarts(other, test) &&
+          !sameScript(other, test),
+      );
   }
 }
 
