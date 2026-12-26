@@ -118,28 +118,35 @@ const entry = (
   rating: number,
   seriesPlayed: number,
   winRate: number | null,
+  [win, draw, loss]: [win: number, draw: number, loss: number],
 ): LeaderboardEntry => ({
   rank,
   player: who,
   rating,
   seriesPlayed,
   winRate,
+  record: { win, draw, loss },
   latestMatchId: seriesPlayed > 0 ? id(4, rank) : null,
 });
 
-/** The rows in `07-leaderboard.png`. */
+/** The rows in `07-leaderboard.png`, which has no wins, draws and losses. */
 const topTen = [
-  entry(1, player('glasswire'), 1341, 40, 71),
-  entry(2, player('oni_circuit'), 1318, 35, 68),
-  entry(3, player('tessellate'), 1297, 25, 66),
-  entry(4, player('hexdump'), 1276, 30, 63),
-  entry(5, player('saltflat'), 1262, 15, 64),
-  entry(6, player('bitrot'), 1251, 20, 59),
-  entry(7, deadreckon, 1237, 25, 57),
-  entry(8, rustbelt, 1233, 20, 58),
-  entry(9, nightshift, 1220, 5, 56),
-  entry(10, kilovolt, 1211, 15, 52),
+  entry(1, player('glasswire'), 1341, 40, 71, [284, 31, 85]),
+  entry(2, player('oni_circuit'), 1318, 35, 68, [238, 40, 72]),
+  entry(3, player('tessellate'), 1297, 25, 66, [165, 12, 73]),
+  entry(4, player('hexdump'), 1276, 30, 63, [189, 51, 60]),
+  entry(5, player('saltflat'), 1262, 15, 64, [96, 0, 54]),
+  entry(6, player('bitrot'), 1251, 20, 59, [118, 22, 60]),
+  entry(7, deadreckon, 1237, 25, 57, [142, 38, 70]),
+  entry(8, rustbelt, 1233, 20, 58, [116, 9, 75]),
+  entry(9, nightshift, 1220, 5, 56, [28, 6, 16]),
+  entry(10, kilovolt, 1211, 15, 52, [78, 17, 55]),
 ];
+
+const withoutRecord = (listed: LeaderboardEntry): LeaderboardEntry => {
+  const { record: _, ...others } = listed;
+  return others;
+};
 
 const invalid = (part: RequestPart, ...path: (string | number)[]) =>
   ({ error: 'invalid-request', issues: [{ part, path, problem: 'invalid' }] }) as ApiError;
@@ -320,9 +327,14 @@ export const apiExamples: Examples = {
         page: 2,
         pageSize: 10,
         total: 12,
-        entries: [entry(11, hunter, 1204, 31, 50), entry(12, player('newcomer'), 1200, 0, null)],
+        entries: [
+          entry(11, hunter, 1204, 31, 50, [155, 80, 75]),
+          entry(12, player('newcomer'), 1200, 0, null, [0, 0, 0]),
+        ],
       },
       { page: 3, pageSize: 10, total: 12, entries: [] },
+      // For a page that doesn't ask for `record`, and from a server that doesn't have it yet.
+      { page: 1, pageSize: 10, total: 12, entries: topTen.map(withoutRecord) },
     ],
     errors: { 'invalid-request': invalid('query', 'pageSize'), ...anyErrors },
   },

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ApiErrorCode } from './errors.ts';
 import { idSchema } from './fields.ts';
-import { leaderboardQuerySchema, leaderboardSchema } from './leaderboard.ts';
+import { leaderboardQuerySchema, leaderboardSchema, RECORD_HEADER } from './leaderboard.ts';
 import {
   matchesQuerySchema,
   matchListSchema,
@@ -30,6 +30,8 @@ export interface Endpoint {
   params?: z.ZodType;
   query?: z.ZodType;
   body?: z.ZodType;
+  /** What the page sends to get newer fields. A request without them is right too. */
+  headers?: Readonly<Record<string, string>>;
   /** The body is `null` if the response has none. */
   response: { status: number; body: z.ZodType };
   errors: readonly ApiErrorCode[];
@@ -175,6 +177,7 @@ export const endpoints = {
     path: '/api/leaderboard',
     access: 'public',
     query: leaderboardQuerySchema,
+    headers: { [RECORD_HEADER.name]: RECORD_HEADER.value },
     response: { status: 200, body: leaderboardSchema },
     errors: ['invalid-request', ...anyErrors],
   },

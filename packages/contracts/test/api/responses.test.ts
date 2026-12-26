@@ -44,13 +44,16 @@ describe.each(responses)('%s', (_, schema, example) => {
   const copy: unknown = structuredClone(example);
   const accepts = () => schema.safeParse(copy).success;
 
+  // `record` is only for a page that asks for it, so an answer without it is right too.
+  const isOptional = (key: string) => key === 'record';
+
   it('is refused without any one of its fields, or with another', () => {
     const accepted: string[] = [];
     for (const part of ownParts(copy)) {
       if (Array.isArray(part)) continue;
       for (const [key, value] of Object.entries(part)) {
         Reflect.deleteProperty(part, key);
-        if (accepts()) accepted.push(`without ${key}`);
+        if (accepts() && !isOptional(key)) accepted.push(`without ${key}`);
         part[key] = value;
       }
       for (const key of ['extra', 'email', 'é', '', '__proto__', 'constructor']) {
@@ -69,6 +72,7 @@ describe.each(responses)('%s', (_, schema, example) => {
     for (const part of ownParts(copy)) {
       for (const [key, value] of Object.entries(part)) {
         for (const wrong of [...wrongValues, 'x'.repeat(10_000)]) {
+          if (wrong === undefined && isOptional(key)) continue;
           part[key] = wrong;
           if (accepts()) accepted.push(`${key} = ${typeof wrong}`);
         }
@@ -132,6 +136,9 @@ describe('parts that must agree', () => {
   const boardWith = (change: object) => ({ ...board, ...change });
   const firstWith = (change: object) =>
     boardWith({ entries: [{ ...first, ...change }, ...board.entries.slice(1)] });
+
+  const recordOf = (win: number, draw: number, loss: number) =>
+    firstWith({ record: { win, draw, loss } });
 
   /** The same matches, with another ID for the first. */
   const withFirst = (all: { id: string }[] = [], id = '') =>
@@ -262,7 +269,28 @@ describe('parts that must agree', () => {
       'entries.0.seriesPlayed',
       firstWith({ latestMatchId: null }),
     ],
-    ['a win rate of 101', 'getLeaderboard', 'entries.0.winRate', firstWith({ winRate: 101 })],
+    ['a match too few', 'getLeaderboard', 'entries.0.record', recordOf(284, 31, 84)],
+    ['a match too many', 'getLeaderboard', 'entries.0.record', recordOf(284, 32, 85)],
+    [
+      'wins that make another win rate',
+      'getLeaderboard',
+      'entries.0.winRate',
+      recordOf(280, 35, 85),
+    ],
+    ['a negative count', 'getLeaderboard', 'entries.0.record.loss', recordOf(284, 117, -1)],
+    [
+      'a record without its draws',
+      'getLeaderboard',
+      'entries.0.record.draw',
+      firstWith({ record: { win: 284, loss: 116 } }),
+    ],
+    [
+      'a win rate of 101',
+      'getLeaderboard',
+      'entries.0.winRate',
+      // With one, it would be wrong for its record too.
+      firstWith({ winRate: 101, record: undefined }),
+    ],
     ['a rating with a fraction', 'getLeaderboard', 'entries.0.rating', firstWith({ rating: 1.5 })],
   ])('refuses %s', (_, name, path, body) => {
     const schema: Endpoint['response']['body'] = endpoints[name].response.body;

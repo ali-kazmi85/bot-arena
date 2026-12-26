@@ -46,6 +46,21 @@ it('sends an ID in the address, and a body as JSON', async () => {
   ]);
 });
 
+it('asks for the wins, draws and losses of the leaderboard, and for nothing new elsewhere', async () => {
+  for (const name of names) {
+    let headers: unknown;
+    const ask = createAsk((_, init) => {
+      headers = init.headers;
+      return Promise.resolve(json({}, 200));
+    });
+    await ask(name, name === 'submitVersion' ? { body: {} } : {});
+    expect(headers, name).toEqual({
+      ...(name === 'getLeaderboard' && { 'bot-arena-include': 'record' }),
+      ...(name === 'submitVersion' && { 'content-type': 'application/json' }),
+    });
+  }
+});
+
 it('takes anything else for no answer, whatever it is', async () => {
   const [version] = apiExamples.getVersion.success;
   const strange: [string, () => Response | Promise<Response>][] = [
