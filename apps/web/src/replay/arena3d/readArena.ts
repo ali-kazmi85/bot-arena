@@ -188,8 +188,8 @@ export function readArena(scene: Object3D, camera: Camera, token: (name: string)
     walls: walls.map(cellOf),
     bots,
     effects,
-    /** Around the rays of each hit on the screen. */
-    hitOutlines: shown('hit').map((hit) => around(linesOf(find('tone', hit)).flat())),
+    /** Around each ray of each hit on the screen. */
+    rayOutlines: shown('hit').map((hit) => linesOf(find('tone', hit)).map(around)),
     camera: {
       /** In degrees: from the south over the east, and up from the floor. */
       turn: toDegrees(Math.atan2(eastward, southward)),

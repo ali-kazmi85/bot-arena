@@ -15,34 +15,71 @@ export interface Size {
 }
 type Two<T> = readonly [T, T];
 
+/** A bot and what belongs to it, in the same pixels as all of a situation. */
+export interface Surroundings {
+  /** The middle of the bot. */
+  x: number;
+  y: number;
+  /** How far from there the rays of a hit go, whether or not there is one. The bot is inside. */
+  reach: number;
+  /** Its health, and rays that go further. */
+  parts: readonly Box[];
+}
+
 /** What is on the screen at the end of a turn, in pixels from any point that stays in place. */
 export interface Situation {
-  /** Around each bot, its health and the rays of a hit, whether or not there is one. */
-  bots: Two<Box>;
+  bots: Two<Surroundings>;
   energy: readonly Box[];
   /** What can be seen. No name is cut off by its edge. */
   stage: Box;
 }
 
-/** The place of each name around its bot, as an index in the list of `placesAround`. */
-type Places = Two<number>;
+/** From the middle of a bot to the middle of its name. */
+interface Offset {
+  x: number;
+  y: number;
+}
 
-const GAP = 2;
 /**
- * How bad each square pixel of a name over these is. One step down the list of places is 1. Nothing
- * outweighs a name or a bot, and a name may be over a corner of some energy.
+ * How bad things are, next to a name that is one pixel further from its bot than it could be. Whose
+ * name it is comes first, and then what a name mustn't cover.
  */
-const COVERS = { name: 100_000, bot: 100_000, energy: 5 };
-/** The same on the way from one turn to the next, which is over in a moment. */
-const PASSES = 100;
-/** Going to another place around the bot. Names only do that if they would be in the way. */
-const CHANGE = 500;
-/** When to look between two turns, as a share of the way. */
-const BETWEEN = [0.25, 0.5, 0.75];
+const COSTS = {
+  /** For each pixel that the name is nearer to the other bot than to its own. */
+  mixedUp: 10_000,
+  /** For each square pixel over the other name, or over the health of a bot. */
+  covered: 2000,
+  /** For each pixel that the name isn't clearly nearer to its own bot. */
+  unclear: 1000,
+  /** For each pixel into the room for the rays of a hit. */
+  inRays: 300,
+  /** For two names that meet on the way to their places, at each of the moments looked at. */
+  meeting: 100,
+  /** For each square pixel over energy. */
+  energy: 0.15,
+  /** For each pixel away from the place right above the bot. */
+  notAbove: 0.12,
+  /** For leaving a place around the bot, and for each pixel on the way to another. */
+  leaving: 60,
+  moving: 0.3,
+};
+/** How many times as far a name has to be from the other bot as from its own. */
+const CLEARLY = 1.2;
+/** Moments on the way, as shares of it. */
+const ON_THE_WAY = [0.25, 0.5, 0.75];
+/** Between the two names. */
+const GAP = 3;
+/** How many places around a bot are looked at, and how far out, as a share of the nearest ones. */
+const PLACES = 36;
+const RINGS = [1, 1.3, 1.7, 2.3];
 
 const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+/** From a point to the nearest one of a box. */
+export const distanceTo = ({ left, top, right, bottom }: Box, { x, y }: Offset) =>
+  Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
 
 /** Part of the way from one box to another. */
 export function between(from: Box, to: Box, share: number): Box {
@@ -63,95 +100,149 @@ export function inside(box: Box, stage: Box): Box {
   return { left, top, right: left + width, bottom: top + height };
 }
 
-/** The places for a name around its bot, from the best. */
-function placesAround(bot: Box, { width, height }: Size, stage: Box): Box[] {
-  const [middle, center] = [(bot.left + bot.right) / 2, (bot.top + bot.bottom) / 2];
-  const above = bot.top - GAP - height;
-  const below = bot.bottom + GAP;
-  const [before, after] = [bot.left - GAP - width, bot.right + GAP];
-  const corners: [left: number, top: number][] = [
-    [middle - width / 2, above],
-    [before, center - height / 2],
-    [after, center - height / 2],
-    [middle - width / 2, below],
-    [before, above],
-    [after, above],
-    [before, below],
-    [after, below],
-  ];
-  return corners.map(([left, top]) =>
-    inside({ left, top, right: left + width, bottom: top + height }, stage),
-  );
+/**
+ * Places for the middle of a name, evenly spread around its bot from right above it. All are as far
+ * from the bot, so that the name just leaves the rays of a hit their room.
+ */
+function ring({ width, height }: Size, reach: number): Offset[] {
+  const [across, down] = [width / 2, height / 2];
+  const corner = (Math.PI / 2) * reach;
+  const around = 4 * (across + down + corner);
+  return Array.from({ length: PLACES }, (_, index) => {
+    // Along a quarter: over the name's half, around its corner, and down its side.
+    const along = (index / PLACES) * around;
+    const quarter = Math.floor(along / (around / 4));
+    const rest = along - quarter * (around / 4);
+    const way = quarter % 2 === 0 ? rest : around / 4 - rest;
+    const turn = Math.min(Math.max((way - across) / reach, 0), Math.PI / 2);
+    const x = Math.min(way, across) + Math.sin(turn) * reach;
+    const y = -Math.cos(turn) * reach - down + Math.max(way - across - corner, 0);
+    return { x: quarter < 2 ? x : -x, y: quarter === 0 || quarter === 3 ? y : -y };
+  });
 }
 
-interface Settled {
-  situation: Situation;
-  places: Places;
-  boxes: Two<Box>;
-}
+type Settled = Two<Offset>;
 
-/** The best places at the end of a turn, after those at its start. */
-function settle(situation: Situation, names: Two<Size>, last: Settled | undefined): Settled {
-  const { bots, energy, stage } = situation;
-  const onBots = (box: Box, around: Two<Box>) => overlap(box, around[0]) + overlap(box, around[1]);
-  const midway = BETWEEN.map((share) => ({
-    share,
-    bots:
-      last && ([0, 1] as const).map((bot) => between(last.situation.bots[bot], bots[bot], share)),
-  }));
-  const optionsFor = (bot: 0 | 1) =>
-    placesAround(bots[bot], names[bot], stage).map((box, place) => {
-      const passed = midway.flatMap(({ share, bots: around }) => {
-        const [a, b] = around ?? [];
-        return last && a && b
-          ? [{ box: between(last.boxes[bot], box, share), around: [a, b] as const }]
-          : [];
-      });
-      const isMoved = last !== undefined && last.places[bot] !== place;
-      const cost =
-        place +
-        (isMoved ? CHANGE : 0) +
-        onBots(box, bots) * COVERS.bot +
-        energy.reduce((sum, gem) => sum + overlap(box, gem), 0) * COVERS.energy +
-        passed.reduce((sum, way) => sum + onBots(way.box, way.around), 0) * PASSES;
-      return { box, place, cost, passed };
-    });
-  const forB = optionsFor(1);
-  let best: { cost: number; settled: Settled } | null = null;
-  for (const a of optionsFor(0)) {
+const boxAt = (bot: Offset, { width, height }: Size, { x, y }: Offset): Box => ({
+  left: bot.x + x - width / 2,
+  top: bot.y + y - height / 2,
+  right: bot.x + x + width / 2,
+  bottom: bot.y + y + height / 2,
+});
+
+/**
+ * The best places for both names. `last` is where they were before, if they were anywhere: a name
+ * goes to another side only if that is clearly better. `from` is where they glide from, if they do.
+ */
+function settle(
+  { bots, energy, stage }: Situation,
+  names: Two<Size>,
+  last?: Settled,
+  from?: Two<Box>,
+): Settled {
+  const optionsFor = (which: 0 | 1) => {
+    const [bot, other, name] = [bots[which], bots[which === 0 ? 1 : 0], names[which]];
+    const before = last?.[which];
+    const places = RINGS.flatMap((share) => ring(name, bot.reach * share));
+    const above = -bot.reach - name.height / 2;
+    return [...(before ? [before] : []), ...places]
+      .map((place) => {
+        const box = inside(boxAt(bot, name, place), stage);
+        const x = (box.left + box.right) / 2 - bot.x;
+        const y = (box.top + box.bottom) / 2 - bot.y;
+        const [own, others] = [distanceTo(box, bot), distanceTo(box, other)];
+        // A name over both bots would be as near to one as to the other.
+        const far = Math.max(own, bot.reach);
+        const covered = [...bot.parts, ...other.parts].reduce(
+          (sum, part) => sum + overlap(box, part),
+          0,
+        );
+        const moved = before ? Math.hypot(x - before.x, y - before.y) : 0;
+        const cost =
+          Math.max(far - others, 0) * COSTS.mixedUp +
+          Math.max(far * CLEARLY - others, 0) * COSTS.unclear +
+          covered * COSTS.covered +
+          (Math.max(bot.reach - own - 0.01, 0) + Math.max(other.reach - others - 0.01, 0)) *
+            COSTS.inRays +
+          energy.reduce((sum, gem) => sum + overlap(box, gem), 0) * COSTS.energy +
+          Math.max(own - bot.reach, 0) +
+          Math.hypot(x, y - above) * COSTS.notAbove +
+          (moved > 1 ? COSTS.leaving + moved * COSTS.moving : 0);
+        return { place: { x, y }, box, cost };
+      })
+      .sort((a, b) => a.cost - b.cost);
+  };
+  const [forA, forB] = [optionsFor(0), optionsFor(1)];
+  let best: { cost: number; places: Settled } | null = null;
+  for (const a of forA) {
+    if (best && a.cost + (forB[0]?.cost ?? 0) >= best.cost) break;
+    const wide = {
+      left: a.box.left - GAP,
+      top: a.box.top - GAP,
+      right: a.box.right + GAP,
+      bottom: a.box.bottom + GAP,
+    };
     for (const b of forB) {
-      let cost = a.cost + b.cost;
-      if (best && cost >= best.cost) continue;
-      cost += overlap(a.box, b.box) * COVERS.name;
-      a.passed.forEach(({ box }, index) => {
-        const other = b.passed[index];
-        if (other) cost += overlap(box, other.box) * PASSES;
-      });
-      if (best && cost >= best.cost) continue;
-      best = {
-        cost,
-        settled: { situation, places: [a.place, b.place], boxes: [a.box, b.box] },
-      };
+      if (best && a.cost + b.cost >= best.cost) break;
+      const meetings = from
+        ? ON_THE_WAY.filter(
+            (share) => overlap(between(from[0], a.box, share), between(from[1], b.box, share)) > 0,
+          ).length
+        : 0;
+      const cost =
+        a.cost + b.cost + overlap(wide, b.box) * COSTS.covered + meetings * COSTS.meeting;
+      if (!best || cost < best.cost) best = { cost, places: [a.place, b.place] };
     }
   }
   if (!best) throw new Error('A name has no place.');
-  return best.settled;
+  return best.places;
 }
 
+type SituationAt = (turn: number) => Situation;
+
 /**
- * Finds where to write the two names after each turn, so that they don't cover each other, a bot, its
- * health or, if it can be helped, energy. A name stays where it is around its bot until it would be
- * in the way there, so that it doesn't jump from side to side as the bots move. It never knows what
- * comes after a turn, which could give away something that is still a secret.
+ * Finds where to write the two names after each turn. A name is clearly nearer to its own bot than to
+ * the other one, unless it's so wide that a small arena has no such place. It doesn't cover the other
+ * name, health or the rays of a hit and, if it can be helped, no energy. It stays where it is around
+ * its bot until that wouldn't do any more. It never knows what comes after a turn, which could give
+ * away something that is still a secret.
  */
-export function placeNames(situationAt: (turn: number) => Situation, names: Two<Size>) {
-  const settled: Settled[] = [];
-  return (turn: number): Two<Box> => {
-    for (let next = settled.length; next <= turn; next += 1) {
-      settled.push(settle(situationAt(next), names, settled[next - 1]));
+export function placeNames(
+  situationAt: SituationAt,
+  names: Two<Size>,
+  /** Places that are known already, by turn. */
+  settled = new Map<number, Settled>(),
+) {
+  const boxesAt = (turn: number, [a, b]: Settled): Two<Box> => {
+    const { bots } = situationAt(turn);
+    return [boxAt(bots[0], names[0], a), boxAt(bots[1], names[1], b)];
+  };
+  const placesAfter = (turn: number): Settled => {
+    let known = turn;
+    while (known > 0 && !settled.has(known)) known -= 1;
+    let places = settled.get(known) ?? settle(situationAt(known), names);
+    settled.set(known, places);
+    for (let next = known + 1; next <= turn; next += 1) {
+      places = settle(situationAt(next), names, places, boxesAt(next - 1, places));
+      settled.set(next, places);
     }
-    const found = settled[turn];
-    if (!found) throw new RangeError(`There is no turn ${turn}.`);
-    return found.boxes;
+    return places;
+  };
+  return {
+    after: (turn: number): Two<Box> => boxesAt(turn, placesAfter(turn)),
+    /**
+     * The same names seen in another way, while this turn is shown. They stay where they are around
+     * their bots if they can, so they don't jump about while a player turns the camera.
+     */
+    turned: (turn: number, seenAt: SituationAt) =>
+      placeNames(
+        seenAt,
+        names,
+        new Map(
+          [turn - 1, turn]
+            .filter((shown) => shown >= 0)
+            .map((shown) => [shown, settle(seenAt(shown), names, settled.get(shown))]),
+        ),
+      ),
   };
 }

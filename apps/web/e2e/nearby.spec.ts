@@ -1,29 +1,16 @@
 // Bots close to each other: both names and both health bars can be read, in both viewers and with
 // every camera, also during a hit, and names don't jump about.
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { arena1, type EventLog, type MatchEvent } from '../../../packages/contracts/src/index.ts';
 import { playMatch } from '../../../packages/engine/src/index.ts';
 import { builtInPrograms } from '../../../packages/script/src/index.ts';
 import { at, testLog, testTrace, type TestTurn } from '../src/replay/testMatch.ts';
+import { cameraButton, measure, problemsOf, showOpen as show } from './arenaNames.ts';
 import { colorsAt, distance } from './page.ts';
-import { arena, button, goTo, names, test, type Shown } from './replayPage.ts';
+import { button, goTo, names, test } from './replayPage.ts';
 
 const YELLOW = 'rgb(255, 225, 74)';
 const PINK = 'rgb(255, 92, 147)';
-
-type View = '3D arena' | '2D grid';
-async function show(page: Page, shown: Pick<Shown, 'log' | 'cast' | 'traces'>, view: View) {
-  await page.evaluate(
-    ([props, chosen]) => {
-      window.replay.show(props, chosen);
-    },
-    [{ kind: 'practice' as const, start: { turn: 0, seen: 0 }, ...shown }, view] as const,
-  );
-  await arena(page).waitFor();
-  await page.evaluate(() => {
-    scrollTo(0, 0);
-  });
-}
 
 const isWall = (x: number, y: number) => arena1.walls.some((wall) => wall.x === x && wall.y === y);
 const isFree = ({ x, y }: { x: number; y: number }) =>
@@ -77,76 +64,11 @@ const traces = {
   ),
 };
 
-interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-/** What there is on the screen: the arena, and each bot's name, health and rays, in pixels. */
-const measure = (page: Page) =>
-  page.evaluate(() => {
-    const stage = document.querySelector('[role=img]');
-    if (!stage) throw new Error('There is no arena.');
-    const plain = ({ left, top, right, bottom }: DOMRect) => ({ left, top, right, bottom });
-    const around = stage.getBoundingClientRect();
-    const labels = [...stage.querySelectorAll('bdi')].map((label) =>
-      plain(label.getBoundingClientRect()),
-    );
-    const isDrawn = stage.querySelector('canvas') !== null;
-    const drawn = isDrawn ? window.replay.arena.read().drawn : null;
-    const toPixels = (box: Box): Box => ({
-      left: around.left + ((box.left + 1) / 2) * around.width,
-      right: around.left + ((box.right + 1) / 2) * around.width,
-      top: around.top + ((1 - box.top) / 2) * around.height,
-      bottom: around.top + ((1 - box.bottom) / 2) * around.height,
-    });
-    const bars = ['A', 'B'].map((id) => stage.querySelector(`[data-part=bars-${id}]`));
-    const flat = [...stage.querySelectorAll('[data-part=hit]')].map((hit) =>
-      plain(hit.getBoundingClientRect()),
-    );
-    return {
-      // The 2D grid's names may be beside the grid, in the same window.
-      stage: plain((isDrawn ? stage : (stage.parentElement ?? stage)).getBoundingClientRect()),
-      names: labels,
-      health: drawn
-        ? drawn.bots.map(({ outlines }) => toPixels(outlines.health))
-        : bars.map((row) => plain((row ?? stage).getBoundingClientRect())),
-      rays: drawn ? drawn.hitOutlines.map(toPixels) : flat,
-    };
-  });
-
-const overlap = (a: Box, b: Box) =>
-  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
-  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
-/** Everything that would be in the way of reading the names and the bars. */
-function problemsOf({ stage, names: labels, health, rays }: Awaited<ReturnType<typeof measure>>) {
-  const texts = [
-    ...labels.map((box, index) => ({ what: `name ${index}`, box })),
-    ...health.map((box, index) => ({ what: `health ${index}`, box })),
-  ];
-  const problems = texts.flatMap(({ what, box }, index) => [
-    ...(box.left < stage.left - 0.5 || box.right > stage.right + 0.5 ? [`${what} is cut off`] : []),
-    ...(box.top < stage.top - 0.5 || box.bottom > stage.bottom + 0.5 ? [`${what} is cut off`] : []),
-    ...texts
-      .slice(index + 1)
-      .filter((other) => overlap(box, other.box))
-      .map((other) => `${what} is over ${other.what}`),
-  ]);
-  // The rays are around the bots, and the 3D bars are over them on purpose.
-  for (const box of labels) {
-    if (rays.some((ray) => overlap(box, ray))) problems.push('a name is in the rays of a hit');
-  }
-  return problems;
-}
-
 const casts = {
   'usual names': { names, you: 'A' as const },
   'long names': { names: { A: 'W'.repeat(20), B: 'M'.repeat(20) } },
   'two equal names': { names: { A: 'Hunter', B: 'Hunter' } },
 };
-const cameraButton = (page: Page, name: RegExp) =>
-  page.getByRole('group', { name: 'Camera' }).getByRole('button', { name });
 /** The keys to press with Shift and how often, for each angle after the one before it. */
 const TURNS = [
   { around: 0, up: 0 },
@@ -196,6 +118,19 @@ for (const size of ['1280x800', '390x844']) {
     }
   }
 }
+
+test('the bars of the 2D grid are at least 4 pixels high in the smallest window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await show(page, { log: close, cast: casts['usual names'] }, '2D grid');
+  const heights = await page
+    .locator('[data-part^=bars-] rect:not(:first-child)')
+    .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().height));
+  expect(heights).toHaveLength(6);
+  // Its outline is half outside of this.
+  expect(Math.min(...heights)).toBeGreaterThan(3.4);
+});
 
 for (const view of ['3D arena', '2D grid'] as const) {
   test(`every bar has its color on the screen while both bots are hit, in the ${view}`, async ({

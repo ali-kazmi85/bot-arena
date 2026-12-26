@@ -1,4 +1,4 @@
-import { GRID_SIZE, type ArenaMap, type BotId, type Cell } from '@bot-arena/contracts';
+import { GRID_SIZE, MAX_HEALTH, type ArenaMap, type BotId, type Cell } from '@bot-arena/contracts';
 import { memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BotName } from './BotName.tsx';
 import { describeState, isTriangle } from './cast.ts';
@@ -46,6 +46,22 @@ function BotShape({ triangle, destroyed }: { triangle: boolean; destroyed: boole
           <path className={styles.front} data-part="front" d="M0 -.19L.17 .02M0 -.19L-.17 .02" />
         </>
       )}
+    </g>
+  );
+}
+
+/** Three bars over a bot, inside its cell, where no other bot's name or body can be. */
+function HealthBars({ bot, health, triangle }: { bot: BotId; health: number; triangle: boolean }) {
+  return (
+    <g className={triangle ? styles.you : styles.opponent} data-part={`bars-${bot}`}>
+      <rect className={styles.plate} x="-.46" y="-.52" width=".92" height=".23" />
+      {Array.from({ length: MAX_HEALTH }, (_, index) => (
+        <rect
+          key={index}
+          className={index < health ? styles.full : styles.empty}
+          {...{ x: -0.42 + index * 0.29, y: -0.48, width: 0.26, height: 0.15 }}
+        />
+      ))}
     </g>
   );
 }
@@ -108,13 +124,13 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
 
   const { log } = replay;
   const { room, stage, grid, names } = useGridRoom();
-  const namesAfter = useMemo(
+  const places = useMemo(
     () => room && placeNames((at) => gridSituation(log, at, room), room.names),
     [log, room],
   );
   const placeOf = (index: 0 | 1) => {
-    if (!namesAfter) return { visibility: 'hidden' } as const;
-    const [start, end] = [namesAfter(Math.max(turn - 1, 0)), namesAfter(turn)];
+    if (!places) return { visibility: 'hidden' } as const;
+    const [start, end] = [places.after(Math.max(turn - 1, 0)), places.after(turn)];
     const { left, top } = between(start[index], end[index], phase.move);
     return { transform: `translate(${left}px, ${top}px)` };
   };
@@ -149,12 +165,16 @@ export function GridViewer({ replay, playback, cast, showSensors }: ViewerProps)
           {effects.map((effect, index) => (
             <EffectShape key={`${turn} ${index}`} {...{ effect, isYellow }} />
           ))}
+          {bots.map(({ id, x, y, health }) => (
+            <g key={id} transform={middle({ x, y })}>
+              <HealthBars bot={id} health={health} triangle={isYellow(id)} />
+            </g>
+          ))}
         </svg>
         {([0, 1] as const).map((index) => {
-          const { id, health } = bots[index];
-          const place = placeOf(index);
+          const { id } = bots[index];
           return (
-            <BotName key={id} ref={names[index]} bot={id} {...{ cast, health }} style={place} />
+            <BotName key={id} ref={names[index]} bot={id} cast={cast} style={placeOf(index)} />
           );
         })}
       </div>

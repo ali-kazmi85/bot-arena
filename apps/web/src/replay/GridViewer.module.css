@@ -94,3 +94,19 @@
 [data-destroyed] .front {
   stroke: currentColor;
 }
+
+/* Keeps the bars apart from what is behind them. */
+.plate {
+  fill: var(--color-background);
+}
+
+.full,
+.empty {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0.03;
+}
+
+.empty {
+  fill: var(--color-background);
+}

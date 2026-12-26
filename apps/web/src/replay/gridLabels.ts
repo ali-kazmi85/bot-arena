@@ -3,14 +3,11 @@ import type { Box, Situation, Size } from './labels.ts';
 import { stateAt } from './openReplay.ts';
 
 /**
- * How far the rays of a hit go to each side of a bot's middle, in cells. A name leaves them their
- * room at any time. Otherwise it would move for a hit, even before that is told. The energy that
- * rises beside a bot which has just taken it fits in there too.
+ * How far the rays of a hit go from a bot's middle, in cells. A name leaves them their room at any
+ * time. Otherwise it would move for a hit, even before that is told.
  */
-const RAYS = 0.73;
-const around = (reach: number): Box => ({ left: -reach, top: -reach, right: reach, bottom: reach });
-const BOT = around(RAYS);
-const ENERGY = around(0.3);
+const RAYS = 0.7;
+const ENERGY: Box = { left: -0.3, top: -0.3, right: 0.3, bottom: 0.3 };
 
 /** What the 2D grid has room for, in pixels from the grid's top left. */
 export interface GridRoom {
@@ -28,8 +25,14 @@ export function gridSituation(log: EventLog, turn: number, { cell, stage }: Grid
     right: (x + 0.5 + right) * cell,
     bottom: (y + 0.5 + bottom) * cell,
   });
+  const around = ({ x, y }: Cell) => ({
+    x: (x + 0.5) * cell,
+    y: (y + 0.5) * cell,
+    reach: RAYS * cell,
+    parts: [],
+  });
   return {
-    bots: [boxOf(bots[0], BOT), boxOf(bots[1], BOT)],
+    bots: [around(bots[0]), around(bots[1])],
     energy: pickups.map((pickup) => boxOf(pickup, ENERGY)),
     stage,
   };

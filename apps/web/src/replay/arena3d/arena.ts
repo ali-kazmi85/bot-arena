@@ -100,7 +100,7 @@ export function openArena({ host, names, log, map, yellow, onLost }: Options) {
     let shown: { turn: number; view: TurnView; phase: Phase; picture: Picture; seen: Seen } | null =
       null;
     /** Where the names are after each turn, for this camera and this size. */
-    let namesAfter: ReturnType<typeof placesFor> | null = null;
+    let places: ReturnType<typeof placeNames> | null = null;
     /** `null` while there is no room to draw in. */
     let stage: Size | null = null;
     const sizeOf = (name: HTMLElement) => ({
@@ -112,24 +112,23 @@ export function openArena({ host, names, log, map, yellow, onLost }: Options) {
     const frame = (at: Cell | null, { angle }: Seen, on: Size) =>
       at ? follow(camera, on, at) : fit(camera, on, angle.tilt);
 
-    /** In pixels from the middle of the arena, so that names go with the bots when the camera moves. */
-    const placesFor = (seen: Seen, on: Size) =>
-      placeNames(
-        (turn) => {
-          const state = stateAt(log, turn);
-          const cell = frame(seen.follow && botIn(state, seen.follow.bot), seen, on);
-          const orbit = seen.isOrbit ? seen.angle.tilt : undefined;
-          return situationOf(state, { camera, cell, stage: on, orbit });
-        },
-        [sizeOf(names[0]), sizeOf(names[1])],
-      );
+    /**
+     * What names have to stay clear of after a turn, in pixels from the middle of the arena, so that
+     * they go with the bots when the camera moves.
+     */
+    const situationIn = (seen: Seen, on: Size) => (turn: number) => {
+      const state = stateAt(log, turn);
+      const cell = frame(seen.follow && botIn(state, seen.follow.bot), seen, on);
+      const orbit = seen.isOrbit ? seen.angle.tilt : undefined;
+      return situationOf(state, { camera, cell, stage: on, orbit });
+    };
 
     const draw = () => {
       if (!shown || !stage) return;
       const { turn, view, phase, picture, seen } = shown;
       const { width, height } = stage;
-      namesAfter ??= placesFor(seen, stage);
-      const [start, end] = [namesAfter(Math.max(turn - 1, 0)), namesAfter(turn)];
+      places ??= placeNames(situationIn(seen, stage), [sizeOf(names[0]), sizeOf(names[1])]);
+      const [start, end] = [places.after(Math.max(turn - 1, 0)), places.after(turn)];
       const cell = frame(seen.follow && followedAt(view, seen.follow), seen, stage);
       arena.setCell(cell);
       renderer.render(arena.scene, camera);
@@ -147,7 +146,7 @@ export function openArena({ host, names, log, map, yellow, onLost }: Options) {
     };
 
     const resize = () => {
-      namesAfter = null;
+      places = null;
       const { clientWidth: width, clientHeight: height } = host;
       stage = width > 0 && height > 0 ? { width, height } : null;
       if (!stage) return;
@@ -181,7 +180,10 @@ export function openArena({ host, names, log, map, yellow, onLost }: Options) {
           last?.angle === seen.angle &&
           last.isOrbit === seen.isOrbit &&
           last.follow?.bot === seen.follow?.bot;
-        if (!isSameCamera) namesAfter = null;
+        const isTurned = last?.isOrbit === true && seen.isOrbit;
+        if (isTurned && !isSameCamera && stage) {
+          places = places?.turned(turn, situationIn(seen, stage)) ?? null;
+        } else if (!isSameCamera) places = null;
         shown = { turn, view, phase, picture: pictureOf(view, phase), seen };
         arena.show(shown.picture, seen.isOrbit);
         draw();

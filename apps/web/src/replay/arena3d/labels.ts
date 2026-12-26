@@ -8,16 +8,17 @@ import { MIDDLE } from './effects.ts';
 import { placeOf } from './place.ts';
 
 /**
- * How far the rays of a hit and their dark edge go to each side of a bot's middle, in cells. A name
- * leaves them their room at any time. Otherwise it would move for a hit, even before that is told. The
- * energy that rises beside a bot which has just taken it fits in there too.
+ * How far the rays of a hit go from a bot's middle, in cells. A name leaves them their room at any
+ * time. Otherwise it would move for a hit, even before that is told.
  */
-const RAYS = { across: 0.985, down: 0.945 };
+const REACH = 0.94;
+/** The two rays beside a bot's health go further. From the bot's middle, on either side. */
+const UPPER_RAY = { from: 0.38, to: 0.7, bottom: -0.57, top: -0.91 };
 /** What energy covers on the screen, in cells from the middle of its own, at the overhead angle. */
 const ENERGY: Box = { left: -0.33, top: -0.82, right: 0.33, bottom: 0 };
 
-/** From the middle of a bot's health to its end, and from the bot's middle to over its health. */
-const HEALTH = { across: 0.42, up: 1.25 };
+/** A bot's health, from the middle of the bot's floor and of the health itself. */
+const HEALTH = { across: 0.42, bottom: -1, top: -1.25 };
 
 interface Picture {
   camera: OrthographicCamera;
@@ -48,21 +49,28 @@ export function situationOf(
     orbit === undefined
       ? { A: NOT_ASIDE, B: NOT_ASIDE }
       : { A: asideOf(a, b, camera.quaternion), B: asideOf(b, a, camera.quaternion) };
-  const boxOf = (bot: MatchState['bots'][number]) => {
+  const up = MIDDLE * Math.cos(tilt);
+  const surroundingsOf = (bot: MatchState['bots'][number]) => {
     const { health } = asides[bot.id];
-    const up = MIDDLE * Math.cos(tilt);
-    return around(bot, {
-      left: Math.min(-RAYS.across, health - HEALTH.across),
-      right: Math.max(RAYS.across, health + HEALTH.across),
-      top: -Math.max(up + RAYS.down, HEALTH.up),
-      bottom: RAYS.down - up,
-    });
+    const { x, y } = project(camera, placeOf(bot), stage);
+    const { from, to } = UPPER_RAY;
+    const ray = { top: UPPER_RAY.top - up, bottom: UPPER_RAY.bottom - up };
+    return {
+      x: leftmost + x,
+      y: topmost + y - up * cell,
+      reach: REACH * cell,
+      parts: [
+        { ...HEALTH, left: health - HEALTH.across, right: health + HEALTH.across },
+        { ...ray, left: from, right: to },
+        { ...ray, left: -to, right: -from },
+      ].map((part) => around(bot, part)),
+    };
   };
   // From higher up, what floats over the floor is closer to its cell on the screen.
   const sunk = (Math.cos(OVERHEAD.tilt) - Math.cos(tilt)) / 2;
   const gem = { ...ENERGY, top: ENERGY.top + sunk, bottom: ENERGY.bottom + sunk };
   return {
-    bots: [boxOf(a), boxOf(b)],
+    bots: [surroundingsOf(a), surroundingsOf(b)],
     energy: pickups.map((pickup) => around(pickup, gem)),
     stage: {
       left: leftmost,
