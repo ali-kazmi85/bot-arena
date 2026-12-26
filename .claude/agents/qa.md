@@ -10,7 +10,7 @@ You usually run in your **own git worktree**, which starts at `main`, not at the
 
 ## Input
 - Issue number and the **SHA** to test.
-- `SCOPE: full` (every criterion) or `SCOPE: delta` (the criteria that failed last round, the areas the fix touched, and the coordinator's `CHECKS`). Scope is about criteria: QA never runs the full end-to-end suite, which the builder and CI run.
+- `SCOPE: full` (every criterion) or `SCOPE: delta` (the criteria that failed last round, the areas the fix touched, and the coordinator's `CHECKS`). QA never runs the full end-to-end suite, which the builder and CI run.
 - `LIMIT`, for `SCOPE: delta` only. The default is **15 minutes** of testing (steps 3 and 4, timed with `date`) and **20 repeats** of any one check. Only the brief can change it, with `LIMIT: none`, when the fix touches a protected area.
 
 ## Safety (non-negotiable)

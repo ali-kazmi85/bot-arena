@@ -167,18 +167,37 @@ it('opens one draft PR in round 1, and sends a CI failure on with the round’s 
   expect(skill.match(/`gh pr create /g)).toHaveLength(1);
   expectInOrder(verify, [
     '`git push -u origin HEAD`',
-    '**Have a draft PR** from round 1',
-    '`gh pr list --head <branch> --state open',
+    'from round 1',
+    '`gh pr list --head <branch> ',
+    'isCrossRepository',
     '`gh pr create --draft ',
-    'CI failure is one of the round',
-    "doesn't count towards the 3 attempts of step 4",
+    "one of the round's findings",
+    "doesn't count",
     'Each round:',
-    '1. Push, with a draft PR (above), then launch',
-    '**The round passes** when QA is `PASS`, the reviewer is `APPROVE` and CI has passed',
+    '1. Push',
+    '3. **The round passes**',
+    'CI has passed',
     '4. Otherwise route findings to the builder',
-    'a CI failure with its log',
-    'CI has finished **and** the builder has reported',
+    'a CI failure',
+    'CI has finished',
   ]);
+});
+
+it('re-runs a CI failure that the branch didn’t cause, instead of spending a round or an attempt', () => {
+  const verify = part('## 3.', '## 4.');
+  const [rule = ''] = /^- \*\*If the branch didn't cause it:\*\*.*$/m.exec(verify) ?? [];
+
+  expectInOrder(rule, [
+    'commits nothing',
+    're-run CI',
+    'instead of starting a round or counting an attempt',
+    'File an issue',
+    'after 3 re-runs',
+    '**Blocked**',
+  ]);
+  expect(verify).toContain('`gh run rerun <id> --failed`');
+  expect(verify).toContain('latest CI result stands');
+  expect(read('.claude/agents/builder.md')).toMatch(/didn't cause a CI failure .* under NOTES/);
 });
 
 it('merges only after CI has passed on the final commit and the PR is ready', () => {
@@ -186,8 +205,11 @@ it('merges only after CI has passed on the final commit and the PR is ready', ()
   expectInOrder(part('## 4.', '### 4b.'), [
     '`git push -u origin HEAD`',
     '`gh pr edit <pr> ',
-    '**CI must pass on the final commit before anything below:**',
+    'CI must pass on the final commit before anything below',
     'Max 3 attempts',
+    'Each fix made in this step is checked too, before anything below',
+    'light re-check',
+    'otherwise a review',
     '`gh pr ready <pr>`',
     'Factory and contract changes wait for a human',
     '`gh pr merge ',
@@ -198,6 +220,7 @@ it('keeps the draft PR of a blocked run for the next one', () => {
   expectInOrder(part('## Blocked'), [
     "Don't open a PR",
     'leave it open, as a draft',
+    '`gh pr ready <pr> --undo`',
     'link to the draft PR',
     'factory:blocked',
   ]);
