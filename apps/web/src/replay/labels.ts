@@ -1,6 +1,7 @@
 /*
- * Where the bots' names are, in both viewers. It depends on nothing but what the replay has shown up
- * to a turn, so a pause, a step or a jump always puts them in the same place.
+ * Where the bots' names are, in both viewers. It depends on the match only up to a turn, so a pause,
+ * a step or a jump puts them in the same place. The one exception is the orbit camera: names stay on
+ * their side of the bot while it's turned, so after that it also depends on how the camera got there.
  */
 
 export interface Box {
