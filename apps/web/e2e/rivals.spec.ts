@@ -26,7 +26,6 @@ import {
   textSmallerThan,
 } from './page.ts';
 import {
-  code,
   elsewhere,
   expectReplay,
   fill,
@@ -40,6 +39,7 @@ import {
   test,
   textScript,
   view,
+  enterScript,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1280, height: 720 } });
@@ -561,7 +561,7 @@ test('a script that can’t run is told why, and one that is gone too', async ({
   // The last change to the text goes along.
   await store(page, { a: textScript('Mine', 'move') });
   await open(page, '/workshop?script=a');
-  await code(page).fill(builtInBots[1].text);
+  await enterScript(page, builtInBots[1].text);
   await panel(page).getByRole('button', { name: 'Rivals: Patrol is next' }).click();
   await expect(take(page, 'Patrol')).toBeEnabled();
   expect(Object.values(await stored(page)).join()).toContain('turn right');

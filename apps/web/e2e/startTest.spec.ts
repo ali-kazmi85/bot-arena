@@ -22,6 +22,7 @@ import {
   timeline,
   workspace,
   openAgainst,
+  enterScript,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1280, height: 720 } });
@@ -139,7 +140,7 @@ test('a change is compared on the same ten starts, until the player wants new on
   const before = await names(page);
   const [counted = ''] = (await status(page).innerText()).split(' against');
 
-  await code(page).fill(builtInBots[2].text);
+  await enterScript(page, builtInBots[2].text);
   await expect(panel(page).getByText('You have changed the script since this test.')).toBeVisible();
   await startTest(page).click();
   await expect(status(page)).toContainText(`Before your changes, from the same starts: ${counted}`);
@@ -195,11 +196,11 @@ test('a script that can’t run says the same to a test as to a match', async ({
     expect(await testsIn(page)).toEqual([]);
   }
   await open(page, '/workshop?script=a');
-  await code(page).fill('move');
+  await enterScript(page, 'move');
   await startTest(page).click();
   await done(page);
   // The results stay when the script breaks after a test.
-  await code(page).fill('mvoe');
+  await enterScript(page, 'mvoe');
   for (const button of [startTest(page), newStarts(page)]) {
     await expect(button).toHaveAccessibleDescription('Fix the error to run this bot.');
     await press(button);
@@ -251,7 +252,7 @@ test('the page responds while the ten are played, and more presses don’t start
   expect(await waiting()).toBe(1);
   // One at a time, and the page does as it's told in between. The test keeps what it began with.
   for (let match = 1; match <= 10; match += 1) {
-    if (match === 4) await code(page).fill('turn left');
+    if (match === 4) await enterScript(page, 'turn left');
     if (match === 5) await opponent(page).selectOption('Charger');
     await playOne();
     expect(await waiting()).toBe(match < 10 ? 1 : 0);
@@ -296,7 +297,7 @@ test('a test that can’t be stored is still shown, and scripts get its room fir
   await startTest(page).click();
   await done(page);
   await fill(page);
-  await code(page).fill(`${'# a longer script\n'.repeat(5)}move`);
+  await enterScript(page, `${'# a longer script\n'.repeat(5)}move`);
   await expect.poll(() => testsIn(page)).toEqual([]);
   expect(await matchesIn(page)).toHaveLength(1);
 
@@ -386,10 +387,10 @@ for (const [width, height] of [
     await hideHeader();
     await startTest(page).click();
     await done(page);
-    await code(page).fill(builtInBots[2].text);
+    await enterScript(page, builtInBots[2].text);
     await startTest(page).click();
     await expect(status(page)).toContainText('Before your changes');
-    await code(page).fill('move');
+    await enterScript(page, 'move');
     await expect(panel(page).getByText('You have changed the script')).toBeVisible();
     // On a wide screen, the panel scrolls on its own.
     await panel(page).evaluate((form) => {
@@ -475,7 +476,7 @@ test.describe('after a match, the changes from before it can be undone', () => {
   test('but not over a version from elsewhere', async ({ page }) => {
     await store(page, { a: textScript('Mine', 'move') });
     await open(page, '/workshop?script=a');
-    await code(page).fill('shoot');
+    await enterScript(page, 'shoot');
     await expect(page.getByText('Text script, saved in this browser')).toBeVisible();
     await run(page).click();
     await expect(timeline(page)).toBeVisible();

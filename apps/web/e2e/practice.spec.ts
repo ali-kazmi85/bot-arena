@@ -29,6 +29,7 @@ import {
   fresh,
   startTest,
   openAgainst,
+  enterScript,
 } from './practicePage.ts';
 
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -313,12 +314,12 @@ test('a text script with errors, or without commands, says why it can’t run', 
   await expectRefusal('Fix the 2 errors to run this bot.');
   await page.getByRole('button', { name: 'Change to move' }).click();
   await expectRefusal('Fix the error to run this bot.');
-  await code(page).fill('# later');
+  await enterScript(page, '# later');
   await expectRefusal('Type at least one command to run this bot.');
-  await code(page).fill('');
+  await enterScript(page, '');
   await expectRefusal('Type at least one command to run this bot.');
   // A warning doesn't keep it from running.
-  await code(page).fill('loop { shoot } move');
+  await enterScript(page, 'loop { shoot } move');
   await expect(page.getByText('1 warning')).toBeVisible();
   await expect(run(page)).toHaveAccessibleDescription('');
   await run(page).click();
@@ -794,7 +795,7 @@ test('full storage keeps the scripts, and says that the match isn’t saved', as
   await fill(page);
 
   // The script needs more room now, and takes it from the older match.
-  await code(page).fill(`${'# a longer script\n'.repeat(20)}move`);
+  await enterScript(page, `${'# a longer script\n'.repeat(20)}move`);
   await expect(page.getByText('Text script, saved in this browser')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(await matchesIn(page)).toHaveLength(0);
@@ -848,7 +849,7 @@ test('a replay says so if only the script isn’t saved', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveCount(0);
   await edit(page).click();
   // Pasted by mistake, say.
-  await code(page).fill('x'.repeat(300_000));
+  await enterScript(page, 'x'.repeat(300_000));
   await expect(page.getByRole('alert')).toContainText('is too big to save');
   await page.goBack();
   await expect(timeline(page)).toBeVisible();
