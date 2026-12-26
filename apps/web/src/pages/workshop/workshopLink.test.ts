@@ -1,6 +1,7 @@
 import { builtInBots } from '@bot-arena/script/bots';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  noteSetup,
   readBotLinkState,
   readEditRequest,
   readWorkshopLink,
@@ -110,4 +111,37 @@ it('after a run, the history entry keeps the script and the setup, but not the l
   for (const state of [null, undefined, { edit }, 'x']) {
     expect(stateAfterRun(state, practice)).toEqual({ practice });
   }
+});
+
+describe('what the practice panel has', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const practice = { seed: '8f3a2c', opponent: 'sentry', typed: '' } as const;
+
+  it.each([
+    [
+      { usr: { script: 'x', practice: null }, key: 'k', idx: 4 },
+      { script: 'x', practice },
+    ],
+    [{ usr: null, key: 'k', idx: 4 }, { practice }],
+    [{ key: 'k', idx: 4 }, { practice }],
+  ])('is noted in the entry, which keeps the rest: %j', (state, usr) => {
+    const history = { state, replaceState: vi.fn() };
+    vi.stubGlobal('window', { history });
+    noteSetup(practice);
+    // Without an address, it stays as it is.
+    expect(history.replaceState.mock.calls).toEqual([[{ usr, key: 'k', idx: 4 }, '']]);
+  });
+
+  it('is noted in an empty entry, and a browser that refuses is no error', () => {
+    const replaceState = vi.fn(() => {
+      throw new DOMException('Too many calls', 'SecurityError');
+    });
+    vi.stubGlobal('window', { history: { state: null, replaceState } });
+    expect(() => {
+      noteSetup(practice);
+    }).not.toThrow();
+    expect(replaceState.mock.calls).toEqual([[{ usr: { practice } }, '']]);
+  });
 });

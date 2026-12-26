@@ -6,6 +6,7 @@ import {
   blockScript,
   code,
   edit,
+  expectReplay,
   fill,
   fresh,
   heading,
@@ -169,6 +170,121 @@ test('a change is compared on the same ten starts, until the player wants new on
   await expect(status(page)).toContainText('against Charger');
   await expect(opponent(page)).toHaveValue('charger');
   expect((await names(page)).map(seedOf)).toEqual(others);
+});
+
+test('the seed field keeps what was typed, and “Same start” the last match’s start', async ({
+  page,
+}) => {
+  const watchAndReturn = async (index: number) => {
+    await marks(page).nth(index).click();
+    await expect(bar(page)).toContainText(`Start ${index + 1} of 10`);
+    await page.goBack();
+    await expect(marks(page).nth(index)).toBeFocused();
+  };
+  await store(page, { a: textScript('Mine', 'loop { move }'), b: textScript('Other', 'move') });
+  await openAgainst(page, 'Sentry');
+
+  // Before any match there is no start to play again, whatever is in the field.
+  await seed(page).fill('0000cc');
+  await startTest(page).click();
+  await done(page);
+  await watchAndReturn(0);
+  await expect(seed(page)).toHaveValue('0000cc');
+  await expect(same(page)).toHaveCount(0);
+
+  await seed(page).fill('0000aa');
+  await run(page).click();
+  await expectReplay(page, '0000aa');
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000aa');
+
+  // Typed before the test, also if it's no seed, and after it.
+  for (const [index, typed] of ['0000bb', '', ' 0000B', 'é🤖'].entries()) {
+    await seed(page).fill(typed);
+    await startTest(page).click();
+    await done(page);
+    await watchAndReturn(index);
+    await expect(seed(page)).toHaveValue(typed);
+    await expect(seed(page)).toHaveAttribute('aria-invalid', 'false');
+    await expect(same(page)).toBeVisible();
+  }
+  // Far more than a seed has isn't all remembered.
+  await seed(page).fill('x'.repeat(200_000));
+  await watchAndReturn(4);
+  await expect(seed(page)).toHaveValue('x'.repeat(1000));
+  await seed(page).fill('0000dd');
+  await opponent(page).selectOption('Charger');
+  await watchAndReturn(4);
+  await expect(seed(page)).toHaveValue('0000dd');
+  await expect(opponent(page)).toHaveValue('charger');
+
+  // A reload of the match, or of the script, forgets nothing.
+  await marks(page).nth(5).click();
+  await page.reload();
+  await expect(bar(page)).toContainText('Start 6 of 10');
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000dd');
+  await page.reload();
+  await expect(seed(page)).toHaveValue('0000dd');
+
+  // Another script has a field of its own.
+  await page.getByRole('link', { name: /^Other/ }).click();
+  await expect(seed(page)).not.toHaveValue('0000dd');
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000dd');
+
+  await same(page).click();
+  await expectReplay(page, '0000aa');
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000aa');
+});
+
+test('a match in between is the one that “Same start” plays after going back twice', async ({
+  page,
+}) => {
+  await store(page, { a: textScript('Mine', 'loop { move }') });
+  await openAgainst(page, 'Sentry');
+  await seed(page).fill('0000aa');
+  await run(page).click();
+  await expectReplay(page, '0000aa');
+  await open(page, '/workshop?script=a');
+  await seed(page).fill('0000bb');
+  await startTest(page).click();
+  await done(page);
+  await marks(page).first().click();
+  await expect(bar(page)).toBeVisible();
+  // To the script again, with the start of that match, and on with another.
+  await edit(page).click();
+  await seed(page).fill('0000cc');
+  await run(page).click();
+  await expectReplay(page, '0000cc');
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000cc');
+  await page.goBack();
+  await expect(bar(page)).toBeVisible();
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000bb');
+  await same(page).click();
+  await expectReplay(page, '0000cc');
+
+  // Another tab has a field of its own, but the matches are those of the browser.
+  await open(page, '/workshop?script=a');
+  await seed(page).fill('0000ee');
+  await startTest(page).click();
+  await done(page);
+  const other = await page.context().newPage();
+  await open(other, '/workshop?script=a');
+  await expect(seed(other)).toHaveValue('0000cc');
+  await seed(other).fill('0000dd');
+  await run(other).click();
+  await expectReplay(other, '0000dd');
+  await other.close();
+  await marks(page).first().click();
+  await expect(bar(page)).toBeVisible();
+  await page.goBack();
+  await expect(seed(page)).toHaveValue('0000ee');
+  await same(page).click();
+  await expectReplay(page, '0000dd');
 });
 
 test('a script that can’t run says the same to a test as to a match', async ({ page }) => {
