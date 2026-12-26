@@ -75,6 +75,25 @@ export function readArena(scene: Object3D, camera: Camera, token: (name: string)
     const [tip] = corners.sort((a, b) => b.distanceTo(middle) - a.distanceTo(middle));
     return (tip ?? middle).clone().sub(middle).normalize();
   };
+  /** Around some points on the screen, where both ways go from -1 to 1. */
+  const around = (points: Vector3[]) => {
+    const seen = new Box3().setFromPoints(points.map((point) => point.clone().project(camera)));
+    return { left: seen.min.x, right: seen.max.x, top: seen.max.y, bottom: seen.min.y };
+  };
+  /** Around a shape on the screen. The lines along its edges are no wider than a pixel or two. */
+  const outlineOf = (object: Object3D) => {
+    const points: Vector3[] = [];
+    object.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      const { geometry, matrixWorld } = meshOf(part);
+      if (geometry.hasAttribute('instanceStart')) return;
+      const position = geometry.getAttribute('position');
+      for (let index = 0; index < position.count; index += 1) {
+        points.push(new Vector3().fromBufferAttribute(position, index).applyMatrix4(matrixWorld));
+      }
+    });
+    return around(points);
+  };
   const facingOf = ({ x, z }: Vector3) => FACINGS.get(`${round(x)} ${round(z)}`) ?? 'askew';
 
   const bots = ['A', 'B'].map((id) => {
@@ -99,6 +118,7 @@ export function readArena(scene: Object3D, camera: Camera, token: (name: string)
       barColors: bars,
       /** On the screen, from -1 to 1. */
       screen: { x, y },
+      outlines: { body: outlineOf(find('body', bot)), health: outlineOf(find('health', bot)) },
     };
   });
   const shown = (name: string) =>
@@ -168,6 +188,8 @@ export function readArena(scene: Object3D, camera: Camera, token: (name: string)
     walls: walls.map(cellOf),
     bots,
     effects,
+    /** Around the rays of each hit on the screen. */
+    hitOutlines: shown('hit').map((hit) => around(linesOf(find('tone', hit)).flat())),
     camera: {
       /** In degrees: from the south over the east, and up from the floor. */
       turn: toDegrees(Math.atan2(eastward, southward)),

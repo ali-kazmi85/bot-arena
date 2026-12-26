@@ -681,9 +681,12 @@ for (const [width, height] of [
 
 test('energy next to a bot stays in view beside its name', async ({ page }) => {
   await show(page, { log: corner });
-  const name = await boxOf(arenaNames(page).first());
-  const gem = await boxOf(part(page, 'pickup').first());
-  expect(name.bottom).toBeLessThanOrEqual(gem.y);
+  for (const name of await Promise.all((await arenaNames(page).all()).map(boxOf))) {
+    for (const gem of await Promise.all((await part(page, 'pickup').all()).map(boxOf))) {
+      const isBeside = name.right <= gem.x || gem.right <= name.x;
+      expect(isBeside || name.bottom <= gem.y || gem.bottom <= name.y).toBe(true);
+    }
+  }
 });
 
 test('a match of one turn plays, ends and starts again', async ({ page }) => {

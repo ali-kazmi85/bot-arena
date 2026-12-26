@@ -151,6 +151,33 @@ it('is seen as in the design, and wholly, in a place of any size', () => {
   }
 });
 
+it('makes health at least 4 pixels high in a small arena, and never puts it over its bot', () => {
+  const { scene, camera, show, setCell } = testArena();
+  show({
+    bots: [
+      { id: 'A', ...at(5, 5) },
+      { id: 'B', ...at(7, 5) },
+    ],
+    pickups: [],
+  });
+  for (const width of [360, 390, 640, 1020, 1600]) {
+    const stage = { width, height: width / 2 };
+    const cell = fit(camera, stage);
+    setCell(cell);
+    const { bots } = readArena(scene, camera, valueOf);
+    for (const { outlines } of bots) {
+      // From -1 to 1. The dark plate behind the bars is half as high again as they are.
+      const plate = ((outlines.health.top - outlines.health.bottom) / 2) * stage.height;
+      expect(plate / 1.5).toBeGreaterThan(Math.max(3.99, 0.119 * cell));
+    }
+    const [a] = bots;
+    if (!a) throw new Error('There is no bot.');
+    const bottom = ((a.outlines.health.bottom - a.screen.y) / 2) * stage.height;
+    // As far over the bot as in a big arena.
+    expect(bottom / cell).toBeGreaterThan(0.85);
+  }
+});
+
 it('frees every shape and material, also those that weren’t on the screen', () => {
   const arena = testArena();
   const parts = new Set<object>();

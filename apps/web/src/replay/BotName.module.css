@@ -1,14 +1,17 @@
 .name {
   position: absolute;
+  top: 0;
+  left: 0;
   display: flex;
-  max-width: 150px;
-  padding-block: 4px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
   font: 600 16px/1.2 var(--font-display);
   pointer-events: none;
 }
 
 .name bdi {
-  max-width: 100%;
+  max-width: 142px;
   overflow: hidden;
   text-overflow: ellipsis;
   text-shadow:
@@ -16,6 +19,25 @@
     0 0 3px var(--color-background),
     0 0 3px var(--color-background);
   white-space: nowrap;
+}
+
+.health {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+/* The dark edge keeps them apart from anything behind them. */
+.health i {
+  width: 9px;
+  height: 10px;
+  border: 2px solid currentColor;
+  background: var(--color-background);
+  box-shadow: 0 0 0 2px var(--color-background);
+}
+
+.health .full {
+  background: currentColor;
 }
 
 .you {

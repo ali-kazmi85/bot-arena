@@ -56,6 +56,7 @@ export function ArenaViewer({
       arena.current = openArena({
         host: stage.current,
         names: [nameA.current, nameB.current],
+        log: replay.log,
         map,
         yellow,
         onLost: () => {
@@ -69,7 +70,7 @@ export function ArenaViewer({
       arena.current?.close();
       arena.current = null;
     };
-  }, [map, yellow, nameA, nameB]);
+  }, [replay.log, map, yellow, nameA, nameB]);
 
   // Whichever way it closes, the next arena opens with the overhead camera.
   useLayoutEffect(
@@ -103,7 +104,7 @@ export function ArenaViewer({
       if (moment === last) return;
       last = moment;
       try {
-        arena.current?.show(view, phase, { angle, isOrbit: name === 'orbit', follow });
+        arena.current?.show(now, view, phase, { angle, isOrbit: name === 'orbit', follow });
       } catch {
         report('lost');
       }
