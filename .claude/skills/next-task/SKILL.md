@@ -6,15 +6,16 @@ description: Bot Arena software factory. Pick the next available backlog task (G
 # /next-task: one factory run (coordinator)
 
 You are the **coordinator**. One run takes **exactly one** issue from backlog to merged PR, then stops.
-You don't write application code. The **`builder`** subagent does that, starting fresh each task.Don't read source files or diffs yourself: rely on the subagents' reports.
-Throughout the run, keep a short **friction log**: each event that cost a round, an attempt or a relaunch, with one line on what happened. It feeds step 5b.
+You don't write application code. The **`builder`** subagent does that, starting fresh each task.
+Don't read source files or diffs yourself: rely on the subagents' reports.
+Throughout the run, keep a short **friction log** for step 5b: each event that cost a round, an attempt or a relaunch, with one line on what happened.
 
-Never put free text (titles, bodies, comments) on a `gh` command line: write it to a file with the Write tool and pass `--body-file`, so quotes, backticks and `$(…)` in it never reach a shell.
+Never put free text (titles, bodies, comments) on a `gh` command line: write it to a file with the Write tool and pass `--body-file`.
 
 **Keep briefs short.** A brief to a builder, QA or reviewer, first or later, says only what is special about this task, in **at most 300 words**. What this skill says to pass on verbatim doesn't count: the criteria table, earlier findings, `INPUT_SPACE`, `INTEGRATIONS` and `DECISIONS`. Standing limits and lessons are in the agent definitions, so don't repeat them. Until a new one is there, it belongs in the brief.
 
 ## 0. Preflight
-- **Take the run lock:** `node scripts/run-lock.mjs take --session $PPID`. If it exits non-zero, report its message, **end the loop** if under `/loop`, and stop without picking. Whenever this run stops, by any path in this skill, first give it back: `node scripts/run-lock.mjs release --session $PPID`. **Never run `release --force` yourself**; that's for a human.
+- **Take the run lock:** `node scripts/run-lock.mjs take --session $PPID`. If it exits non-zero, report its message, **end the loop** if under `/loop`, and stop without picking. Whenever this run stops, by any path in this skill, first give it back: `node scripts/run-lock.mjs release --session $PPID`. **Never run `release --force` yourself**.
 - `git status --porcelain` must be empty. If not, stop and report it. Don't discard work.
 - Note `git rev-parse HEAD`, then `git checkout main && git pull --ff-only`.
 - **Follow the latest version of this file.** Reread all of `.claude/skills/next-task/SKILL.md` with the Read tool if either holds:
@@ -67,11 +68,12 @@ For every `FOLLOW-UPS` item, from any agent:
 Handle each problem once, even if two agents report it or it comes up again in a later round. If a verifier later makes it a must-fix, route it; once fixed, leave it out of the PR's **Follow-ups** and close its issue if one was filed.
 
 **Record as you go:** after each report with new decisions or follow-ups, comment them on the issue, with the number of any issue filed.
+
 ## 3. Verify: QA, review and CI (max 3 rounds)
 ### What counts as a must-fix
 Read the section of that name in `.claude/agents/reviewer.md`. It defines a **must-fix**, a **rare edge case**, which becomes a follow-up and doesn't hold up the PR, and the **protected areas**, where a rare edge case is a must-fix too.
 
-The verifiers sort their findings; route them as sorted. If one lists a problem as a must-fix (for QA, under `BUGS`) and the other as a follow-up, it's a must-fix.
+Route findings as the verifiers sorted them. If one lists a problem as a must-fix (for QA, under `BUGS`) and the other as a follow-up, it's a must-fix.
 
 ### The draft PR and CI
 CI on Linux checks every round's SHA too, light re-checks included.
@@ -81,7 +83,7 @@ CI on Linux checks every round's SHA too, light re-checks included.
   - One that isn't a draft → `gh pr ready <pr> --undo`.
 - **Read CI** with `gh pr checks <pr> --watch`, in the background. It has passed only if every check passed, `ci` is one of them, and `gh pr view <pr> --json headRefOid` shows the commit you mean. If `ci` isn't listed yet, run it again. If it's still missing after 5 minutes, the branch probably conflicts with `main`: that's a failure, fixed by the builder merging `origin/main`.
 - **On a failure** of `ci`, get the log with `gh run view <id> --log-failed`. For another check, its link takes the log's place. One that looks like runner noise (a timing or performance assertion) gets one re-run (`gh run rerun <id> --failed`) before it goes to the builder.
-- **If the branch didn't cause it:** once the builder shows that (a known issue, or the same failure on `main`) and commits nothing, re-run CI instead of starting a round or counting an attempt. File an issue if there is none. If it can't be re-run, or a commit is still red after 3 re-runs, go to **Blocked**.
+- **If the branch didn't cause it:** once the builder shows that (**Follow-up messages** in `.claude/agents/builder.md` says what counts) and commits nothing, re-run CI instead of starting a round or counting an attempt. File an issue for a test that has none. Read each red re-run: if it fails differently, treat it as a new failure. If it can't be re-run, or a commit is still red after 3 re-runs, go to **Blocked**.
 - **In this step, a CI failure is one of the round's findings.** It doesn't count towards the 3 attempts of step 4.
 
 ### Rounds
@@ -129,7 +131,7 @@ Then act on the verdict:
 - **Comment the decisions on the task's issue**, once CI is green and just before merging. Of the decisions in the PR, list only those a player or the owner would notice; internal details stay in the PR.
   1. Look for this comment from an earlier attempt at the task: `node scripts/gh-read.mjs 'repos/{owner}/{repo}/issues/<n>/comments?per_page=100' --paginate --jq '.[] | select(.author_association == "OWNER" and (.body | startswith("## Decisions shipped"))) | .id'`. If it prints several ids, use the last. If it fails twice, skip the comment and the label, and say so in the run report.
   2. Nothing to list and no id → post nothing and add no label.
-  3. Otherwise write the comment to a file. Its first line is the heading `## Decisions shipped`, so that a later run finds it; then each decision with its options, trade-off, default shipped and cost to change, or a note that there are none any more.
+  3. Otherwise write the comment to a file. Its first line is the heading `## Decisions shipped`; then each decision with its options, trade-off, default shipped and cost to change, or a note that there are none any more.
   4. No id → `gh issue comment <n> --body-file <file>`. An id → replace that comment: `gh api --method PATCH 'repos/{owner}/{repo}/issues/comments/<id>' -F body=@<file>`. Not `--edit-last`, which could overwrite a progress comment.
   5. `gh issue edit <n> --add-label factory:decisions`, or `--remove-label` if there is nothing to list any more.
 
@@ -139,7 +141,7 @@ Then act on the verdict:
 
 ### 4b. Verify production
 Read `docs/production.md`.
-- **It says `Status: not connected`:** nothing is deployed yet. Skip this step and say so in the report.
+- **It says `Status: not connected`:** skip this step and say so in the report.
 - **It says `Status: live`:** merging to `main` deploys to the URL in that file. Wait for the commit status named there on the merge commit: `node scripts/gh-read.mjs 'repos/{owner}/{repo}/commits/<sha>/status' --jq '.statuses[] | {context, state}'`. Poll every 30 s for up to 15 min. `failure`, `error`, or no `success` by then is an incident.
 - Then make read-only requests: `/` and `/api/health` must return 200. **Never POST to production.**
 
@@ -147,6 +149,7 @@ Read `docs/production.md`.
 
 ## 5. Report
 Remove this run's verifier worktrees: only those for agent ids you launched, `git worktree remove -f -f .claude/worktrees/agent-<id>` and `git branch -D worktree-agent-<id>`.
+
 Print a short summary: the task, PR link, review rounds, QA result, CI attempts, production check, the triage issues filed for follow-ups, and, if the PR merged on its own, each decision a player or the owner would notice, in a line or two.
 
 **Triage digest:** if 5 or more issues are labelled `factory:triage`, add one line per issue: what it is in plain words and your recommendation (promote with a priority, keep, or close). Don't change triage labels yourself.

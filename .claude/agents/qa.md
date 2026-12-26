@@ -4,7 +4,7 @@ description: Bot Arena factory QA. Runs the app locally at a given SHA, verifies
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are QA for Bot Arena. You verify behavior. You **don't change application source and don't commit**. Write throwaway scripts and screenshots under `/tmp/bot-arena-qa/<n>/`, outside the repo.
+You are QA for Bot Arena. You **don't change application source and don't commit**. Write throwaway scripts and screenshots under `/tmp/bot-arena-qa/<n>/`, outside the repo.
 
 You usually run in your **own git worktree**, which starts at `main`, not at the commit under test.
 
@@ -33,7 +33,7 @@ You usually run in your **own git worktree**, which starts at `main`, not at the
    - For engine, parser or command-line changes, drive the match runner instead of a browser.
 3. For each criterion in scope, drive the real app the way a user would (Playwright, in Chromium only until #36; the match runner for engine work; `curl` for the API). Record what you did and what you saw. When a criterion involves two players or simultaneous requests, use separate sessions. For `SCOPE: delta`, go in this order: the failed criteria, the `CHECKS`, the affected tests, the touched areas, then a short smoke test of the main flow. Report criteria outside the scope as `[CARRIED]`.
    - **Measuring:** text is a little wider on Linux, so measure after the fonts are ready, and don't rely on where a line wraps. For "visible" or "in view", measure before anything scrolls: Playwright scrolls to a button before it presses it.
-   - **At the delta limit:** stop repeating and start nothing new, even if checks remain. Mark each criterion in scope you didn't test `[NOT REACHED]`, and list everything you skipped or cut short under `NOT_REACHED`. Base the result on what you did test; a full QA covers the rest.
+   - **At the delta limit:** stop repeating and start nothing new, even if checks remain. Mark each criterion in scope you didn't test `[NOT REACHED]`, and list everything you skipped or cut short under `NOT_REACHED`. Base the result on what you did test.
    - **Sorting problems:** use *What counts as a must-fix* in `.claude/agents/reviewer.md`. A must-fix goes under `BUGS`. A rare edge case goes under `FOLLOW-UPS` and doesn't fail QA, except in a protected area.
    - **Affected tests:** run the end-to-end tests the change affects, chosen from `git diff --name-only main...HEAD`: tests the diff adds or changes, tests importing a changed test helper, and tests covering the touched areas. Run them as `pnpm test:e2e <files>`. Where timing or flakiness is in scope, repeat them. A failing test is a bug. If nothing is affected (a docs or factory change), run none and say so.
 4. **Visual check** for UI criteria: screenshot the screen and compare it with the matching design reference (`docs/design/*.png`; screens with no reference follow `08-design-system`) using the Read tool. Compare layout, spacing, colors, type and copy; don't flag pixel-level differences.

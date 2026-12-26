@@ -111,6 +111,18 @@ it('the skill and the agent definitions stay short', () => {
   expect(words.length).toBeLessThanOrEqual(7600);
 });
 
+it.each([SKILL, ...AGENTS.map((agent) => `.claude/agents/${agent}.md`), 'docs/factory.md'])(
+  '%s has no sentences or headings that run into what is before them',
+  (path) => {
+    const text = read(path)
+      .replace(/^```[\s\S]*?^```/gm, '')
+      .replace(/`[^`\n]+`/g, 'code');
+
+    expect(text.match(/\S*[a-z)*][.!?:;][A-Z]\S*/g) ?? []).toEqual([]);
+    expect(text.match(/^(?!#|\n).+\n#{1,6} .*/gm) ?? []).toEqual([]);
+  },
+);
+
 it('limits the length of a brief, and says what doesn’t count', () => {
   const rule = skill.split('\n').filter((line) => line.includes('at most 300 words'));
 
@@ -192,12 +204,15 @@ it('re-runs a CI failure that the branch didn’t cause, instead of spending a r
     're-run CI',
     'instead of starting a round or counting an attempt',
     'File an issue',
+    'fails differently',
     'after 3 re-runs',
     '**Blocked**',
   ]);
   expect(verify).toContain('`gh run rerun <id> --failed`');
   expect(verify).toContain('latest CI result stands');
-  expect(read('.claude/agents/builder.md')).toMatch(/didn't cause a CI failure .* under NOTES/);
+  expect(read('.claude/agents/builder.md')).toMatch(
+    /didn't cause a CI failure, .* under NOTES .*same test fails in the same way .*known issue or on `main`.* before the tests ran/,
+  );
 });
 
 it('merges only after CI has passed on the final commit and the PR is ready', () => {
