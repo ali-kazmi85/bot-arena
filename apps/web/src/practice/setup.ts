@@ -3,11 +3,16 @@ import { z } from 'zod';
 import type { Cast } from '../replay/cast.ts';
 import { opponentSchema } from './opponents.ts';
 
+/** Far more than a seed has. What is typed beyond it isn't remembered. */
+export const MAX_TYPED = 1000;
+
 const setupSchema = z.object({
   seed: seedSchema,
   opponent: opponentSchema,
-  /** For a seed that was only in the field during a test, so no match has that start. */
+  /** For a seed that isn't the start of the match that the player came from. */
   unplayed: z.literal(true).optional(),
+  /** What the seed field had, if that can be something else. It doesn't have to be a seed. */
+  typed: z.string().max(MAX_TYPED).optional(),
 });
 /** What the player chooses for a practice match. */
 export type PracticeSetup = z.infer<typeof setupSchema>;

@@ -5,10 +5,12 @@ import { builtInBots, builtInPrograms } from '@bot-arena/script';
 import { countText } from '../ranked/words.ts';
 import type { Content } from '../scripts/content.ts';
 import { FakeBrowser } from '../scripts/fakeBrowser.ts';
+import { beforeIn } from './beforeIn.ts';
 import { newMatch, outcomeOf, playAgain } from './match.ts';
 import { newSeeds } from './seed.ts';
 import {
   countOf,
+  findBefore,
   matchOf,
   playStarts,
   seedsOf,
@@ -170,17 +172,39 @@ describe('in storage', () => {
     tests.keep(testOf(text('move'), { id: 'b' }));
     tests.keep(testOf(text('move'), { seeds: seedsFrom(50) }));
     const id = tests.keep(testOf());
-    expect(tests.before(id)).toEqual(tests.find(old).match);
-    expect(tests.before(old)).toBeNull();
-    expect(tests.before('nothing')).toBeNull();
+    expect(beforeIn(tests, id)).toEqual(tests.find(old).match);
+    expect(beforeIn(tests, old)).toBeNull();
+    expect(beforeIn(tests, 'nothing')).toBeNull();
     // The nearest one, and not one that says the same.
     tests.keep(testOf(text('move')));
     const last = tests.keep(testOf(text('move # again')));
-    expect(tests.before(last)?.script.content).toEqual(text('move'));
+    expect(beforeIn(tests, last)?.script.content).toEqual(text('move'));
     // One by the rules of another version says nothing about what the script's change did.
     const byOldRules = { ...testOf(text('shoot'), { id: 'c' }), engineVersion: '1.0.0' };
     tests.keep(byOldRules);
-    expect(tests.before(tests.keep(testOf(hunter, { id: 'c' })))).toBeNull();
+    expect(beforeIn(tests, tests.keep(testOf(hunter, { id: 'c' })))).toBeNull();
+  });
+
+  it('the version before is looked for one match at a time, until it’s stopped', () => {
+    const [test, before] = [testOf(), testOf(text('shoot'))];
+    const onDone = vi.fn();
+    findBefore(test, [before], onDone);
+    for (let match = 1; match <= 2 * STARTS; match += 1) {
+      expect(onDone).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersToNextTimer();
+    }
+    expect(vi.getTimerCount()).toBe(0);
+    expect(onDone.mock.calls).toEqual([[before]]);
+
+    for (const steps of [0, 1, STARTS, 2 * STARTS - 1]) {
+      onDone.mockClear();
+      const stop = findBefore(test, [before], onDone);
+      for (let step = 0; step < steps; step += 1) vi.advanceTimersToNextTimer();
+      stop();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(onDone).not.toHaveBeenCalled();
+    }
   });
 
   it('tests make way for matches and scripts, and never push one out', () => {
@@ -288,6 +312,24 @@ describe('stored data that isn’t a test', () => {
     ).not.toBeNull();
   });
 
+  const scriptOf = (typed: string) => ({ id: 'a', content: text(typed) });
+  const block = (body: unknown[]) => ({
+    ...{ id: 'a', content: { type: 'blocks', program: { astVersion: 1, body } } },
+  });
+  it.each<[string, string, unknown]>([
+    ['a script that can’t run', 'script', scriptOf('mvoe')],
+    ['an empty script', 'script', scriptOf('')],
+    ['a script that isn’t ASCII', 'script', scriptOf('é🤖\r\n'.repeat(20_000))],
+    ['a script nested too deep', 'script', scriptOf('loop { '.repeat(20_000))],
+    ['blocks with nothing in them', 'script', block([])],
+    ['another script than the one that ran', 'script', scriptOf('shoot')],
+    ['a version of the engine that this release doesn’t have', 'engineVersion', '9.9.9'],
+  ])('is not compared with, although it can be read: %s', (_, field, value) => {
+    const tests = write(change((test) => (test[field] = value))(good()));
+    expect(tests.find('x').match).not.toBeNull();
+    expect(beforeIn(tests, tests.keep(testOf(text('move'))))).toBeNull();
+  });
+
   it('can have a start that energy decided', () => {
     for (const outcome of ['win', 'loss']) {
       const won = { outcome, reason: 'destroyed-energy' };
@@ -302,7 +344,7 @@ describe('stored data that isn’t a test', () => {
     expect(tests.last('a')).toBeNull();
     // Nothing that follows depends on it.
     const id = tests.keep(testOf());
-    expect(tests.before(id)).toBeNull();
+    expect(beforeIn(tests, id)).toBeNull();
   });
 
   it('is told from a newer test, and from one against a bot that is gone', () => {

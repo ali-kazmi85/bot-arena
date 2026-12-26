@@ -75,6 +75,22 @@ export function stateAfterRun(state: unknown, practice: PracticeSetup) {
   return script === null ? { practice } : { script, practice };
 }
 
+/**
+ * Notes in the history entry of the open page what the practice panel has, for Back or a reload. The
+ * router would do that only as another visit, so this changes just its part of the entry.
+ */
+export function noteSetup(practice: PracticeSetup) {
+  const entry = window.history.state as { usr?: object | null } | null;
+  try {
+    window.history.replaceState({ ...entry, usr: { ...entry?.usr, practice } }, '');
+  } catch {
+    // Some browsers refuse too many changes in a short time. The entry keeps what it had.
+  }
+}
+
+/** What the entry of the open page has by now. The router only knows it as it was when it opened. */
+export const notedState = () => (window.history.state as { usr?: unknown } | null)?.usr;
+
 export function readWorkshopLink(search: URLSearchParams): WorkshopRequest {
   const id = search.get('script');
   if (id !== null) return { kind: 'script', id };

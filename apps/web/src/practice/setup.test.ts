@@ -1,7 +1,7 @@
 import { matchFixtures } from '@bot-arena/contracts/fixtures';
 import { describe, expect, it } from 'vitest';
 import type { Cast } from '../replay/cast.ts';
-import { readPracticeState, setupOf } from './setup.ts';
+import { MAX_TYPED, readPracticeState, setupOf } from './setup.ts';
 
 const setup = { seed: '8f3a2c', opponent: 'hunter' } as const;
 
@@ -10,6 +10,9 @@ describe('the setup in a history entry', () => {
     expect(readPracticeState({ practice: { ...setup, more: 1 }, script: 'x' })).toEqual(setup);
     const unplayed = { ...setup, unplayed: true };
     expect(readPracticeState({ practice: unplayed })).toEqual(unplayed);
+    for (const typed of ['', ' ', '8F3A2C', 'é🤖\r\n<b>', 'x'.repeat(MAX_TYPED)]) {
+      expect(readPracticeState({ practice: { ...setup, typed } })).toEqual({ ...setup, typed });
+    }
   });
 
   it.each([
@@ -30,6 +33,10 @@ describe('the setup in a history entry', () => {
     { practice: { ...setup, opponent: 'nobody' } },
     { practice: { ...setup, opponent: '__proto__' } },
     { practice: { ...setup, unplayed: 'yes' } },
+    { practice: { ...setup, typed: 1 } },
+    { practice: { ...setup, typed: null } },
+    { practice: { ...setup, typed: ['8f3a2c'] } },
+    { practice: { ...setup, typed: 'x'.repeat(MAX_TYPED + 1) } },
   ])('is nothing in %j', (state) => {
     expect(readPracticeState(state)).toBeNull();
   });

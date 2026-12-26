@@ -5,7 +5,7 @@ import { firstOpponent } from '../../practice/firstOpponent.ts';
 import { isUnlocked, ladderOf, nextRival, type Beaten } from '../../practice/rivalProgress.ts';
 import { NEW_START, newSeeds, randomSeed, readSeed } from '../../practice/seed.ts';
 import { opponentSchema } from '../../practice/opponents.ts';
-import type { PracticeSetup } from '../../practice/setup.ts';
+import { MAX_TYPED, type PracticeSetup } from '../../practice/setup.ts';
 import { STARTS } from '../../practice/startTest.ts';
 import { practiceStore, startTests } from '../../practice/store.ts';
 import { useBeaten } from '../../practice/useBeaten.ts';
@@ -13,6 +13,7 @@ import { textOf, type Content, type Script } from '../../scripts/content.ts';
 import { Button } from '../../ui/Button.tsx';
 import styles from './PracticePanel.module.css';
 import { TestResults, useStartTest } from './StartTest.tsx';
+import { noteSetup } from './workshopLink.ts';
 
 interface Props {
   scriptId: string;
@@ -68,14 +69,14 @@ export function PracticePanel(props: Props) {
     initial && isUnlocked(initial.opponent, beaten) ? initial : firstSetup(props, beaten),
   );
   const [chosen, setChosen] = useState(opponent);
-  const [typed, setTyped] = useState(firstSeed);
+  const [typed, setTyped] = useState(initial?.typed ?? firstSeed);
   /** Only after a try, so that nothing is called wrong while it's still being typed. */
   const [showsProblem, setShowsProblem] = useState(false);
-  /** The start of the match that the player came from, or else of the last one. */
+  /** The start of the match that the player came from, if they did. */
+  const [cameFrom] = useState(initial?.unplayed ? undefined : initial?.seed);
+  /** That one, or else the start of the last match. */
   const [sameSeed] = useState(
-    () =>
-      (initial?.unplayed ? undefined : initial?.seed) ??
-      (practiceStore.last(scriptId) ?? practiceStore.last())?.match.seed,
+    () => cameFrom ?? (practiceStore.last(scriptId) ?? practiceStore.last())?.match.seed,
   );
   const { shown, isRunning, run: runTest } = useStartTest(scriptId);
   const field = useRef<HTMLInputElement>(null);
@@ -88,10 +89,14 @@ export function PracticePanel(props: Props) {
   const runFrom = (seed: string) => {
     onRun({ seed, opponent: chosen });
   };
+  /** The panel as it is, for coming back to it. */
+  const setupWith = (field: string, against: PracticeSetup['opponent']): PracticeSetup => ({
+    ...(cameFrom ? { seed: cameFrom } : { seed: firstSeed, unplayed: true }),
+    opponent: against,
+    typed: field.slice(0, MAX_TYPED),
+  });
   const test = (starts: 'same' | 'new') => {
-    const fieldSeed = 'seed' in read ? read.seed : firstSeed;
-    const start = sameSeed ? { seed: sameSeed } : { seed: fieldSeed, unplayed: true as const };
-    const script = onTest({ ...start, opponent: chosen });
+    const script = onTest(setupWith(typed, chosen));
     if (script) runTest(script, chosen, starts);
   };
 
@@ -115,7 +120,9 @@ export function PracticePanel(props: Props) {
             id={`${id}-opponent`}
             value={chosen}
             onChange={({ currentTarget: { value } }) => {
-              setChosen(opponentSchema.safeParse(value).data ?? chosen);
+              const against = opponentSchema.safeParse(value).data ?? chosen;
+              setChosen(against);
+              noteSetup(setupWith(typed, against));
             }}
           >
             <optgroup label="Built-in bots">
@@ -151,6 +158,7 @@ export function PracticePanel(props: Props) {
             aria-describedby={`${id}-seed-problem ${id}-seed-hint`}
             onChange={({ currentTarget: { value } }) => {
               setTyped(value);
+              noteSetup(setupWith(value, chosen));
               if ('seed' in readSeed(value)) setShowsProblem(false);
             }}
           />

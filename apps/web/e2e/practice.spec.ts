@@ -612,9 +612,17 @@ test('a replay outlives its script, and the script can be saved again with the s
   );
   await timeline(page).fill('3');
   await edit(page).click();
+  await expect(seed(page)).toHaveValue('000004');
+  // Also with what was typed since, and the start of the match.
+  await seed(page).fill('0000aa');
+  await opponent(page).selectOption('Hunter');
   await page.getByRole('button', { name: 'Save it again' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(seed(page)).toHaveValue('000004');
+  await expect(seed(page)).toHaveValue('0000aa');
+  await expect(opponent(page)).toHaveValue('hunter');
+  await same(page).click();
+  await expectReplay(page, '000004');
+  await page.goBack();
 
   await page.goBack();
   await page.reload();

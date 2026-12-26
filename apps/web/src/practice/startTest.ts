@@ -9,7 +9,13 @@ import {
 import { CHALLENGE_STARTS } from '@bot-arena/script/rivals';
 import { z } from 'zod';
 import { sameContent, type Script } from '../scripts/content.ts';
-import { newMatch, outcomeOf, practiceMatchSchema, type PracticeMatch } from './match.ts';
+import {
+  newMatch,
+  outcomeOf,
+  playAgain,
+  practiceMatchSchema,
+  type PracticeMatch,
+} from './match.ts';
 import type { PracticeSetup } from './setup.ts';
 
 /** How many starts a test plays, and a challenge too. */
@@ -64,6 +70,20 @@ export function matchOf(test: StartTest, index: number): PracticeMatch | null {
 }
 
 /**
+ * Takes one step after another until one returns false, each on a timer of its own, so that the page
+ * can respond in between. Returns how to stop it.
+ */
+function inSteps(step: () => boolean): () => void {
+  const next = () => {
+    if (step()) timer = setTimeout(next);
+  };
+  let timer = setTimeout(next);
+  return () => {
+    clearTimeout(timer);
+  };
+}
+
+/**
  * Plays a script from each start, one match at a time, so that the page can respond in between. It
  * says when it's done, with `null` if the script can't run. Returns how to stop it.
  */
@@ -74,20 +94,50 @@ export function playStarts(
   onDone: (test: StartTest | null) => void,
 ): () => void {
   const starts: StartTest['starts'] = [];
-  const playNext = () => {
+  return inSteps(() => {
     const played = newMatch(id, script, { opponent, seed: seeds[starts.length] ?? '' });
     if (!played) {
       onDone(null);
-      return;
+      return false;
     }
     const { seed, checksum, ...shared } = played.match;
     const { reason, turns } = played.result;
     starts.push({ seed, checksum, outcome: outcomeOf(played.result), reason, turns });
-    if (starts.length < seeds.length) timer = setTimeout(playNext);
-    else onDone({ ...shared, starts });
-  };
-  let timer = setTimeout(playNext);
-  return () => {
-    clearTimeout(timer);
-  };
+    if (starts.length < seeds.length) return true;
+    onDone({ ...shared, starts });
+    return false;
+  });
+}
+
+/**
+ * Finds the first of some earlier tests that a test can be compared with: both have to go the same
+ * way today. It plays their matches again, one at a time, so that no change to the engine, the map or
+ * a bot can be forgotten. It says when it's done, with `null` if there is none. Returns how to stop it.
+ */
+export function findBefore(
+  test: StartTest,
+  earlier: readonly StartTest[],
+  onDone: (before: StartTest | null) => void,
+): () => void {
+  let candidate = 0;
+  let played = 0;
+  return inSteps(() => {
+    const before = earlier[candidate];
+    if (!before) {
+      onDone(null);
+      return false;
+    }
+    const isOfBefore = played < STARTS;
+    const match = matchOf(isOfBefore ? before : test, played % STARTS);
+    if (match && playAgain(match)) {
+      played += 1;
+      if (played < 2 * STARTS) return true;
+      onDone(before);
+      return false;
+    }
+    // Nothing can be compared with a test that would go another way itself.
+    candidate = isOfBefore ? candidate + 1 : earlier.length;
+    played = 0;
+    return true;
+  });
 }
